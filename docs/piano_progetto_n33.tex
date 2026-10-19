@@ -1,0 +1,116 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage{geometry}
+\geometry{a4paper, margin=1.0in}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{xcolor}
+
+\title{\textbf{Progetto IceSense: Metriche Implementabili e Fattibilità Hardware con Arduino Nano 33 IoT}}
+\author{Architettura Hardware: SAMD21G18A + LSM6DS3 + NINA-W102 + ATECC608A}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section*{1. Metriche Cinematiche di Base (Task Iniziali Fattibili)}
+Queste metriche sfruttano i dati grezzi dell'accelerometro (fondo scala $\pm16g$), le logiche in silicio e gli interrupt hardware integrati nell'IMU LSM6DS3, bypassando i limiti di saturazione del giroscopio e mantenendo il microcontrollore principale in stato di sleep profondo per la maggior parte del tempo.
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Total Jump Count (Conteggio Salti):} Rilevamento basato sull'interrupt hardware del sensore configurato per lo stato di \textit{free-fall} (caduta libera, accelerazione $\approx 0g$ su tutti gli assi).
+    \begin{itemize}
+        \item \textbf{Fattibilità (Confermata):} L'IMU LSM6DS3 integra una macchina a stati hardware dedicata al rilevamento della caduta libera (registro \texttt{FREE\_FALL (5Dh)}), evitando qualsiasi polling da parte della CPU.
+        \item \textbf{Implementazione Low-Power:} Si configura l'accelerometro in \textit{Normal Mode} a 104 Hz o 208 Hz (\texttt{XL\_HM\_MODE = 1} nel registro \texttt{CTRL6\_C (15h)}, consumo di soli $70\ \mu\text{A}$). Si imposta la soglia della zona zero-$g$ tramite i bit \texttt{FF\_THS[2:0]} (es. $312\text{ mg}$ o $406\text{ mg}$) e la durata minima di volo nei bit \texttt{FF\_DUR[5:0]} tra \texttt{FREE\_FALL (5Dh)} e \texttt{WAKE\_UP\_DUR (5Ch)} per filtrare falsi positivi durante i cambi di filo. L'evento viene instradato sul pin fisico \texttt{INT1} impostando \texttt{INT1\_FF = 1} in \texttt{MD1\_CFG (5Eh)}. Il SAMD21G18A resta in \textit{STANDBY Sleep Mode} (\texttt{SCR.SLEEPDEEP = 1}) e configura il suo \textit{External Interrupt Controller} (EIC) per risvegliare la CPU in modo asincrono sul fronte di salita di \texttt{INT1} solo per incrementare il contatore.
+    \end{itemize}
+
+    \item \textbf{Jump Height \& Air Time (Altezza e Tempo di Volo):} Calcolo accurato del delta temporale ($t$) trascorso tra il trigger di \textit{free-fall} (stacco) e il picco di accelerazione successivo (atterraggio). L'altezza ($h$) viene derivata aggirando la doppia integrazione tramite l'equazione del moto:
+    \[h = \frac{1}{2}g \left(\frac{t}{2}\right)^2\]
+    \begin{itemize}
+        \item \textbf{Fattibilità (Confermata):} L'LSM6DS3 possiede un contatore hardware di timestamp a 24 bit con risoluzione fino a $25\ \mu\text{s}$ e la capacità di generare interrupt sia per il \textit{free-fall} che per gli shock di impatto (\textit{Wake-Up} o \textit{Single-Tap}). Inoltre, il SAMD21 dispone di timer/counter (TC/TCC) e di un \textit{Real-Time Counter} (RTC) a 32 bit capaci di operare in standby.
+        \item \textbf{Implementazione Low-Power:} Per massimizzare la precisione senza tenere sveglia la CPU durante il volo, si utilizza il sistema di eventi (\textit{Event System} - EVSYS) del SAMD21 in modalità \textit{SleepWalking}, oppure il timer interno dell'IMU (\texttt{TIMER\_EN = 1} in \texttt{TAP\_CFG (58h)}, \texttt{TIMER\_HR = 1} in \texttt{WAKE\_UP\_DUR (5Ch)}). Allo stacco, l'interrupt \texttt{INT1\_FF} cattura il timestamp $t_1$; all'atterraggio, l'impatto supera la soglia impostata in \texttt{WAKE\_UP\_THS (5Bh)} (con fondo scala a $\pm16g$ in \texttt{CTRL1\_XL (10h)}) generando un interrupt \texttt{WU\_IA} che cattura $t_2$. La CPU calcola $t = t_2 - t_1$ più l'offset fisso di durata minima \texttt{FF\_DUR}, applica la formula quadratica in pochi cicli di clock e torna in \textit{STANDBY}.
+    \end{itemize}
+
+    \item \textbf{Active vs. Idle Time:} Distinzione tra periodi di attività e di riposo tramite calcolo della varianza su finestra mobile e \textit{thresholding} sulla magnitudo del vettore accelerazione $\sqrt{x^2 + y^2 + z^2}$.
+    \begin{itemize}
+        \item \textbf{Fattibilità (Confermata):} Sebbene sia calcolabile via software dal SAMD21, l'LSM6DS3 possiede una funzione hardware nativa di \textit{Activity/Inactivity recognition} che automatizza esattamente questo task a costo energetico quasi nullo.
+        \item \textbf{Implementazione Low-Power:} Invece di fare polling continuo e calcolare radici quadrate sul Cortex-M0+, si abilita il bit \texttt{INACTIVITY} nel registro \texttt{WAKE\_UP\_THS (5Bh)}. Quando l'accelerazione rimane sotto la soglia \texttt{WK\_THS[5:0]} per il tempo \texttt{SLEEP\_DUR[3:0]} (\texttt{WAKE\_UP\_DUR (5Ch)}), l'LSM6DS3 abbassa autonomamente il proprio ODR a $12.5\text{ Hz}$ (\textit{Low-Power Mode}, consumo ridotto a $24\ \mu\text{A}$) e invia un interrupt di stato (\texttt{INT1\_INACT\_STATE} in \texttt{MD1\_CFG (5Eh)}). Il SAMD21 legge il registro \texttt{WAKE\_UP\_SRC (1Bh)} (bit \texttt{SLEEP\_STATE\_IA}) e traccia i tempi usando l'RTC interno a 32 bit (alimentato dall'oscillatore ultra-low-power \texttt{OSCULP32K}), tenendo il core completamente spento durante le pause dell'atleta.
+    \end{itemize}
+
+    \item \textbf{Stroke Cadence (Cadenza delle Pattinate):} Estrazione del ritmo e della frequenza delle spinte sul ghiaccio (movimenti ciclici a basso/medio impatto) tramite \textit{peak detection} o FFT leggera applicata sull'asse di spinta.
+    \begin{itemize}
+        \item \textbf{Fattibilità (Confermata):} L'LSM6DS3 integra una catena di filtraggio digitale hardware configurabile (\textit{Composite Filter}), mentre il SAMD21G18A (48 MHz, moltiplicatore hardware a singolo ciclo e 32 KB di SRAM) gestisce agevolmente una FFT fixed-point (CMSIS-DSP) o un algoritmo di zero-crossing/peak-detection su buffer acquisiti in blocco.
+        \item \textbf{Implementazione Low-Power:} Si abilita il filtro passa-basso digitale \texttt{LPF2} dell'accelerometro (\texttt{LPF2\_XL\_EN = 1} in \texttt{CTRL8\_XL (17h)}) con frequenza di taglio a \texttt{ODR\_XL/50} o \texttt{ODR\_XL/100} per isolare nativamente in hardware la banda fondamentale della pattinata ($1\text{--}4\text{ Hz}$) eliminando il rumore della lama. I dati filtrati vengono salvati nella FIFO dell'IMU (\texttt{SLOPE\_FDS = 1}) con un ODR decimato a $26\text{ Hz}$ o $52\text{ Hz}$. Il SAMD21 si sveglia solo ogni $4\text{--}5$ secondi (su interrupt di FIFO threshold), scarica il blocco tramite \textbf{DMAC} (Direct Memory Access Controller a 12 canali) sulla bus I2C/SPI mantenendo la CPU in stato \textit{IDLE}, esegue la \textit{peak detection} in meno di $2\text{ ms}$ e torna in \textit{STANDBY}.
+    \end{itemize}
+
+    \item \textbf{Fall Detection (Rilevamento Cadute):} Implementazione di una macchina a stati per identificare la \textit{signature} tipica di una caduta: un picco anomalo di accelerazione seguito da un periodo prolungato di immobilità in cui il vettore di gravità indica un orientamento orizzontale o invertito.
+    \begin{itemize}
+        \item \textbf{Fattibilità (Confermata):} L'LSM6DS3 offre sia il rilevamento di impatto (\textit{Wake-Up/Tap}) sia il rilevamento hardware dell'orientamento spaziale 6D/4D (\texttt{TAP\_THS\_6D (59h)} e \texttt{D6D\_SRC (1Dh)}).
+        \item \textbf{Implementazione Low-Power:} La macchina a stati viene distribuita tra i blocchi IP dell'IMU: 1) Un impatto violento genera un interrupt di \textit{Wake-Up} (\texttt{WK\_THS}); 2) Il blocco \textit{6D Orientation} configurato a $60^\circ$ o $70^\circ$ (\texttt{SIXD\_THS[1:0]}) con filtro passa-basso attivo (\texttt{LOW\_PASS\_ON\_6D = 1} in \texttt{CTRL8\_XL (17h)}) rileva la rotazione anomala del bacino/pattino verso il ghiaccio (flag \texttt{D6D\_IA}); 3) Segue il trigger di \textit{Inactivity} (\texttt{SLEEP\_STATE\_IA}). Il SAMD21 viene svegliato solo se si verifica la combinazione di questi interrupt hardware, verificando lo stato nei registri \texttt{WAKE\_UP\_SRC (1Bh)} e \texttt{D6D\_SRC (1Dh)} a consumo energetico zero durante il normale pattinaggio.
+    \end{itemize}
+\end{itemize}
+
+\section*{2. Metriche Avanzate e Derivate (Integrazioni)}
+Queste metriche estraggono valore dai dati aggirando i limiti fisici del sensore (clipping oltre i $16g$ e oltre i $2000$ dps) attraverso l'analisi dei pattern, la memoria FIFO circolare e i coprocessori integrati.
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Landing Quality Score (Stabilità in Atterraggio):} Quantificazione della pulizia dell'atterraggio analizzando la varianza dei dati inerziali nei 2-3 secondi immediatamente successivi all'impatto. Un'elevata instabilità ad alta frequenza indica step-out, derapate o continue correzioni di spigolo.
+    \begin{itemize}
+        \item \textbf{Fattibilità (Confermata):} L'impatto di atterraggio (dopo un \textit{free-fall}) funge da trigger perfetto per avviare una finestra di acquisizione temporizzata ad alta risoluzione tramite la FIFO dell'LSM6DS3.
+        \item \textbf{Implementazione Low-Power:} Durante il pattinaggio normale il giroscopio è in \textit{Power-Down} o \textit{Sleep Mode} (\texttt{SLEEP\_G = 1} in \texttt{CTRL4\_C (13h)}) per risparmiare circa $0.9\text{ mA}$. Appena viene rilevato l'inizio di un salto (\texttt{INT1\_FF}), il SAMD21 attiva il giroscopio in \textit{Normal Mode} ($208\text{ Hz}$, \texttt{G\_HM\_MODE = 1} in \texttt{CTRL7\_G (16h)}) e imposta una soglia FIFO (\texttt{FTH}) pari a $2\text{--}3$ secondi di campioni (es. 416 campioni). La CPU torna in sleep mentre la FIFO accumula autonomamente i dati post-impatto. Raggiunto il watermark, l'interrupt \texttt{INT1\_FTH} sveglia il SAMD21, che spegne nuovamente il giroscopio, trasferisce i dati via DMAC e calcola la varianza su accelerometro e giroscopio.
+    \end{itemize}
+
+    \item \textbf{Take-off Power (Forza di Stacco / Pre-Jump):} Misurazione del picco massimo della magnitudo di accelerazione nei millisecondi che precedono istantaneamente l'evento di \textit{free-fall}, fornendo un indicatore della potenza esplosiva muscolare impressa per decollare.
+    \begin{itemize}
+        \item \textbf{Fattibilità (Confermata):} Poiché l'evento di stacco precede il trigger hardware di \textit{free-fall}, è necessario guardare "indietro nel tempo". Ciò è nativamente supportato dalla modalità \textbf{Continuous-to-FIFO} (\texttt{FIFO\_MODE[2:0] = 011} in \texttt{FIFO\_CTRL5 (0Ah)}) dell'LSM6DS3.
+        \item \textbf{Implementazione Low-Power:} Con l'accelerometro configurato a $\pm16g$ (\texttt{FS\_XL = 01} in \texttt{CTRL1\_XL (10h)}), la FIFO opera in modalità circolare (\textit{Continuous}), sovrascrivendo i vecchi dati senza intervento del SAMD21. Quando scatta il trigger di \textit{free-fall} (\texttt{FF\_IA = 1} in \texttt{WAKE\_UP\_SRC (1Bh)}), la FIFO congela automaticamente gli ultimi campioni acquisiti (\textit{switch} hardware a \textit{FIFO Mode}). Il SAMD21 si sveglia sull'interrupt di salto, legge dalla FIFO gli ultimi $30\text{--}50$ campioni registrati appena prima dell'azzeramento gravitazionale, individua il picco massimo di spinta propulsiva e ripristina il buffer circolare.
+    \end{itemize}
+
+    \item \textbf{Spin Duration (Tempo di Trottola):} Misurazione della durata totale di una trottola registrando il \textit{timestamp} in cui il giroscopio supera la soglia di alta rotazione e il \textit{timestamp} in cui scende nuovamente al di sotto di essa (risolvendo l'impossibilità di contare i giri esatti per via della saturazione).
+    \begin{itemize}
+        \item \textbf{Fattibilità (Confermata):} Il fondo scala massimo del giroscopio è $\pm2000\text{ dps}$ (\texttt{FS\_G = 11} in \texttt{CTRL2\_G (11h)}), pari a $5.55\text{ rev/s}$ (una trottola d'élite può toccare i $6\text{ rev/s}$ saturando il valore di picco, ma non la durata temporale sopra soglia).
+        \item \textbf{Implementazione Low-Power:} Per evitare di tenere il giroscopio sempre acceso in \textit{High-Performance Mode} ($1.25\text{ mA}$), lo si mantiene in \textit{Low-Power Mode} a $12.5\text{ Hz}$ (\texttt{G\_HM\_MODE = 1}, \texttt{ODR\_G = 0001}, consumo combinato di soli $0.42\text{ mA}$) con accumulo in FIFO molto decimato, oppure lo si attiva su trigger di accelerazione centripeta radiale. Quando i campioni in FIFO mostrano che l'asse verticale (es. Yaw, \texttt{OUTZ\_G}) supera una soglia di innesco (es. $>1000\text{ dps}$), si contano il numero di campioni consecutivi $N$ sopra soglia fino all'uscita dalla trottola. Poiché l'ODR della FIFO è deterministico, la durata è semplicemente $T_{\text{spin}} = N / \text{ODR\_FIFO}$, calcolata in batch a fine elemento senza polling in tempo reale.
+    \end{itemize}
+
+    \item \textbf{Crossovers \& Pedometer (Conteggio Passi/Spinte):} Sfruttamento dell'algoritmo pedometro in silicio dell'LSM6DS3. Configurando i registri dedicati (\texttt{PEDO\_THS\_REG} per le soglie e \texttt{STEP\_COUNTER} per la lettura), è possibile scaricare il calcolo dal processore principale SAMD21.
+    \begin{itemize}
+        \item \textbf{Fattibilità (Confermata):} Il blocco IP del pedometro è integrato direttamente nell'LSM6DS3 e opera a consumo energetico trascurabile, disponendo di registri di configurazione avanzati nello spazio delle \textit{Embedded Functions} (accessibili ponendo \texttt{FUNC\_CFG\_EN = 1} in \texttt{FUNC\_CFG\_ACCESS (01h)}).
+        \item \textbf{Implementazione Low-Power:} Con il sensore in \textit{Power-Down}, si accede ai registri embedded e si configura \texttt{PEDO\_THS\_REG (0Fh)} impostando \texttt{PEDO\_4G = 1} (fondo scala interno a $4g$ per evitare saturazioni durante gli incroci veloci sul ghiaccio) e regolando la soglia minima \texttt{THS\_MIN[4:0]} (risoluzione $32\text{ mg/LSB}$) per adattarla alla spinta pattinata (più fluida rispetto alla camminata a secco). Si ottimizza anche il tempo di debounce in \texttt{PEDO\_DEB\_REG (14h)}. Usciti dalla configurazione, si abilitano \texttt{PEDO\_EN = 1} in \texttt{TAP\_CFG (58h)} e \texttt{FUNC\_EN = 1} in \texttt{CTRL10\_C (19h)}. L'IMU conta autonomamente le spinte nei registri a 16 bit \texttt{STEP\_COUNTER\_L/H (4Bh/4Ch)}. Il SAMD21 non interviene mai, se non a fine sessione o su eventuale overflow (\texttt{INT2\_STEP\_COUNT\_OV}).
+    \end{itemize}
+
+    \item \textbf{Blade Chatter (Fluidità di Scivolamento):} Analisi del \textit{noise} ad alta frequenza e bassa ampiezza durante le fasi di \textit{gliding} puro. Meno vibrazioni parassite vengono lette dall'accelerometro, migliore e più profondo è l'utilizzo del filo della lama.
+    \begin{itemize}
+        \item \textbf{Fattibilità (Confermata):} L'accelerometro dell'LSM6DS3 supporta ODR fino a $6.66\text{ kHz}$ in \textit{High-Performance Mode} (densità di rumore bassissima, fino a $90\ \mu g/\sqrt{\text{Hz}}$) e integra un filtro digitale passa-alto (\textit{High-Pass Filter}) nel blocco \textit{Composite Filter}.
+        \item \textbf{Implementazione Low-Power:} Campionare continuamente ad alta frequenza consumerebbe troppa energia e riempirebbe la FIFO istantaneamente. Si adotta quindi una strategia di \textbf{Duty-Cycled Burst Sampling}: durante una fase di scivolamento (assenza di salti e accelerazione quasi costante), l'RTC del SAMD21 sveglia il sistema periodicamente (es. per $200\text{ ms}$ ogni $30\text{ s}$). L'accelerometro viene commutato in \textit{High-Performance Mode} a $833\text{ Hz}$ o $1.66\text{ kHz}$ ($240\ \mu\text{A}$ di consumo sull'IMU) con il filtro passa-alto abilitato (\texttt{HP\_SLOPE\_XL\_EN = 1} e \texttt{HPCF\_XL[1:0]} in \texttt{CTRL8\_XL (17h)}) per rimuovere la gravità e isolare solo le micro-vibrazioni del ghiaccio. Acquisiti 256 campioni in FIFO, il SAMD21 riporta subito l'IMU in \textit{Normal Mode} ($70\ \mu\text{A}$) e calcola il valore RMS del \textit{chatter}.
+    \end{itemize}
+
+    \item \textbf{Consistency / Fatigue Index (Indice di Costanza e Affaticamento):} Tracciamento a livello macro-sessione della deviazione standard delle altezze dei salti e della potenza di stacco. Una tendenza al ribasso progressiva fornisce al coach il tasso di decadimento muscolare dell'atleta.
+    \begin{itemize}
+        \item \textbf{Fattibilità (Confermata):} Il SAMD21G18A dispone di $32\text{ KB}$ di SRAM e $256\text{ KB}$ di Flash, risorse ampiamente sovradimensionate per mantenere le statistiche di sessione.
+        \item \textbf{Implementazione Low-Power:} Per evitare di conservare in RAM enormi array di serie temporali e ricalcolare medie ad ogni salto, si implementa sul SAMD21 l'\textbf{algoritmo online di Welford} insieme a una regressione lineare incrementale. Ad ogni atterraggio di un salto (quindi solo poche decine di volte in un'ora di allenamento), il Cortex-M0+ aggiorna in tempo costante $O(1)$ la media mobile, la varianza ($M_2$) e la pendenza del trend usando aritmetica a virgola fissa a 32 bit (sfruttando il moltiplicatore hardware a singolo ciclo). Il costo computazionale ed energetico è letteralmente di pochi microjoule per l'intera sessione.
+    \end{itemize}
+\end{itemize}
+
+\section*{3. Ottimizzazione Hardware e Connettività}
+Tattiche architetturali implementabili sfruttando le specifiche dei datasheet della scheda Arduino Nano 33 IoT per massimizzare l'autonomia della batteria.
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Smart FIFO Buffering \& SAMD21 SleepWalking:} Utilizzo della memoria FIFO hardware da 8 kbyte dell'LSM6DS3 (registri \texttt{FIFO\_CTRL1..5 (06h--0Ah)}) per accumulare dati a frequenze elevate (es. 104 Hz o 208 Hz). Il microcontrollore viene risvegliato tramite interrupt \texttt{INT1}/\texttt{INT2} solo per svuotare il buffer, minimizzando il consumo energetico della CPU.
+    \begin{itemize}
+        \item \textbf{Fattibilità e Dettagli Architetturali (Confermata):} 
+        \textit{Nota preliminare sul Datasheet Arduino:} Il manuale utente dell'Arduino Nano 33 IoT contiene un noto refuso tipografico (cita ``LSM6DSL 4 KB'' a pag. 3 e ``LSM6DSOXTR'' a pag. 6), ma lo schema elettrico ufficiale e il datasheet ST allegato confermano la presenza dell'\textbf{LSM6DS3} con \textbf{8 kbyte} di Smart FIFO (fino a 4096 word da 16 bit).
+        \item \textbf{Implementazione Low-Power:} Si configura la soglia di watermark \texttt{FTH[11:0]} in \texttt{FIFO\_CTRL1 (06h)} e \texttt{FIFO\_CTRL2 (07h)} e si abilita il bit \texttt{BDU = 1} (\textit{Block Data Update} in \texttt{CTRL3\_C (12h)}) per garantire l'integrità dei byte LSB/MSB durante la lettura. Per dimezzare l'occupazione di memoria su metriche che richiedono meno risoluzione dinamica, l'LSM6DS3 permette persino di salvare solo gli 8 bit più significativi (\texttt{ONLY\_HIGH\_DATA = 1} in \texttt{FIFO\_CTRL4 (09h)}). Inoltre, abilitando \texttt{INT2\_on\_INT1 = 1} in \texttt{CTRL4\_C (13h)}, tutti gli interrupt dell'IMU convergono in OR logico su una singola linea verso l'EIC del SAMD21. Quando scatta l'interrupt di FIFO piena (\texttt{INT1\_FTH}), il SAMD21 passa da \textit{STANDBY} a \textit{IDLE Mode Level 0} (CPU ferma, clock AHB/APB attivi): il controller \textbf{DMAC} preleva l'intero blocco di 8 KB dal modulo \texttt{SERCOM} (configurato in $I^2C$ Fast Mode a $400\text{ kHz}$) e lo copia in SRAM senza intervento del processore. Inoltre, tramite il registro \texttt{PM.APBCMASK} e \texttt{PM.AHBMASK} del \textit{Power Manager} del SAMD21, vengono spenti i clock di tutte le periferiche inutilizzate (\texttt{ADC}, \texttt{DAC}, \texttt{PTC}, \texttt{I2S}, \texttt{USB}). Infine, il crypto-chip \textbf{ATECC608A} presente sul bus $I^2C$ viene mantenuto costantemente in \textit{Sleep Mode}, riducendo il suo assorbimento da $14\text{ mA}$ (max attivo) a meno di $150\text{ nA}$.
+    \end{itemize}
+
+    \item \textbf{BLE Data Offloading \& Gestione Energetica NINA-W102:} Utilizzo del modulo NINA-W102 (ESP32 integrato) impostato come stack Bluetooth Low Energy (BLE) per trasmettere in asincrono al termine della sessione o esporre le singole metriche (es. altezza salto calcolata) come \textit{GATT Characteristics} notificabili in tempo reale all'app mobile.
+    \begin{itemize}
+        \item \textbf{Fattibilità e Dettagli Architetturali (Confermata):} Dal Power Tree del Nano 33 IoT (pag. 8) e dal datasheet u-blox NINA-W102 (Tabella 13, pag. 22), emerge che il modulo radio basato su dual-core Tensilica LX6 è di gran lunga il componente più energivoro della scheda: assorbe fino a $320\text{ mA}$ in Wi-Fi, $130\text{ mA}$ (tipici) in trasmissione BLE, $100\text{ mA}$ in ascolto RX e $30\text{--}95\text{ mA}$ anche solo con CPU interna in idle/modem-sleep. Al contrario, l'intero calcolo sul SAMD21 + LSM6DS3 consuma meno di $1\text{--}3\text{ mA}$ medi.
+        \item \textbf{Implementazione Low-Power:} Sfruttando i collegamenti interni tra SAMD21 e NINA-W102 (Tabella a pag. 7 del datasheet Arduino), il pin \texttt{RESET\_N} del modulo NINA (Pin 19) è pilotato direttamente dal pin \textbf{PA08} del SAMD21, mentre la comunicazione dati avviene su bus SPI interno (\texttt{PA12..PA15}) con handshake sui pin \texttt{PA27} (\texttt{GPIO0} / Attention) e \texttt{PA28} (\texttt{GPIO33} / Acknowledge). Si possono quindi implementare due profili energetici:
+        \begin{enumerate}
+            \item \textit{Modalità Batch Offloading (Ultra-Low-Power consigliata):} Durante tutta la sessione sul ghiaccio, il SAMD21 mantiene il pin \textbf{PA08} a livello logico basso (in modalità open-drain). Come specificato nella Sezione 2.3 del datasheet NINA-W102: \textit{``When RESET\_N is low (off), the chip works at the minimum power''}, azzerando completamente il consumo di centinaia di mA dell'ESP32. Tutte le metriche elaborate vengono accumulate nei $32\text{ KB}$ di SRAM (o salvate in blocchi nella Flash interna tramite \texttt{NVMCTRL}). A fine sessione (es. rilevata da un lungo periodo di \textit{Inactivity} o da un pattern di \textit{Double-Tap} sul pattino), il SAMD21 rilascia \texttt{PA08} (tempo di boot del NINA $t_{\text{Startup}} \approx 2.6\text{ s}$), inizializza lo stack BLE 4.2, scarica l'intero riepilogo di sessione via GATT allo smartphone del coach in pochi secondi e riporta \texttt{RESET\_N} a livello basso.
+            \item \textit{Modalità Real-Time Event-Driven:} Se il coach richiede telemetria istantanea, si disabilita completamente il Wi-Fi e si utilizza esclusivamente il BLE 4.2 configurando un \textit{Advertising/Connection Interval} molto rilassato ($500\text{--}1000\text{ ms}$) con \textit{Slave Latency} elevata. Il SAMD21 sveglia l'interfaccia SPI del NINA-W102 tramite la linea di controllo \texttt{PA27} (\texttt{GPIO0}) esclusivamente nell'istante in cui un salto o una trottola si concludono, inviando un singolo pacchetto di notifica GATT contenente i pochi byte delle metriche già pre-calcolate.
+        \end{enumerate}
+    \end{itemize}
+\end{itemize}
+
+\end{document}
