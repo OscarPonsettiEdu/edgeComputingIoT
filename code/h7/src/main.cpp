@@ -1,244 +1,287 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <mbed.h>
+#include <cstring>
 
 #include "control_http.h"
-#include "mpu6886.h"
-#include "session_log.h"
+#include "shared_log.h"
 
-// Steps 0 and 1 of the Portenta plan run on the M7. The M4 is not booted:
-// starting it before a clean 500 Hz log only adds a second image.
+// The M7 serves the phone. Sampling and the QSPI log run on the M4, which
+// the M7 starts after the access point is up.
 
 namespace {
 
 constexpr char kSsid[] = "IceSense";
 constexpr char kPassword[] = "icesense";
 
-Mpu6886 gImu;
-mbed::Ticker gTicker;
-volatile bool gFifoDue = false;
+mbed::Ticker gHeartbeat;
+mbed::DigitalOut* gRed = nullptr;
+mbed::DigitalOut* gGreen = nullptr;
+mbed::DigitalOut* gBlue = nullptr;
+bool gLedLogging = false;
 bool gLogging = false;
 bool gApUp = false;
-uint16_t gOdrHz = 1000;
-uint32_t gLastPreviewMs = 0;
-uint32_t gLastReportMs = 0;
-bool gStopForSpace = false;
-bool gRingFull = false;
+bool gM4Up = false;
+char gError[64] = "M4 is not running";
 
-void onFifoTick() { gFifoDue = true; }
-
-void armTimer(uint16_t odrHz) {
-  gTicker.detach();
-  gFifoDue = false;
-  gTicker.attach(mbed::callback(onFifoTick),
-                 std::chrono::microseconds(Mpu6886::timerPeriodUs(odrHz)));
-}
-
-void onSample(const int16_t sample[6], void* /*context*/) {
-  if (!sessionLog.pushSample(sample)) {
-    gRingFull = true;
-  }
-}
-
-void drainFifo() {
-  bool overflow = false;
-  gImu.drain(onSample, nullptr, &overflow);
-  if (overflow) {
-    sessionLog.noteOverflow();
-  }
-  if (gRingFull) {
-    sessionLog.noteOverflow();
-    gRingFull = false;
-  }
-  if (!sessionLog.flush(false)) {
-    gStopForSpace = true;
-  }
-  uint64_t freeBytes = 0;
-  uint64_t totalBytes = 0;
-  if (sessionLog.space(&freeBytes, &totalBytes) && freeBytes < SessionLog::kMinFreeBytes) {
-    gStopForSpace = true;
-  }
-}
-
-void refreshPreview() {
-  if (!gImu.ok()) {
+void onBreath() {
+  static uint8_t slot = 0;
+  static uint8_t duty = 0;
+  static int16_t env = 0;
+  static int8_t dir = 1;
+  if (gRed == nullptr) {
     return;
   }
-  const uint32_t now = millis();
-  if (now - gLastPreviewMs < 50) {
-    return;
+  if (++slot >= 10) {
+    slot = 0;
+    env += dir;
+    if (env >= 160) {
+      dir = -1;
+    }
+    if (env <= 0) {
+      env = 0;
+      dir = 1;
+    }
+    duty = static_cast<uint8_t>(env / 16);
   }
-  gLastPreviewMs = now;
-  gImu.readLatest();
+  gRed->write(slot < duty ? 0 : 1);
 }
 
-void fillSnapshot(HttpSnapshot& snapshot) {
-  uint64_t freeBytes = 0;
-  uint64_t totalBytes = 0;
-  sessionLog.space(&freeBytes, &totalBytes);
-  snapshot.sensorOk = gImu.ok();
-  snapshot.whoami = gImu.whoAmI();
-  snapshot.mounted = sessionLog.mounted();
-  snapshot.mountError = sessionLog.mountError();
-  snapshot.logging = gLogging;
-  snapshot.fileReady = !gLogging && sessionLog.fileExists() && sessionLog.fileSize() > sizeof(IcesHeader);
-  snapshot.odrHz = gLogging ? sessionLog.odrHz() : gOdrHz;
-  uint32_t storedSamples = 0;
-  uint32_t storedOverflow = 0;
-  if (sessionLog.storedCounts(&storedSamples, &storedOverflow)) {
-    snapshot.samples = storedSamples;
-    snapshot.overflow = storedOverflow;
-  }
-  snapshot.freeBytes = freeBytes;
-  snapshot.totalBytes = totalBytes;
-  snapshot.fileBytes = sessionLog.fileSize();
-  gImu.latest(snapshot.ax, snapshot.ay, snapshot.az, snapshot.gx, snapshot.gy, snapshot.gz);
-}
-
-void stopSession() {
-  if (!gLogging) {
+void onBlink() {
+  static bool on = false;
+  if (gRed == nullptr) {
     return;
   }
-  gLogging = false;
-  gTicker.detach();
-  gFifoDue = false;
-  drainFifo();
-  sessionLog.stop();
-  const uint16_t loggedOdr = gOdrHz;
-  gImu.configure(loggedOdr);
-  gStopForSpace = false;
-  gRingFull = false;
-  Serial.print("stop samples=");
-  Serial.print(sessionLog.sampleCount());
-  Serial.print(" overflow=");
-  Serial.println(sessionLog.overflowCount());
+  on = !on;
+  gRed->write(on ? 0 : 1);
+}
+
+void ledOff() {
+  if (gRed != nullptr) {
+    gRed->write(1);
+  }
+  if (gGreen != nullptr) {
+    gGreen->write(1);
+  }
+  if (gBlue != nullptr) {
+    gBlue->write(1);
+  }
+}
+
+void ledShow(bool redOn, bool greenOn, bool blueOn) {
+  if (gRed != nullptr) {
+    gRed->write(redOn ? 0 : 1);
+  }
+  if (gGreen != nullptr) {
+    gGreen->write(greenOn ? 0 : 1);
+  }
+  if (gBlue != nullptr) {
+    gBlue->write(blueOn ? 0 : 1);
+  }
+}
+
+void ledBootSequence() {
+  const bool steps[][3] = {{true, false, false}, {false, true, false}, {false, false, true},
+                           {true, true, true}};
+  for (const bool (&step)[3] : steps) {
+    ledShow(step[0], step[1], step[2]);
+    delay(200);
+  }
+  ledOff();
+}
+
+void ledApply(bool logging) {
+  gHeartbeat.detach();
+  gLedLogging = logging;
+  ledOff();
+  if (logging) {
+    gHeartbeat.attach(mbed::callback(onBlink), std::chrono::milliseconds(100));
+  } else {
+    gHeartbeat.attach(mbed::callback(onBreath), std::chrono::milliseconds(1));
+  }
+}
+
+void ledBegin() {
+  static mbed::DigitalOut red(PK_5, 1);
+  static mbed::DigitalOut green(PK_6, 1);
+  static mbed::DigitalOut blue(PK_7, 1);
+  gRed = &red;
+  gGreen = &green;
+  gBlue = &blue;
+  ledBootSequence();
+  ledApply(false);
+}
+
+void ledFollowLogging() {
+  if (gLogging != gLedLogging) {
+    ledApply(gLogging);
+  }
+}
+
+void pullState() {
+  shareInvalidate(shareState(), sizeof(ShareState));
+  gM4Up = shareState()->magic == kShareMagic && shareState()->alive == 1;
+}
+
+bool post(uint32_t cmd, uint32_t arg) {
+  if (!gM4Up) {
+    pullState();
+  }
+  if (!gM4Up) {
+    return false;
+  }
+  ShareCmd* command = shareCmd();
+  command->arg = arg;
+  command->cmd = cmd;
+  command->seq += 1;
+  const uint32_t seq = command->seq;
+  shareClean(command, sizeof(ShareCmd));
+  const uint32_t start = millis();
+  while (millis() - start < 3000) {
+    pullState();
+    if (shareState()->ack == seq) {
+      return true;
+    }
+    rtos::ThisThread::sleep_for(std::chrono::milliseconds(2));
+  }
+  return false;
+}
+
+void copyError(const char* fallback) {
+  pullState();
+  if (shareState()->error[0] != '\0') {
+    strncpy(gError, shareState()->error, sizeof(gError) - 1);
+    gError[sizeof(gError) - 1] = '\0';
+    return;
+  }
+  strncpy(gError, fallback, sizeof(gError) - 1);
+  gError[sizeof(gError) - 1] = '\0';
 }
 
 bool startSession(uint16_t hz, char* error, size_t errorLength) {
-  auto fail = [&](const char* message) {
-    snprintf(error, errorLength, "%s", message);
+  if (!post(kCmdStart, hz) || shareState()->result != 0) {
+    copyError(gM4Up ? "start rejected" : "M4 is not running");
+    snprintf(error, errorLength, "%s", gError);
     return false;
-  };
-  if (!gImu.ok()) {
-    return fail("sensore assente");
   }
-  if (!sessionLog.mounted()) {
-    return fail(sessionLog.mountError());
-  }
-  if (gLogging) {
-    return fail("sessione gia aperta");
-  }
-  if (sessionLog.fileExists()) {
-    return fail("log gia presente");
-  }
-  if (!Mpu6886::supportedRate(hz)) {
-    return fail("frequenza non valida");
-  }
-  uint64_t freeBytes = 0;
-  uint64_t totalBytes = 0;
-  if (!sessionLog.space(&freeBytes, &totalBytes) ||
-      freeBytes < SessionLog::kMinFreeBytes + SessionLog::kChunkBytes) {
-    return fail("spazio insufficiente");
-  }
-  if (!gImu.configure(hz)) {
-    return fail("IMU non configurata");
-  }
-  if (!sessionLog.start(hz, gImu.whoAmI(), gImu.gyroBandwidthHz(), gImu.accelBandwidthHz())) {
-    gImu.configure(gOdrHz);
-    return fail("file non creato");
-  }
-  if (!gImu.startFifo()) {
-    sessionLog.stop();
-    sessionLog.removeFile();
-    gImu.configure(gOdrHz);
-    return fail("FIFO non avviata");
-  }
-  gOdrHz = hz;
-  gStopForSpace = false;
-  gRingFull = false;
   gLogging = true;
-  armTimer(hz);
-  gLastReportMs = millis();
-  Serial.print("start ");
-  Serial.print(hz);
-  Serial.println(" Hz");
   return true;
 }
 
-void reportProgress() {
-  if (!gLogging || millis() - gLastReportMs < 5000) {
-    return;
+void stopSession() {
+  if (post(kCmdStop, 0)) {
+    gLogging = shareState()->logging != 0;
   }
-  gLastReportMs = millis();
-  Serial.print("samples=");
-  Serial.print(sessionLog.sampleCount());
-  Serial.print(" overflow=");
-  Serial.println(sessionLog.overflowCount());
 }
 
-void noteWifiStatus() {
-  if (!gApUp) {
-    return;
+bool deleteFile() {
+  if (!post(kCmdDelete, 0) || shareState()->result != 0) {
+    return false;
   }
-  const int status = WiFi.status();
-  static int last = -1;
-  if (status == last) {
-    return;
+  return true;
+}
+
+uint32_t fileBytes() {
+  pullState();
+  return shareState()->fileBytes;
+}
+
+int readFile(uint32_t offset, uint8_t* dest, size_t cap) {
+  if (dest == nullptr || cap == 0 || !post(kCmdRead, offset)) {
+    return -1;
   }
-  last = status;
-  Serial.print("wifi ");
-  Serial.print(millis());
+  uint32_t got = shareState()->readLen;
+  if (got > cap) {
+    got = static_cast<uint32_t>(cap);
+  }
+  if (got > kShareChunk) {
+    got = kShareChunk;
+  }
+  memcpy(dest, shareState()->chunk, got);
+  return static_cast<int>(got);
+}
+
+void fillSnapshot(HttpSnapshot& snapshot) {
+  pullState();
+  const ShareState* state = shareState();
+  gLogging = gM4Up && state->logging != 0;
+  const uint64_t freeBytes =
+      static_cast<uint64_t>(state->freeLo) | (static_cast<uint64_t>(state->freeHi) << 32);
+  const uint64_t totalBytes =
+      static_cast<uint64_t>(state->totalLo) | (static_cast<uint64_t>(state->totalHi) << 32);
+  if (gM4Up && state->error[0] != '\0' && state->mounted == 0) {
+    copyError("log partition is not mounted");
+  } else if (!gM4Up) {
+    strncpy(gError, "M4 is not running", sizeof(gError) - 1);
+  } else {
+    gError[0] = '\0';
+  }
+  snapshot.sensorOk = gM4Up && state->whoami == 0x19;
+  snapshot.synthetic = gM4Up && state->synthetic != 0;
+  snapshot.whoami = static_cast<uint8_t>(state->whoami);
+  snapshot.mounted = gM4Up && state->mounted != 0;
+  snapshot.mountError = gError;
+  snapshot.logging = gLogging;
+  snapshot.fileReady = gM4Up && state->ready != 0;
+  snapshot.odrHz = state->odrHz == 0 ? 1000 : static_cast<uint16_t>(state->odrHz);
+  snapshot.samples = state->samples;
+  snapshot.overflow = state->overflow;
+  snapshot.freeBytes = freeBytes;
+  snapshot.totalBytes = totalBytes;
+  snapshot.fileBytes = state->fileBytes;
+  snapshot.filePresent = gM4Up && state->present != 0;
+  snapshot.ax = state->ax;
+  snapshot.ay = state->ay;
+  snapshot.az = state->az;
+  snapshot.gx = state->gx;
+  snapshot.gy = state->gy;
+  snapshot.gz = state->gz;
+}
+
+void waitForM4() {
+  memset(shareCmd(), 0, sizeof(ShareCmd));
+  memset(shareState(), 0, sizeof(ShareState));
+  shareClean(shareCmd(), sizeof(ShareCmd));
+  shareClean(shareState(), sizeof(ShareState));
+  bootM4();
+  const uint32_t start = millis();
+  uint32_t lastPrint = 0;
+  while (millis() - start < 15000) {
+    pullState();
+    if (millis() - lastPrint >= 1000) {
+      lastPrint = millis();
+      Serial.print("M4 wait stage ");
+      Serial.print(shareState()->result);
+      Serial.print(" mounted ");
+      Serial.print(shareState()->mounted);
+      Serial.print(" ");
+      Serial.println(shareState()->error);
+    }
+    if (gM4Up && shareState()->result == 0 && shareState()->mounted != 0) {
+      Serial.println("M4 logging core up");
+      return;
+    }
+    rtos::ThisThread::sleep_for(std::chrono::milliseconds(10));
+  }
+  Serial.print("M4 did not start, boot ");
+  Serial.print(static_cast<unsigned long>(CM4_BINARY_START), HEX);
+  Serial.print(" magic ");
+  Serial.print(shareState()->magic, HEX);
+  Serial.print(" stage ");
+  Serial.print(shareState()->result);
   Serial.print(" ");
-  if (status == WL_AP_CONNECTED) {
-    Serial.println("telefono associato");
-  } else if (status == WL_AP_LISTENING) {
-    Serial.println("in ascolto");
-  } else {
-    Serial.println(status);
-  }
-}
-
-void logPulse() {
-  static uint32_t last = 0;
-  const uint32_t now = millis();
-  if (now - last < 2000) {
-    return;
-  }
-  last = now;
-  uint64_t freeBytes = 0;
-  uint64_t totalBytes = 0;
-  Serial.print("tick status=");
-  Serial.print(gApUp ? WiFi.status() : -1);
-  Serial.print(" ip=");
-  Serial.print(gApUp ? WiFi.localIP() : IPAddress());
-  if (sessionLog.space(&freeBytes, &totalBytes)) {
-    Serial.print(" liberi=");
-    Serial.print(static_cast<unsigned long>(freeBytes));
-    Serial.print(" totale=");
-    Serial.println(static_cast<unsigned long>(totalBytes));
-  } else {
-    Serial.println(" spazio no");
-  }
+  Serial.println(shareState()->error);
 }
 
 }  // namespace
 
 void setup() {
+  ledBegin();
   Serial.begin(115200);
-  Serial.println("IceSense logger, core M7");
+  Serial.println("IceSense logger, core M7, log on M4");
 
-  if (gImu.begin()) {
-    Serial.print("WHO_AM_I=0x");
-    Serial.print(gImu.whoAmI(), HEX);
-    Serial.print(" addr=0x");
-    Serial.println(gImu.address(), HEX);
-  } else {
-    Serial.println("WHO_AM_I assente");
-  }
-
-  if (!sessionLog.mount()) {
-    Serial.println(sessionLog.mountError());
-  }
+  // The M4 mounts the log before Wi-Fi claims the QSPI for its firmware.
+  waitForM4();
 
   WiFi.config(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1),
               IPAddress(255, 255, 255, 0));
@@ -246,45 +289,33 @@ void setup() {
   gApUp = ap == WL_AP_LISTENING;
   if (gApUp) {
     httpSetHooks(startSession, stopSession);
+    httpSetStorage(deleteFile, fileBytes, readFile);
     httpBegin();
     Serial.print("AP ");
     Serial.print(kSsid);
     Serial.print(" ");
     Serial.println(WiFi.localIP());
   } else {
-    Serial.print("AP non avviato, codice ");
+    Serial.print("AP failed, code ");
     Serial.println(ap);
   }
 }
 
 void loop() {
-  if (gFifoDue) {
-    gFifoDue = false;
-    if (gLogging) {
-      drainFifo();
-    }
-  }
-  if (!gLogging) {
-    refreshPreview();
-  }
-  if (gLogging && (gStopForSpace || gRingFull)) {
-    Serial.println(gRingFull ? "stop anello pieno" : "stop disco pieno");
-    stopSession();
-  }
-
-  bool served = false;
   if (gApUp) {
     HttpSnapshot snapshot = {};
     fillSnapshot(snapshot);
-    served = httpPoll(snapshot);
+    httpPoll(snapshot);
   }
-  reportProgress();
-  noteWifiStatus();
-  logPulse();
-
-  // WFI leaves this thread runnable, so the DHCP thread never runs and the
-  // phone associates but cannot get an address. A short RTOS sleep yields.
-  if (!served && !gFifoDue) {
-    rtos::ThisThread::sleep_for(std::chrono::milliseconds(5));
+  if (httpConsumeReboot()) {
+    stopSession();
+    Serial.println("reboot");
+    delay(400);
+    NVIC_SystemReset();
   }
+  if (!gM4Up) {
+    pullState();
+  }
+  ledFollowLogging();
+  rtos::ThisThread::sleep_for(std::chrono::milliseconds(5));
 }

@@ -1,0 +1,141 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage{geometry}
+\geometry{a4paper, margin=1.6cm}
+\usepackage{enumitem}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+
+\title{\textbf{IceSense: checklist di pista}}
+\author{Cosa registrare, dal gesto più semplice al più difficile\\
+rispetto a \texttt{piano\_progetto\_portenta\_h7}}
+\date{}
+
+\setlist[itemize]{leftmargin=1.4em, itemsep=0.25em, topsep=0.3em}
+\newcommand{\boxitem}{\item[$\square$]}
+
+\begin{document}
+\sloppy
+\maketitle
+
+Questa sessione serve al dataset. Il firmware attuale scrive solo \texttt{session.bin}: non calcola statistiche e i tre colpi di punta non chiudono il log. Lo stop si fa dalla pagina, finché il Wi-Fi resta raggiungibile. Il video, a log già affidabile, è la verità su cui si tarano gli step 2--10.
+
+Questa prova si fa a \(1000\,\mathrm{Hz}\), per vedere il file e la FIFO a quella frequenza. Un log vuoto copre circa 21 minuti. Si tiene la sessione sotto i 18: se manca tempo si tagliano i blocchi 8, 9 e 10, non il fermo, lo scorrimento e le spinte.
+
+\section*{Prima di entrare}
+
+\begin{itemize}
+  \boxitem Scheda sul piede di atterraggio, stesso verso dell'ultima volta. MPU-6886 solidale alla Portenta, cavo solo su alimentazione, D11 (SDA) e D12 (SCL).
+  \boxitem Log precedente cancellato dalla pagina. I minuti mostrati sono quelli di questa sessione, non uno spazio infinito.
+  \boxitem Frequenza \(1000\,\mathrm{Hz}\). I minuti di log sulla pagina devono essere almeno 18. Se sono meno, il file precedente è ancora lì: si cancella e si ricontrolla.
+  \boxitem Telefono a bordo pista, video acceso a 120 fps (240 se ci sta), inquadratura fissa sull'atleta.
+  \boxitem Avviare il log, poi i tre colpi di punta da fermo, poi il pattinaggio. Quei tre colpi allineano video e file. Non sono lo stop.
+  \boxitem Sul foglio: data, atleta, piede strumentato, ora di avvio, Hz letti sulla pagina.
+\end{itemize}
+
+Tenere il foglio accanto a chi filma. Per ogni blocco bastano l'ora approssimata e il numero di ripetizioni. I tempi precisi si ricavano dopo, dal video.
+
+\section*{In pista, dal più semplice}
+
+\subsection*{1. Fermo}
+Step 2, la linea di base del tempo fermo. Nessun salto.
+
+\begin{itemize}
+  \boxitem 20 secondi in piedi, pattino a terra, senza dondolare.
+  \boxitem Sedersi o restare fermo altri 20 secondi a metà sessione, e altri 20 alla fine prima dello stop.
+\end{itemize}
+
+\subsection*{2. Scorrimento lento}
+Step 2 e poi step 7. È il ghiaccio ``pulito'', senza spinte né salti.
+
+\begin{itemize}
+  \boxitem Due rettilinei lenti sul filo, una direzione e poi l'altra. Braccia quiete, niente puntate.
+  \boxitem Un rettilineo ancora più lento, da usare come riferimento del chatter. Segnarlo sul foglio come ``filo pulito''.
+\end{itemize}
+
+\subsection*{3. Spinte}
+Step 3. Solo il piede strumentato conta davvero; l'altro è una stima.
+
+\begin{itemize}
+  \boxitem Un giro di pista a spinte regolari. Chi filma conta le spinte del piede strumentato ad alta voce o sul foglio.
+  \boxitem Dieci spinte volutamente lente, poi dieci più rapide, con una pausa di qualche secondo in mezzo. La distanza minima che il piano separa è \(250\,\mathrm{ms}\).
+\end{itemize}
+
+\subsection*{4. Urti che non sono salti}
+Step 5, esempi negativi: uno stop di punta non deve diventare un salto.
+
+\begin{itemize}
+  \boxitem Tre stop di punta, da soli, senza rotazione prima.
+  \boxitem Tre puntate secche da fermo o quasi, separate di almeno un paio di secondi. Non farne tre ravvicinate: nel piano futuro quel ritmo chiude la sessione.
+\end{itemize}
+
+\subsection*{5. Trottole}
+Step 4 e, più avanti, i giri dello step 9. Più semplici dei salti e si ripetono bene. Il piano le separa dai salti se restano in rotazione almeno \(1{,}5\,\mathrm{s}\).
+
+\begin{itemize}
+  \boxitem Due trottole in piedi, tenute almeno due secondi, uscita pulita.
+  \boxitem Una trottola bassa o ad angelo, se fa parte del livello. Il piede non è verticale: per questo il piano usa il modulo di \(\omega\), non un asse solo.
+  \boxitem Segnare inizio, fine e se la rotazione è sembrata vicina al fondo scala (circa \(333\,\mathrm{rpm}\), \(\pm 2000\,\mathrm{dps}\)).
+\end{itemize}
+
+\subsection*{6. Salti sul piede strumentato}
+Step 5, 8 (caso A) e 9. Stacco o puntata su quel pattino: loop, toe loop, flip, lutz. Un singolo per volta, poi almeno un secondo di pattinaggio prima del successivo.
+
+\begin{itemize}
+  \boxitem Due loop singoli, atterraggio pulito.
+  \boxitem Due toe loop singoli, atterraggio pulito.
+  \boxitem Un flip e un lutz, solo se sono già salti di allenamento. Altrimenti si saltano: un salto sbagliato non è un dato pulito.
+  \boxitem Chi filma dice il nome del salto prima dello stacco.
+\end{itemize}
+
+\subsection*{7. Axel e Salchow}
+Step 8, caso B. Qui il pattino strumentato è già in aria allo stacco: è il blocco più facile da confondere in etichetta, non il più difficile da eseguire per chi lo ha già.
+
+\begin{itemize}
+  \boxitem Due Salchow singoli, se stabili.
+  \boxitem Due Axel singoli, se stabili. Segnare ``caso B'' sul foglio.
+\end{itemize}
+
+\subsection*{8. Stessa serie, per la costanza}
+Step 10. Ha senso solo dopo i blocchi 6 e 7, sullo stesso salto, nello stesso ordine.
+
+\begin{itemize}
+  \boxitem Sei ripetizioni del salto più stabile (di solito il toe loop o il Salchow), una ogni pochi secondi, senza cambiarne il tipo.
+  \boxitem Segnare l'ordine. Un atterraggio storto si annota, non si ripete per ``sistemare'' la serie.
+\end{itemize}
+
+\subsection*{9. Atterraggi diversi}
+Step 6. Non provocare cadute. Se in uno dei salti precedenti esce uno step-out o una caduta, quel salto vale di più di una ripetizione pulita: segnarlo subito (pulito, step-out, caduta).
+
+\begin{itemize}
+  \boxitem Se non è successo nulla di sporco, un solo atterraggio volutamente in step-out su un singolo facile, solo se l'atleta lo controlla. Nessuna caduta cercata.
+\end{itemize}
+
+\subsection*{10. Chatter}
+Step 7. È il confronto più sottile: stesso atleta, stesso montaggio, due qualità di filo.
+
+\begin{itemize}
+  \boxitem Il rettilineo ``filo pulito'' del blocco 2 è già il primo lato.
+  \boxitem Un rettilineo a pari velocità su un tratto che l'atleta sente grattare, senza spinte nell'ultimo secondo e senza ruotare. Segnarlo ``filo rumoroso''.
+\end{itemize}
+
+\section*{Chiusura}
+
+\begin{itemize}
+  \boxitem 20 secondi fermi.
+  \boxitem Stop dalla pagina, poi scarico di \texttt{session.bin} prima di spegnere o di cancellare.
+  \boxitem Sul foglio: ora di stop, se la pagina ha segnato buchi nella FIFO, minuti rimasti.
+  \boxitem Video e foglio con lo stesso nome del file. Il CSV si fa al PC, non in pista.
+\end{itemize}
+
+\section*{Cosa non fare in questa sessione}
+
+\begin{itemize}
+  \item Non riempire i primi minuti di salti: senza fermo, scorrimento e spinte gli step 2 e 3 non hanno baseline.
+  \item Non allungare oltre i 18 minuti. A \(1000\,\mathrm{Hz}\) il piano non aggiunge traguardi rispetto ai \(500\,\mathrm{Hz}\): questa sessione serve a vedere se il file e la FIFO reggono, non a raccogliere più informazione.
+  \item Non fare tre colpi di punta ravvicinati a fine giro aspettandosi lo stop: quel gesto non è nel firmware di oggi.
+  \item Non cercare cadute. Il piano le usa solo se capitano, come qualità bassa di atterraggio.
+\end{itemize}
+
+\end{document}

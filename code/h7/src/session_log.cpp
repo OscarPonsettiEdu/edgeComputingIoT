@@ -3,9 +3,26 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "filesystem/Dir.h"
+
 #include "BlockDevice.h"
 #include "LittleFileSystem.h"
 #include "MBRBlockDevice.h"
+
+// USB belongs to the M7. Printing from the M4 would fight that port.
+#if defined(CORE_CM4)
+namespace {
+struct QuietLog {
+  template <typename T>
+  void print(const T&) {}
+  template <typename T>
+  void println(const T&) {}
+  void println() {}
+};
+QuietLog iceQuiet;
+}  // namespace
+#define Serial iceQuiet
+#endif
 
 SessionLog sessionLog;
 
@@ -14,6 +31,93 @@ namespace {
 mbed::BlockDevice* gRoot = nullptr;
 mbed::MBRBlockDevice* gUser = nullptr;
 mbed::LittleFileSystem* gFs = nullptr;
+
+// QSPI is 16 MB. Partition 1 (through 1 MB) is the Wi-Fi FAT filesystem.
+// The radio's memory-mapped firmware starts at 15.5 MB. The log takes
+// everything between those two regions: OTA, KVStore, the old 7 MB user
+// area and the unused gap.
+constexpr uint64_t kLogStart = 1ull * 1024 * 1024;
+constexpr uint64_t kLogEnd = 15ull * 1024 * 1024 + 512 * 1024;
+
+uint32_t readLe32(const uint8_t* bytes) {
+  return static_cast<uint32_t>(bytes[0]) | (static_cast<uint32_t>(bytes[1]) << 8) |
+         (static_cast<uint32_t>(bytes[2]) << 16) | (static_cast<uint32_t>(bytes[3]) << 24);
+}
+
+void writeLe32(uint8_t* bytes, uint32_t value) {
+  bytes[0] = static_cast<uint8_t>(value);
+  bytes[1] = static_cast<uint8_t>(value >> 8);
+  bytes[2] = static_cast<uint8_t>(value >> 16);
+  bytes[3] = static_cast<uint8_t>(value >> 24);
+}
+
+void writePartition(uint8_t* entry, uint8_t type, uint64_t start, uint64_t stop, uint32_t sector) {
+  memset(entry, 0, 16);
+  if (type == 0 || stop <= start || sector == 0) {
+    return;
+  }
+  const uint32_t sectorStart = static_cast<uint32_t>(start / sector);
+  const uint32_t sectorCount = static_cast<uint32_t>((stop - start) / sector);
+  entry[1] = 0x01;
+  entry[2] = 0x01;
+  entry[4] = type;
+  entry[5] = 0xFE;
+  entry[6] = 0xFF;
+  entry[7] = 0xFF;
+  writeLe32(entry + 8, sectorStart);
+  writeLe32(entry + 12, sectorCount);
+}
+
+// Returns 1 if the table changed, 0 if it already matched, -1 on error.
+// Only the first erase block is rewritten, and partition 1 is left as it is.
+int fitLogPartition(mbed::BlockDevice* root, char* error, size_t length) {
+  const uint32_t erase = root->get_erase_size();
+  if (erase < 512 || erase > 65536) {
+    snprintf(error, length, "erase %lu", static_cast<unsigned long>(erase));
+    return -1;
+  }
+  uint8_t* sector = new uint8_t[erase];
+  int err = root->read(sector, 0, erase);
+  if (err != 0 || sector[510] != 0x55 || sector[511] != 0xAA) {
+    snprintf(error, length, "MBR err %d sig %02X%02X", err, sector[510], sector[511]);
+    delete[] sector;
+    return -1;
+  }
+
+  const uint64_t block = erase;
+  const uint8_t* wifi = sector + 446;
+  const uint64_t wifiStart = static_cast<uint64_t>(readLe32(wifi + 8)) * block;
+  const uint64_t wifiBytes = static_cast<uint64_t>(readLe32(wifi + 12)) * block;
+  if (wifi[4] == 0 || wifiBytes < 256 * 1024 || wifiStart + wifiBytes > kLogStart) {
+    snprintf(error, length, "wifi %02X %lu+%lu", wifi[4], static_cast<unsigned long>(wifiStart),
+             static_cast<unsigned long>(wifiBytes));
+    delete[] sector;
+    return -1;
+  }
+
+  const uint8_t* slot2 = sector + 446 + 16;
+  const uint8_t* slot3 = sector + 446 + 32;
+  const uint8_t* slot4 = sector + 446 + 48;
+  const uint64_t logStart = static_cast<uint64_t>(readLe32(slot4 + 8)) * block;
+  const uint64_t logBytes = static_cast<uint64_t>(readLe32(slot4 + 12)) * block;
+  const bool ready = slot2[4] == 0 && slot3[4] == 0 && slot4[4] == 0x0B && logStart == kLogStart &&
+                     logStart + logBytes == kLogEnd;
+  if (ready) {
+    delete[] sector;
+    return 0;
+  }
+
+  memset(sector + 446 + 16, 0, 32);
+  writePartition(sector + 446 + 48, 0x0B, kLogStart, kLogEnd, erase);
+  Serial.print("tabella log da 1 MB a 15.5 MB, settore ");
+  Serial.println(erase);
+  err = root->erase(0, erase);
+  if (err == 0) {
+    err = root->program(sector, 0, erase);
+  }
+  delete[] sector;
+  return err == 0 ? 1 : -1;
+}
 
 void setError(char* dest, size_t length, const char* text) {
   strncpy(dest, text, length - 1);
@@ -26,7 +130,7 @@ bool SessionLog::mount() {
   mounted_ = false;
   gRoot = mbed::BlockDevice::get_default_instance();
   if (gRoot == nullptr) {
-    setError(mountError_, sizeof(mountError_), "nessun block device");
+    setError(mountError_, sizeof(mountError_), "no block device");
     return false;
   }
   const int initErr = gRoot->init();
@@ -37,42 +141,32 @@ bool SessionLog::mount() {
   const auto size = gRoot->size();
   // The user log must sit on the 16 MB QSPI, never on the 2 MB program flash.
   if (size < 14 * 1024 * 1024) {
-    snprintf(mountError_, sizeof(mountError_), "flash %lu byte, attesa la QSPI",
+    snprintf(mountError_, sizeof(mountError_), "flash %lu bytes, expected QSPI",
              static_cast<unsigned long>(size));
     return false;
   }
 
-  gUser = new mbed::MBRBlockDevice(gRoot, 4);
-  int partErr = gUser->init();
-  if (partErr == mbed::BD_ERROR_INVALID_PARTITION) {
-    // Partition 4 is the 7 MB user area. The other MBR entries stay as they are,
-    // so the Wi-Fi firmware in partition 1 is not rewritten.
-    Serial.println("creo partizione utente 4");
-    const int created = mbed::MBRBlockDevice::partition(
-        gRoot, 4, 0x0B, 7 * 1024 * 1024, 14 * 1024 * 1024);
-    delete gUser;
-    gUser = nullptr;
-    if (created != 0) {
-      snprintf(mountError_, sizeof(mountError_), "partizione 4 non creata (%d)", created);
-      return false;
-    }
-    gUser = new mbed::MBRBlockDevice(gRoot, 4);
-    partErr = gUser->init();
+  const int fitted = fitLogPartition(gRoot, mountError_, sizeof(mountError_));
+  if (fitted < 0) {
+    Serial.println(mountError_);
   }
+
+  gUser = new mbed::MBRBlockDevice(gRoot, 4);
+  const int partErr = gUser->init();
   if (partErr != 0) {
-    snprintf(mountError_, sizeof(mountError_), "partizione 4 illeggibile (%d)", partErr);
+    snprintf(mountError_, sizeof(mountError_), "log partition unreadable (%d)", partErr);
     return false;
   }
   gUser->deinit();
 
   gFs = new mbed::LittleFileSystem("user");
-  int mountErr = gFs->mount(gUser);
+  int mountErr = fitted > 0 ? -1 : gFs->mount(gUser);
   if (mountErr != 0) {
-    Serial.println("formatto LittleFS sulla partizione 4");
+    Serial.println("formatto il log su 14.5 MB");
     mountErr = gFs->reformat(gUser);
   }
   if (mountErr != 0) {
-    snprintf(mountError_, sizeof(mountError_), "LittleFS partizione 4 (%d)", mountErr);
+    snprintf(mountError_, sizeof(mountError_), "LittleFS partition 4 (%d)", mountErr);
     return false;
   }
   mounted_ = true;
@@ -89,6 +183,7 @@ bool SessionLog::mount() {
   } else {
     Serial.println(" spazio non letto");
   }
+  logContents();
   return true;
 }
 
@@ -104,6 +199,54 @@ bool SessionLog::space(uint64_t* freeBytes, uint64_t* totalBytes) {
   *totalBytes = static_cast<uint64_t>(stats.f_blocks) * unit;
   *freeBytes = static_cast<uint64_t>(stats.f_bavail) * unit;
   return true;
+}
+
+void SessionLog::logContents() const {
+  if (!mounted_ || gFs == nullptr) {
+    Serial.println("contenuto: partizione non montata");
+    return;
+  }
+  mbed::Dir dir;
+  if (dir.open(gFs, "/") != 0) {
+    Serial.println("contenuto: /user illeggibile");
+    return;
+  }
+  int count = 0;
+  while (true) {
+    struct dirent entry = {};
+    if (dir.read(&entry) != 1) {
+      break;
+    }
+    if (strcmp(entry.d_name, ".") == 0 || strcmp(entry.d_name, "..") == 0) {
+      continue;
+    }
+    char path[96];
+    snprintf(path, sizeof(path), "/user/%.80s", entry.d_name);
+    struct stat info = {};
+    const int statResult = gFs->stat(entry.d_name, &info);
+    Serial.print("contenuto ");
+    Serial.print(entry.d_name);
+    Serial.print(" stat=");
+    Serial.println(statResult == 0 ? static_cast<long>(info.st_size) : -1L);
+    long size = -1;
+    FILE* probe = fopen(path, "rb");
+    if (probe != nullptr) {
+      if (fseek(probe, 0, SEEK_END) == 0) {
+        size = ftell(probe);
+      }
+      fclose(probe);
+    }
+    Serial.print("contenuto ");
+    Serial.print(entry.d_name);
+    Serial.print(" ");
+    Serial.print(size >= 0 ? static_cast<unsigned long>(size) : 0ul);
+    Serial.println(" byte");
+    count += 1;
+  }
+  dir.close();
+  if (count == 0) {
+    Serial.println("contenuto: nessun file");
+  }
 }
 
 bool SessionLog::fileExists() const {
@@ -148,11 +291,9 @@ uint32_t SessionLog::fileSize() const {
     return 0;
   }
   if (file_ != nullptr) {
-    const long here = ftell(file_);
-    fseek(file_, 0, SEEK_END);
-    const long end = ftell(file_);
-    fseek(file_, here, SEEK_SET);
-    return end > 0 ? static_cast<uint32_t>(end) : 0;
+    // fseek() here flushes the stdio buffer, so a status poll would program
+    // the flash. The header counter already includes every accepted sample.
+    return static_cast<uint32_t>(sizeof(IcesHeader) + header_.sample_count * 12u);
   }
   FILE* probe = fopen(kPath, "rb");
   if (probe == nullptr) {
@@ -208,6 +349,9 @@ bool SessionLog::start(uint16_t odrHz, uint8_t whoami, uint16_t gyroBwHz, uint16
     return false;
   }
   file_ = fopen(kPath, "w+b");
+  if (file_ != nullptr) {
+    setvbuf(file_, reinterpret_cast<char*>(ioBuf_), _IOFBF, sizeof(ioBuf_));
+  }
   if (file_ == nullptr) {
     return false;
   }
@@ -215,6 +359,7 @@ bool SessionLog::start(uint16_t odrHz, uint8_t whoami, uint16_t gyroBwHz, uint16
   ringHead_ = 0;
   ringCount_ = 0;
   lastFlushMs_ = millis();
+  lastSyncMs_ = millis();
   if (!rewriteHeader()) {
     fclose(file_);
     file_ = nullptr;
@@ -273,9 +418,17 @@ bool SessionLog::flush(bool force) {
   if (fwrite(chunk, 1, bytes, file_) != bytes) {
     return false;
   }
-  fflush(file_);
   ringCount_ -= bytes;
   lastFlushMs_ = millis();
+  // Programming the flash stalls the CPU and the phone loses the page.
+  // Sync about every two seconds, and on stop.
+  if (!force && millis() - lastSyncMs_ < 2000) {
+    return true;
+  }
+  if (fflush(file_) != 0) {
+    return false;
+  }
+  lastSyncMs_ = millis();
   return rewriteHeader();
 }
 

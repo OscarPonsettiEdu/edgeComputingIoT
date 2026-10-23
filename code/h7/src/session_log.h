@@ -42,6 +42,8 @@ class SessionLog {
   bool space(uint64_t* freeBytes, uint64_t* totalBytes);
   bool fileExists() const;
   uint32_t fileSize() const;
+  // Prints every name in /user and the real byte size. Used to check the page.
+  void logContents() const;
 
   bool start(uint16_t odrHz, uint8_t whoami, uint16_t gyroBwHz, uint16_t accelBwHz);
   bool active() const { return file_ != nullptr; }
@@ -67,9 +69,13 @@ class SessionLog {
   void fillHeader(uint16_t odrHz, uint8_t whoami, uint16_t gyroBwHz, uint16_t accelBwHz);
 
   bool mounted_ = false;
-  char mountError_[96] = "flash non montata";
+  char mountError_[96] = "flash not mounted";
   FILE* file_ = nullptr;
   IcesHeader header_ = {};
+  // Holds about two seconds at 1000 Hz. A full buffer is what actually
+  // programs the QSPI; doing that on every HTTP poll drops the page.
+  uint8_t ioBuf_[32768] = {};
+  uint32_t lastSyncMs_ = 0;
   uint8_t ring_[24576] = {};
   size_t ringHead_ = 0;
   size_t ringCount_ = 0;

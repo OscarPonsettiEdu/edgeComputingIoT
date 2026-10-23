@@ -1,6 +1,7 @@
 #include "mpu6886.h"
 
 #include <Wire.h>
+#include <mbed.h>
 
 namespace {
 
@@ -58,6 +59,16 @@ int16_t decodeBe(uint8_t hi, uint8_t lo) {
 }  // namespace
 
 bool Mpu6886::supportedRate(uint16_t odrHz) { return findPreset(odrHz) != nullptr; }
+
+bool Mpu6886::bandwidthFor(uint16_t odrHz, uint16_t& gyroBwHz, uint16_t& accelBwHz) {
+  const RatePreset* preset = findPreset(odrHz);
+  if (preset == nullptr) {
+    return false;
+  }
+  gyroBwHz = preset->gyroBw;
+  accelBwHz = preset->accelBw;
+  return true;
+}
 
 uint32_t Mpu6886::timerPeriodUs(uint16_t odrHz) {
   // 50 ms at 500 Hz and 20 ms at 1000 Hz are the plan's explicit periods.
@@ -168,9 +179,160 @@ void Mpu6886::stopFifo() {
   writeReg(kRegUserCtrl, kUserFifoRst);
 }
 
+namespace {
+
+// MPU-6886 FIFO: 1024 bytes. Accel + temperature + gyro is one 14-byte frame.
+// CONFIG FIFO_MODE = 1, so a frame that does not fit is dropped and the
+// overflow flag stays set until the status read.
+constexpr uint16_t kSimFifoBytes = 1024;
+constexpr uint16_t kSimFrameBytes = 14;
+
+struct SimFifo {
+  uint8_t data[kSimFifoBytes];
+  uint16_t head;
+  uint16_t tail;
+  uint16_t count;
+  bool overflow;
+  volatile bool running;
+  uint32_t seq;
+  uint32_t lastUs;
+  uint16_t odrHz;
+};
+
+SimFifo gSim;
+
+void storeBe(uint8_t* dest, int16_t value) {
+  const uint16_t bits = static_cast<uint16_t>(value);
+  dest[0] = static_cast<uint8_t>(bits >> 8);
+  dest[1] = static_cast<uint8_t>(bits);
+}
+
+void onSimSample() {
+  if (!gSim.running) {
+    return;
+  }
+  const uint32_t n = gSim.seq++;
+  uint8_t frame[kSimFrameBytes] = {};
+  storeBe(frame + 0, 0);
+  storeBe(frame + 2, static_cast<int16_t>((n % 200) - 100));
+  storeBe(frame + 4, 2048);
+  const int32_t gx = (static_cast<int32_t>((n / 10) % 400) - 200) * 30;
+  storeBe(frame + 8, static_cast<int16_t>(gx));
+  storeBe(frame + 10, (n / 200) % 2 == 0 ? 164 : -164);
+  storeBe(frame + 12, 0);
+
+  mbed::CriticalSectionLock lock;
+  if (!gSim.running) {
+    return;
+  }
+  if (static_cast<uint16_t>(gSim.count + kSimFrameBytes) > kSimFifoBytes) {
+    gSim.overflow = true;
+    return;
+  }
+  for (uint16_t i = 0; i < kSimFrameBytes; ++i) {
+    gSim.data[gSim.head] = frame[i];
+    gSim.head = static_cast<uint16_t>((gSim.head + 1) % kSimFifoBytes);
+  }
+  gSim.count = static_cast<uint16_t>(gSim.count + kSimFrameBytes);
+}
+
+void catchUpSim() {
+  if (!gSim.running || gSim.odrHz == 0) {
+    return;
+  }
+  const uint32_t period = 1000000u / gSim.odrHz;
+  const uint32_t now = micros();
+  uint32_t elapsed = now - gSim.lastUs;
+  uint32_t n = elapsed / period;
+  if (n == 0) {
+    return;
+  }
+  if (n > 200) {
+    n = 200;
+  }
+  gSim.lastUs += n * period;
+  for (uint32_t i = 0; i < n; ++i) {
+    onSimSample();
+  }
+}
+
+int drainSimFifo(Mpu6886* imu, Mpu6886::SampleHandler handler, void* context, bool* overflow) {
+  bool of = false;
+  uint16_t count = 0;
+  {
+    mbed::CriticalSectionLock lock;
+    of = gSim.overflow;
+    gSim.overflow = false;
+    count = gSim.count;
+  }
+  if (overflow != nullptr) {
+    *overflow = of;
+  }
+  int popped = 0;
+  while (count >= kSimFrameBytes) {
+    uint8_t frame[kSimFrameBytes];
+    {
+      mbed::CriticalSectionLock lock;
+      if (gSim.count < kSimFrameBytes) {
+        break;
+      }
+      for (uint16_t i = 0; i < kSimFrameBytes; ++i) {
+        frame[i] = gSim.data[gSim.tail];
+        gSim.tail = static_cast<uint16_t>((gSim.tail + 1) % kSimFifoBytes);
+      }
+      gSim.count = static_cast<uint16_t>(gSim.count - kSimFrameBytes);
+      count = gSim.count;
+    }
+    int16_t sample[6] = {decodeBe(frame[0], frame[1]), decodeBe(frame[2], frame[3]),
+                         decodeBe(frame[4], frame[5]), decodeBe(frame[8], frame[9]),
+                         decodeBe(frame[10], frame[11]), decodeBe(frame[12], frame[13])};
+    imu->setLatestRaw(sample);
+    if (handler != nullptr) {
+      handler(sample, context);
+    }
+    ++popped;
+  }
+  return popped;
+}
+
+}  // namespace
+
+bool Mpu6886::startSimulatedFifo(uint16_t odrHz) {
+  if (!supportedRate(odrHz) || odrHz == 0) {
+    return false;
+  }
+  stopSimulatedFifo();
+  gSim.head = 0;
+  gSim.tail = 0;
+  gSim.count = 0;
+  gSim.overflow = false;
+  gSim.seq = 0;
+  gSim.odrHz = odrHz;
+  gSim.lastUs = micros();
+  gSim.running = true;
+  simRunning_ = true;
+  odrHz_ = odrHz;
+  return true;
+}
+
+void Mpu6886::stopSimulatedFifo() { gSim.running = false; }
+
+void Mpu6886::endSimulatedFifo() {
+  stopSimulatedFifo();
+  simRunning_ = false;
+  gSim.count = 0;
+  gSim.head = 0;
+  gSim.tail = 0;
+  gSim.overflow = false;
+}
+
 int Mpu6886::drain(SampleHandler handler, void* context, bool* overflow) {
   if (overflow != nullptr) {
     *overflow = false;
+  }
+  if (simRunning_) {
+    catchUpSim();
+    return drainSimFifo(this, handler, context, overflow);
   }
   uint8_t countBytes[2] = {0, 0};
   if (!readRegs(kRegFifoCountH, countBytes, 2)) {

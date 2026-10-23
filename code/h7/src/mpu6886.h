@@ -35,8 +35,17 @@ class Mpu6886 {
   void latest(float& ax, float& ay, float& az, float& gx, float& gy, float& gz) const;
   void setLatestRaw(const int16_t sample[6]);
 
+  // Stand-in for the chip when it is not wired. A 1024-byte FIFO is filled
+  // at odrHz with 14-byte frames; drain() reads it the same way as the IMU.
+  bool startSimulatedFifo(uint16_t odrHz);
+  void stopSimulatedFifo();
+  void endSimulatedFifo();
+  bool fifoSimulated() const { return simRunning_; }
+
   static bool supportedRate(uint16_t odrHz);
   static uint32_t timerPeriodUs(uint16_t odrHz);
+  // Filter bandwidths of a supported rate, without touching the chip.
+  static bool bandwidthFor(uint16_t odrHz, uint16_t& gyroBwHz, uint16_t& accelBwHz);
 
  private:
   bool writeReg(uint8_t reg, uint8_t value);
@@ -52,4 +61,5 @@ class Mpu6886 {
   uint8_t accelDlpf_ = 7;
   uint8_t sampleDiv_ = 0;
   int16_t last_[6] = {0, 0, 0, 0, 0, 0};
+  volatile bool simRunning_ = false;
 };

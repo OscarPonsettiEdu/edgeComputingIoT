@@ -5,6 +5,7 @@
 
 struct HttpSnapshot {
   bool sensorOk;
+  bool synthetic;
   uint8_t whoami;
   bool mounted;
   const char* mountError;
@@ -16,6 +17,7 @@ struct HttpSnapshot {
   uint64_t freeBytes;
   uint64_t totalBytes;
   uint32_t fileBytes;
+  bool filePresent;
   float ax;
   float ay;
   float az;
@@ -31,3 +33,5 @@ void httpBegin();
 void httpSetHooks(StartFn startFn, StopFn stopFn);
 // Serves at most one short request. Returns true when a client was handled.
 bool httpPoll(const HttpSnapshot& snapshot);
+// True once after the phone asked for a reboot. The caller resets the board.
+bool httpConsumeReboot();

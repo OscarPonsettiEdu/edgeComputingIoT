@@ -12,6 +12,7 @@ namespace {
 WiFiServer gServer(80);
 StartFn gStart = nullptr;
 StopFn gStop = nullptr;
+bool gRebootRequested = false;
 
 struct StreamCtx {
   WiFiClient* client;
@@ -105,7 +106,7 @@ void statusText(const HttpSnapshot& snapshot, char* dest, size_t length) {
   snprintf(dest, length,
            "sensor=%d\nwhoami=%u\nmounted=%d\nerror=%s\nlogging=%d\nready=%d\nodr=%u\n"
            "samples=%lu\noverflow=%lu\nfree=%lu\ntotal=%lu\nfile=%lu\nremaining_s=%lu\n"
-           "up=%lu\n",
+           "up=%lu\nsynthetic=%d\nexists=%d\n",
            snapshot.sensorOk ? 1 : 0, snapshot.whoami, snapshot.mounted ? 1 : 0,
            snapshot.mountError != nullptr ? snapshot.mountError : "", snapshot.logging ? 1 : 0,
            snapshot.fileReady ? 1 : 0, odr, static_cast<unsigned long>(snapshot.samples),
@@ -113,7 +114,8 @@ void statusText(const HttpSnapshot& snapshot, char* dest, size_t length) {
            static_cast<unsigned long>(snapshot.freeBytes),
            static_cast<unsigned long>(snapshot.totalBytes),
            static_cast<unsigned long>(snapshot.fileBytes), static_cast<unsigned long>(remaining),
-           static_cast<unsigned long>(millis() / 1000));
+           static_cast<unsigned long>(millis() / 1000), snapshot.synthetic ? 1 : 0,
+           snapshot.filePresent ? 1 : 0);
 }
 
 void previewText(const HttpSnapshot& snapshot, char* dest, size_t length) {
@@ -147,6 +149,14 @@ void sendDownload(WiFiClient& client) {
 
 void httpBegin() { gServer.begin(); }
 
+bool httpConsumeReboot() {
+  if (!gRebootRequested) {
+    return false;
+  }
+  gRebootRequested = false;
+  return true;
+}
+
 void httpSetHooks(StartFn startFn, StopFn stopFn) {
   gStart = startFn;
   gStop = stopFn;
@@ -164,9 +174,6 @@ bool httpPoll(const HttpSnapshot& snapshot) {
     client.stop();
     return true;
   }
-  Serial.print("http ");
-  Serial.println(line);
-
   char method[8] = {};
   char target[96] = {};
   sscanf(line, "%7s %95s", method, target);
@@ -178,14 +185,18 @@ bool httpPoll(const HttpSnapshot& snapshot) {
     query = target + strlen(target);
   }
 
+  // Preview and status arrive several times a second. Printing them on USB
+  // fills the serial buffer and stalls this thread, so the phone stops
+  // getting answers.
+  if (strcmp(target, "/preview") != 0 && strcmp(target, "/status") != 0) {
+    Serial.print("http ");
+    Serial.println(line);
+  }
+
   if (strcmp(method, "GET") != 0) {
-    sendText(client, 405, "Method Not Allowed", "solo GET");
+    sendText(client, 405, "Method Not Allowed", "GET only");
   } else if (strcmp(target, "/") == 0) {
-    if (snapshot.logging) {
-      sendText(client, 200, "OK", "sessione in corso");
-    } else {
-      sendPage(client);
-    }
+    sendPage(client);
   } else if (strcmp(target, "/status") == 0) {
     char body[512];
     statusText(snapshot, body, sizeof(body));
@@ -195,10 +206,10 @@ bool httpPoll(const HttpSnapshot& snapshot) {
     previewText(snapshot, body, sizeof(body));
     sendText(client, 200, "OK", body);
   } else if (strcmp(target, "/start") == 0) {
-    char error[96] = "avvio rifiutato";
+    char error[96] = "start rejected";
     const uint16_t hz = queryHz(query);
     if (gStart != nullptr && gStart(hz, error, sizeof(error))) {
-      sendText(client, 200, "OK", "sessione avviata");
+      sendText(client, 200, "OK", "session started");
     } else {
       sendText(client, 409, "Conflict", error);
     }
@@ -206,23 +217,29 @@ bool httpPoll(const HttpSnapshot& snapshot) {
     if (gStop != nullptr) {
       gStop();
     }
-    sendText(client, 200, "OK", "sessione ferma");
+    sendText(client, 200, "OK", "session stopped");
   } else if (strcmp(target, "/delete") == 0) {
     if (snapshot.logging) {
-      sendText(client, 409, "Conflict", "sessione in corso");
+      sendText(client, 409, "Conflict", "session in progress");
     } else if (sessionLog.removeFile()) {
-      sendText(client, 200, "OK", "file rimosso");
+      sendText(client, 200, "OK", "file removed");
     } else {
-      sendText(client, 409, "Conflict", "file non rimosso");
+      sendText(client, 409, "Conflict", "file not removed");
     }
+  } else if (strcmp(target, "/reboot") == 0) {
+    if (gStop != nullptr) {
+      gStop();
+    }
+    sendText(client, 200, "OK", "rebooting");
+    gRebootRequested = true;
   } else if (strcmp(target, "/session.bin") == 0) {
     if (snapshot.logging || !snapshot.fileReady) {
-      sendText(client, 409, "Conflict", "scarico solo a sessione ferma");
+      sendText(client, 409, "Conflict", "download only when the session is stopped");
     } else {
       sendDownload(client);
     }
   } else {
-    sendText(client, 404, "Not Found", "non trovato");
+    sendText(client, 404, "Not Found", "not found");
   }
 
   client.stop();
