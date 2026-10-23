@@ -4,37 +4,84 @@ Group project 2026-2027 IoT. IceSense logs IMU samples on two boards: the Porten
 
 ## Layout
 
-```
-code/h7/                  Portenta H7, core M7 (PlatformIO env portenta_h7_m7)
-  platformio.ini
-  src/main.cpp            acquisition, access point, synthetic USB input
-  src/mpu6886.*           MPU6886
-  src/session_log.*       LittleFS log, ICESLOG1 header
-  src/control_http.*      HTTP control
-  src/page.*              phone page
-  tools/session_to_csv.py session.bin to CSV (MPU6886 scale)
-  tools/inject_synth.py   known 240-sample sequence over USB
+The repo has three top-level folders. Firmware is split by board. Documents sit next to the board they describe. `log/` holds sessions already captured on the computer.
 
-code/n33/                 Arduino Nano 33 IoT (PlatformIO env nano_33_iot)
-  platformio.ini
-  src/main.cpp            acquisition; NINA radio held in reset
-  src/lsm6ds3.*           LSM6DS3
-  src/usb_link.*          framed USB packets
-  src/ices_format.h       same 64-byte ICESLOG1 header as the Portenta
-  tools/icesense_usb.py   desktop console: start, stop, save session.bin
-  tools/session_to_csv.py session.bin to CSV (LSM6DS3 gyro scale)
-  tools/requirements.txt  pyserial
-
-docs/IceSense/            design notes
-docs/projectRequirements/ course brief
-log/                      captured sessions and the CSV window
-  bin_to_csv_converter.py GUI over the Portenta converter
-  synthetic_test/         sample session.bin and session.csv
+```mermaid
+flowchart TD
+  repo[edgeComputingIoT]
+  repo --> code[code]
+  repo --> docs[docs]
+  repo --> log[log]
+  code --> h7["h7 · Portenta H7"]
+  code --> n33["n33 · Nano 33 IoT"]
+  docs --> ice[IceSense]
+  docs --> req[projectRequirements]
+  docs --> dph7[portentaH7]
+  docs --> dn33[n33]
+  log --> conv[bin_to_csv_converter.py]
+  log --> synth[synthetic_test]
 ```
 
-Both logs are little-endian `ICESLOG1`: a 64-byte header, then int16 samples `ax ay az gx gy gz`.
+Both boards write the same little-endian `ICESLOG1` file: a 64-byte header, then int16 samples `ax ay az gx gy gz`.
+
+### `code/h7` — Portenta H7
+
+PlatformIO environment `portenta_h7_m7`. The M7 logs to QSPI and serves the phone page.
+
+| Path | What it does |
+| --- | --- |
+| `platformio.ini` | Board and serial speed |
+| `src/main.cpp` | Acquisition, access point, synthetic USB input |
+| `src/mpu6886.*` | MPU6886 driver |
+| `src/session_log.*` | LittleFS log and ICESLOG1 header |
+| `src/control_http.*` | HTTP control |
+| `src/page.*` | Phone page |
+| `tools/session_to_csv.py` | `session.bin` to CSV, MPU6886 scale |
+| `tools/inject_synth.py` | Known 240-sample sequence over USB |
+
+### `code/n33` — Nano 33 IoT
+
+PlatformIO environment `nano_33_iot`. Samples leave over USB. The NINA radio stays in reset.
+
+| Path | What it does |
+| --- | --- |
+| `platformio.ini` | Board and serial speed |
+| `src/main.cpp` | Acquisition |
+| `src/lsm6ds3.*` | LSM6DS3 driver |
+| `src/usb_link.*` | Framed USB packets |
+| `src/ices_format.h` | Same 64-byte ICESLOG1 header as the Portenta |
+| `tools/icesense_usb.py` | Desktop console: start, stop, save `session.bin` |
+| `tools/session_to_csv.py` | `session.bin` to CSV, LSM6DS3 gyro scale |
+| `tools/requirements.txt` | pyserial |
+
+### `docs/`
+
+| Path | What it does |
+| --- | --- |
+| `IceSense/` | Design notes and plans |
+| `projectRequirements/` | Course brief |
+| `portentaH7/portenta/` | Portenta datasheet and full pinout |
+| `portentaH7/gyroMPU6886/` | M5Stack MPU6886 datasheet and Grove pinout |
+| `portentaH7/PortentaH7.step` | Board model |
+| `n33/n33_datasheet/` | Nano 33 IoT, LSM6DS3, NINA, SAMD21 |
+| `n33/n33_cad/` | Mechanical model |
+
+### `log/`
+
+| Path | What it does |
+| --- | --- |
+| `bin_to_csv_converter.py` | Window over the Portenta converter |
+| `synthetic_test/` | Sample `session.bin` and `session.csv` |
 
 ## Portenta H7
+
+High-density connector pinout. I2C0 is on J1: SDA is PH8 (J1-44), SCL is PH7 (J1-46).
+
+![Portenta H7 pinout](docs/portentaH7/portenta/pinout.png)
+
+The MPU6886 is the M5Stack Grove unit. Port A is I2C, left to right: SCL, SDA, 5V, GND.
+
+![MPU6886 Grove pinout](docs/portentaH7/gyroMPU6886/pinout.png)
 
 From `code/h7`, with the board on USB:
 
