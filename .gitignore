@@ -19,11 +19,32 @@ secrets.json
 # Python
 __pycache__/
 *.py[cod]
+*$py.class
 *.egg-info/
+.eggs/
 .venv/
 venv/
 .pytest_cache/
 .mypy_cache/
+.ruff_cache/
+.pytype/
+.tox/
+.nox/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+.ipynb_checkpoints/
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Tool caches
+.cache/
+.clangd/
+ccache/
+*.eslintcache
+.turbo/
+.parcel-cache/
 
 # Node / JS
 node_modules/
