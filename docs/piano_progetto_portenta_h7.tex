@@ -1,0 +1,190 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage{geometry}
+\geometry{a4paper, margin=1.0in}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+
+\title{\textbf{Progetto IceSense: Piano di Sviluppo Incrementale con Arduino Portenta H7 e MPU-6886 montato sul pattino}}
+\author{Architettura Hardware: STM32H747XI + MPU-6886 + Murata 1DX + QSPI 16 MB}
+\date{}
+
+\begin{document}
+\sloppy
+
+\maketitle
+
+\section*{0. Configurazione di riferimento e limiti}
+Il piano è ordinato per difficoltà implementativa: ogni step usa i risultati dei precedenti e produce una metrica verificabile prima di passare al successivo. Le metriche e la fisica del pattino sono le stesse del piano sulla Nano 33 IoT. Cambiano il sensore, la frequenza, la memoria e la radio.
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Montaggio:} la Portenta H7 è fissata rigidamente sui lacci del pattino del \textit{piede di atterraggio} (destro per chi ruota in senso antiorario, sinistro per chi ruota in senso orario), sempre nella stessa posizione e con lo stesso orientamento. L'unità M5Stack U095 (MPU-6886) è solidale alla scheda: gli assi di misura sono quelli del modulo, non quelli del connettore.
+    \item \textbf{Atleti di riferimento:} livello club, con salti singoli e doppi e trottole sotto i $333\text{ rpm}$.
+    \item \textbf{Sensore:} MPU-6886 con accelerometro a $\pm16g$ ($2048\text{ LSB/g}$, pari a $0.488\text{ mg/LSB}$) e giroscopio a $\pm2000\text{ dps}$ ($16.4\text{ LSB/dps}$, pari a $61\text{ mdps/LSB}$ e a $333\text{ rpm}$). Il fondo scala del giroscopio cade su $\pm32767$ conteggi, cioè circa $\pm1998\text{ dps}$. La FIFO è di $1\text{ KB}$. Con accelerometro e giroscopio entrambi abilitati ogni frame in FIFO occupa 14 byte, perché il chip inserisce anche la temperatura: 6 byte di accelerazione, 2 di temperatura, 6 di velocità angolare. A $500\text{ Hz}$ la FIFO si riempie in circa $146\text{ ms}$. Nel file si conservano solo i 12 byte di accelerazione e giroscopio.
+    \item \textbf{Frequenza:} $500\text{ Hz}$ su entrambi i sensori. L'MPU-6886 non ha i $416\text{ Hz}$ dell'LSM6DS3: gli ODR utili sono $250$, $500$ e $1000\text{ Hz}$, e $500\text{ Hz}$ è il primo che resta sopra la specifica del piano. Il divisore $\texttt{SMPLRT\_DIV}$ agisce solo sul percorso a $1\text{ kHz}$, quindi il giroscopio usa la banda più larga ancora compatibile con quel percorso ($176\text{ Hz}$) e l'accelerometro la banda a $218\text{ Hz}$. A $250\text{ Hz}$ il log dura circa il doppio, ma chatter e rilevamento dello stacco non sono più quelli di questo piano. A $1000\text{ Hz}$ non si aggiungono traguardi e il log scende a circa $10\text{ min}$.
+    \item \textbf{Identità e bus:} indirizzo $I^2C$ $\texttt{0x68}$ (AD0 a massa sull'unità M5Stack). Si legge \texttt{WHO\_AM\_I (75h)} e si accetta solo \texttt{0x19}. Il bus è \texttt{Wire} della Portenta: D11 (PH8) è SDA, D12 (PH7) è SCL, a $400\text{ kHz}$.
+    \item \textbf{Vincolo di cablaggio:} il cavo porta solo alimentazione, SDA e SCL. Il pin \texttt{INT} dell'MPU-6886 non arriva al microcontrollore, quindi né la FIFO né il \textit{wake-on-motion} possono svegliare la CPU. Lo svuotamento della FIFO è a polling, da timer hardware.
+    \item \textbf{Memoria di log:} la QSPI è da $16\text{ MB}$ e il layout ufficiale non si modifica. $1\text{ MB}$ sono il firmware Wi-Fi e i certificati, $5\text{ MB}$ gli aggiornamenti OTA, $1\text{ MB}$ il KVStore, $7\text{ MB}$ (da $7$ a $14\text{ MB}$) i dati utente. Gli ultimi $2\text{ MB}$ sono la copia memory-mapped del firmware Wi-Fi e non si usano. Il file \texttt{session.bin} sta sulla partizione utente, formattata una volta sola in LittleFS con l'esempio \texttt{QSPIFormat}. A $500\text{ Hz}$ e 12 byte per campione il file cresce di $6000\text{ byte/s}$ e quei $7\text{ MB}$ coprono circa $20\text{ min}$. La Flash interna da $2\text{ MB}$ è il programma; gli $8\text{ MB}$ di SDRAM si perdono allo spegnimento.
+    \item \textbf{Radio e batteria:} modulo Murata LBEE5KL1DX. Il telefono parla con un SoftAP (\texttt{IceSense}, \texttt{192.168.4.1}) solo per avvio, stop, stato e scarico. I campioni grezzi non viaggiano in Wi-Fi: uno stream continuo terrebbe la radio accesa per tutta la sessione e, sulla LiPo 1S da $600\text{ mAh}$, l'autonomia resterebbe dell'ordine di $3\text{--}5\text{ ore}$. La telemetria in tempo reale, quando servirà, è un record di evento, non il flusso IMU.
+    \item \textbf{Calcolo:} il Cortex-M7 (fino a $480\text{ MHz}$, FPU in doppia precisione) esegue acquisizione e metriche. Il Cortex-M4 resta spento. Le soglie si confrontano sui quadrati ($|\omega|^2$, $|a|^2$); la radice si calcola solo sugli eventi.
+    \item \textbf{Fisica del salto sul pattino:} tutti i salti atterrano sul piede di atterraggio. In volo quella gamba è tesa e vicina all'asse di rotazione ($5\text{--}10\text{ cm}$), quindi a 5 giri/s il pattino subisce circa $5g$ di accelerazione centripeta: l'accelerometro non satura, ma non scende mai a $0g$. Per questo il rilevamento di \textit{free-fall} non si usa. Lo stacco avviene sul pattino strumentato solo in loop, toe loop, flip e lutz (stacco o puntata del piede di atterraggio); in Axel e Salchow quel pattino è già in aria.
+\end{itemize}
+
+\subsection*{Roadmap}
+\begin{center}
+\begin{tabularx}{\textwidth}{c X l l l}
+\toprule
+\textbf{Step} & \textbf{Contenuto} & \textbf{Difficoltà} & \textbf{Affidabilità} & \textbf{Dipende da} \\
+\midrule
+0  & Acquisizione dati grezzi e dataset annotato & Bassa & -- & -- \\
+1  & Pipeline di acquisizione su FIFO e timer & Bassa & -- & 0 \\
+2  & Tempo attivo e tempo fermo & Bassa & Affidabile & 1 \\
+3  & Cadenza delle spinte & Bassa--Media & Affidabile & 2 \\
+4  & Rilevamento e durata delle trottole & Media & Affidabile & 1 \\
+5  & Conteggio dei salti & Media & Affidabile & 4 \\
+6  & Qualità dell'atterraggio & Media & Approssimata & 5 \\
+7  & Indice di chatter della lama & Media & Approssimata & 3 \\
+8  & Tempo di volo e altezza del salto & Medio--Alta & Approssimata & 5 \\
+9  & Giri per salto, giri e rpm delle trottole & Alta & Approssimata & 4, 8 \\
+10 & Indice di costanza e affaticamento & Bassa & Approssimata & 6, 8 \\
+11 & Scarico della sessione via Wi-Fi & Media & -- & 2--10 \\
+12 & Ottimizzazione energetica & Alta & -- & 1--11 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section*{1. Fondamenta}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Step 0 -- Acquisizione dati grezzi e dataset annotato.}
+    \begin{itemize}
+        \item \textbf{Obiettivo:} costruire il dataset su cui tarare tutte le soglie degli step successivi e misurarne l'errore.
+        \item \textbf{Implementazione:} firmware di sola acquisizione. Si verifica \texttt{WHO\_AM\_I}, poi si imposta il giroscopio a $\pm2000\text{ dps}$ con il passa-basso a $176\text{ Hz}$ (\texttt{FS\_SEL = 11}, \texttt{FCHOICE\_B = 00} in \texttt{GYRO\_CONFIG (1Bh)}, \texttt{DLPF\_CFG = 1} in \texttt{CONFIG (1Ah)}) e l'accelerometro a $\pm16g$ con il passa-basso a $218.1\text{ Hz}$ (\texttt{ACCEL\_FS\_SEL = 11} in \texttt{ACCEL\_CONFIG (1Ch)}, \texttt{ACCEL\_FCHOICE\_B = 0}, \texttt{A\_DLPF\_CFG = 1} in \texttt{ACCEL\_CONFIG2 (1Dh)}). Con \texttt{SMPLRT\_DIV (19h) = 1} entrambi escono a $500\text{ Hz}$, perché il tasso interno di quel percorso è $1\text{ kHz}$ e $\text{ODR} = 1000 / (1 + \texttt{SMPLRT\_DIV})$. In \texttt{PWR\_MGMT\_1 (6Bh)} si tengono \texttt{SLEEP = 0} e \texttt{CLKSEL = 001}. Il bit 7 di \texttt{CONFIG} si scrive a 0, come chiede il manuale. I campioni vanno in \texttt{session.bin} sulla partizione utente. Il SoftAP resta acceso in questa fase: una pagina minima fa start, stop, stato e, a sessione ferma, lo scarico del file. Il consumo non guida le scelte, ma una sessione continua non supera i $20\text{ min}$ di log; le prove più lunghe si spezzano.
+        \item \textbf{Annotazione:} ogni sessione viene ripresa in video a $120\text{--}240\text{ fps}$. All'inizio l'atleta dà tre colpi di punta sul ghiaccio, visibili sia nel video sia come picchi di accelerazione, per sincronizzare le due tracce. Sul video si segnano spinte, inizio e fine delle trottole, stacchi, atterraggi, tipo di salto ed esito (pulito, step-out, caduta).
+        \item \textbf{Output:} \texttt{session.bin} convertito su PC in CSV con dati IMU e annotazioni, diviso in sessioni di pattinaggio libero, salti per tipo e trottole.
+    \end{itemize}
+
+    \item \textbf{Step 1 -- Pipeline di acquisizione su FIFO e timer.}
+    \begin{itemize}
+        \item \textbf{Obiettivo:} flusso continuo di campioni senza buchi, con la CPU sveglia solo per svuotare la FIFO.
+        \item \textbf{Implementazione:} in \texttt{FIFO\_EN (23h)} si abilitano \texttt{GYRO\_FIFO\_EN} e \texttt{ACCEL\_FIFO\_EN}; il frame risultante è di 14 byte e include la temperatura, che si scarta in lettura. In \texttt{CONFIG} si pone \texttt{FIFO\_MODE = 1}: a FIFO piena i campioni nuovi si perdono e non sovrascrivono i vecchi, così il buco resta visibile. \texttt{FIFO\_EN} in \texttt{USER\_CTRL (6Ah)} avvia la FIFO. Un timer dell'STM32H7 sveglia il Cortex-M7 ogni $50\text{ ms}$. In quell'intervallo entrano circa $350\text{ byte}$, meno di un terzo del kilobyte disponibile, e restano circa $96\text{ ms}$ di margine prima del riempimento. La CPU legge \texttt{FIFO\_COUNTH/L (72h/73h)} e scarica da \texttt{FIFO\_R\_W (74h)} in un buffer circolare in SRAM di almeno $2\text{ s}$ (circa $12\text{ KB}$ su $1\text{ MB}$ di RAM). Il tempo di ogni campione è il suo indice diviso per $500\text{ Hz}$. La pagina HTTP non deve trattenere la CPU oltre questo margine: lo svuotamento resta sul timer, a priorità più alta del server.
+        \item \textbf{Calcoli:} le soglie usano $|\omega|^2$ e $|a|^2$. La FPU evita l'aritmetica a virgola fissa obbligatoria sulla Nano; la radice si calcola solo sugli eventi.
+        \item \textbf{Validazione:} su $10\text{ min}$ il numero di campioni letti coincide con $500 \cdot 600$ entro lo $0.1\%$ e \texttt{FIFO\_OFLOW\_INT} in \texttt{INT\_STATUS (3Ah)} non si attiva mai.
+    \end{itemize}
+\end{itemize}
+
+\section*{2. Metriche affidabili}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Step 2 -- Tempo attivo e tempo fermo.}
+    \begin{itemize}
+        \item \textbf{Implementazione:} su finestre di $2\text{ s}$ si calcolano la deviazione standard di $|a|$ e la media di $|\omega|$. La finestra è attiva se almeno uno dei due supera la soglia; la sessione passa a ``fermo'' dopo $10\text{ s}$ consecutivi sotto soglia. Il \textit{wake-on-motion} dell'MPU-6886 non si usa: il pin \texttt{INT} non è collegato e la sua soglia serve a un interrupt di movimento, non a distinguere una scivolata lunga da una pausa.
+        \item \textbf{Output:} tempo attivo, tempo fermo, numero e durata delle pause.
+        \item \textbf{Validazione:} errore sul tempo attivo sotto il $5\%$ rispetto al video.
+    \end{itemize}
+
+    \item \textbf{Step 3 -- Cadenza delle spinte.}
+    \begin{itemize}
+        \item \textbf{Implementazione:} filtro passa-banda software $0.5\text{--}5\text{ Hz}$ su $|a|$, poi ricerca dei picchi con distanza minima di $250\text{ ms}$, solo nelle finestre attive. I passa-basso del chip restano quelli dello step 0: stringerli toglierebbe la banda che serve agli urti e al chatter. Dopo gli step 4 e 5 si escludono le finestre di trottole e salti.
+        \item \textbf{Output:} spinte al minuto su finestre di $10\text{ s}$ e numero totale di spinte del piede strumentato. Il totale delle due gambe è una stima (circa il doppio nel pattinaggio simmetrico).
+        \item \textbf{Validazione:} errore sotto il $10\%$ rispetto al conteggio sul video in almeno cinque sequenze.
+    \end{itemize}
+
+    \item \textbf{Step 4 -- Rilevamento e durata delle trottole.}
+    \begin{itemize}
+        \item \textbf{Implementazione:} si usa il modulo $|\omega|$ dei tre assi e non un asse solo: nella trottola ad angelo il piede è orizzontale e gli assi del pattino non sono allineati con l'asse di rotazione. La trottola inizia quando $|\omega| > 720\text{ dps}$ (2 giri/s) per almeno $1.5\text{ s}$ e finisce quando $|\omega| < 360\text{ dps}$ per $0.3\text{ s}$. La durata minima la separa dai salti, che restano in rotazione meno di $1.2\text{ s}$. La durata è $T_{\text{spin}} = N / 500\text{ Hz}$ e resta valida anche se il picco satura. Le soglie sono valori iniziali da tarare sul dataset.
+        \item \textbf{Output:} numero di trottole, durata di ciascuna, flag di saturazione.
+        \item \textbf{Validazione:} errore sulla durata entro $\pm0.2\text{ s}$ rispetto al video.
+    \end{itemize}
+
+    \item \textbf{Step 5 -- Conteggio dei salti.}
+    \begin{itemize}
+        \item \textbf{Implementazione:} un salto è un urto di atterraggio ($|a|$ sopra circa $6g$) preceduto, nella finestra da $-1.2\text{ s}$ a $-0.1\text{ s}$, da una rotazione rapida: picco di $|\omega|$ sopra $1000\text{ dps}$ e tempo sopra $500\text{ dps}$ compreso tra $0.2$ e $1.2\text{ s}$. Il requisito sulla rotazione scarta gli urti senza salto, come gli stop di punta; quello sulla durata scarta le trottole. Dopo ogni salto c'è un periodo refrattario di $1\text{ s}$.
+        \item \textbf{Output:} numero di salti con istante di atterraggio.
+        \item \textbf{Validazione:} precisione e richiamo almeno del $95\%$ rispetto al video.
+    \end{itemize}
+\end{itemize}
+
+\section*{3. Metriche approssimate}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Step 6 -- Qualità dell'atterraggio.}
+    \begin{itemize}
+        \item \textbf{Implementazione:} nella finestra da $0.3$ a $2.5\text{ s}$ dopo l'urto si calcolano la deviazione standard di $|\omega|$ (correzioni di equilibrio), l'energia di $|a|$ nella banda $5\text{--}20\text{ Hz}$ e il numero di picchi secondari sopra $3g$ (step-out). I tre valori si normalizzano sulla sessione dello stesso atleta (z-score) e si combinano in un indice.
+        \item \textbf{Limite:} è un indice relativo dello stesso atleta, non un voto assoluto. Il piede libero non è strumentato, quindi un appoggio a due piedi può non essere visto.
+        \item \textbf{Validazione:} l'indice deve separare gli atterraggi puliti da step-out e cadute annotati nel dataset.
+    \end{itemize}
+
+    \item \textbf{Step 7 -- Indice di chatter della lama.}
+    \begin{itemize}
+        \item \textbf{Implementazione:} si considerano solo le scivolate: finestra attiva, nessun picco di spinta da almeno $1\text{ s}$ e $|\omega| < 100\text{ dps}$. Sui dati a $500\text{ Hz}$ si applica un passa-alto software a $50\text{ Hz}$ e si calcola l'RMS su $0.5\text{ s}$. Con il passa-basso dell'accelerometro a $218\text{ Hz}$ la banda utile è circa $50\text{--}218\text{ Hz}$, e la banda di rumore del filtro ($235\text{ Hz}$) resta sotto la Nyquist di $250\text{ Hz}$. L'estensione a $1.66\text{ kHz}$ del piano sulla Nano non è disponibile: il tetto opzionale è $1\text{ kHz}$ (\texttt{SMPLRT\_DIV = 0}), che interrompe il flusso principale e non è richiesto.
+        \item \textbf{Output:} RMS medio e distribuzione per sessione.
+        \item \textbf{Limite:} è un confronto tra sessioni dello stesso atleta e dello stesso montaggio, non una misura assoluta del filo.
+    \end{itemize}
+
+    \item \textbf{Step 8 -- Tempo di volo e altezza del salto.}
+    \begin{itemize}
+        \item \textbf{Atterraggio ($t_L$):} primo campione in cui $|a|$ supera $3g$ subito prima del picco di urto. È l'istante più preciso, con risoluzione $1/500\text{ Hz} = 2.0\text{ ms}$.
+        \item \textbf{Stacco ($t_T$), caso A (loop, toe loop, flip, lutz):} il pattino strumentato lascia il ghiaccio per ultimo; $t_T$ è l'ultimo campione con energia sopra $50\text{ Hz}$ (contatto della lama) prima del picco di rotazione. Quella banda è dentro i $218\text{ Hz}$ dell'accelerometro.
+        \item \textbf{Stacco ($t_T$), caso B (Axel, Salchow):} il pattino è già in aria; $t_T$ è il primo campione in cui $|\omega|$ supera il $50\%$ del picco di volo, corretto con un offset medio stimato sul dataset.
+        \item \textbf{Classificazione A/B:} se c'è contatto della lama nei $0.3\text{ s}$ che precedono l'inizio della rotazione il salto è di tipo A, altrimenti di tipo B.
+        \item \textbf{Altezza:} con $t = t_L - t_T$,
+        \[h = \frac{1}{2}g\left(\frac{t}{2}\right)^2 = \frac{g t^2}{8}\]
+        Un errore $\Delta t$ sposta l'altezza di $\Delta h = \frac{g t}{4}\Delta t$, cioè circa $1.2\text{ cm}$ ogni $10\text{ ms}$ per un volo di $0.5\text{ s}$. Un campione a $500\text{ Hz}$ vale circa $0.25\text{ cm}$ sullo stesso volo. La formula assume che il baricentro sia alla stessa quota allo stacco e all'atterraggio, quindi resta una stima.
+        \item \textbf{Validazione:} almeno dieci salti per caso, confrontati con il video a $240\text{ fps}$; si riportano errore medio e deviazione standard separatamente per A e B.
+    \end{itemize}
+
+    \item \textbf{Step 9 -- Giri per salto, giri e rpm delle trottole.}
+    \begin{itemize}
+        \item \textbf{Implementazione:} si stima l'asse di rotazione come direzione media $\hat{u}$ di $\vec{\omega}$ durante il volo e si integra la componente lungo quell'asse:
+        \[N = \frac{1}{360}\sum_{k} (\vec{\omega}_k \cdot \hat{u})\,\Delta t\]
+        da $t_T$ a $t_L$ per i salti e sull'intera durata per le trottole. Per le trottole si ricava anche la velocità media $\text{rpm} = 60\,N / T_{\text{spin}}$. Il magnetometro non serve e sull'MPU-6886 non c'è.
+        \item \textbf{Saturazione:} se un asse raggiunge il fondo scala ($|raw| \geq 32700$) il risultato è marcato come limite inferiore. Un doppio medio sta intorno ai $1500\text{--}1800\text{ dps}$ ed è sotto il fondo scala; nei tripli il picco può superarlo per un attimo.
+        \item \textbf{Classificazione:} parte della rotazione avviene sul ghiaccio prima dello stacco, quindi $N$ misurato è inferiore al numero nominale di giri. Le soglie per distinguere singolo, doppio e triplo (incluso il mezzo giro dell'Axel) si tarano sul dataset.
+        \item \textbf{Validazione:} conteggio dei giri sul video.
+    \end{itemize}
+
+    \item \textbf{Step 10 -- Indice di costanza e affaticamento.}
+    \begin{itemize}
+        \item \textbf{Implementazione:} a ogni salto il Cortex-M7 aggiorna in tempo costante, con l'algoritmo di Welford, media e varianza di altezza e qualità dell'atterraggio, insieme a una regressione lineare incrementale rispetto all'ordine del salto nella sessione.
+        \item \textbf{Output:} media, deviazione standard e pendenza del trend per sessione.
+        \item \textbf{Limite:} eredita l'errore degli step 6 e 8; ha senso come confronto tra sessioni, non sul singolo salto.
+    \end{itemize}
+\end{itemize}
+
+\section*{4. Connettività ed energia}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Step 11 -- Scarico della sessione via Wi-Fi.}
+    \begin{itemize}
+        \item \textbf{Implementazione:} durante la sessione la radio può restare accesa solo finché servono start e stop dalla pagina (step 0). Ogni evento (salto, trottola, pausa) viene accodato in \texttt{events.bin} sulla stessa partizione utente, come record di circa 16 byte: tipo, istante, durata o tempo di volo, altezza, giri, qualità e flag. Il file sopravvive allo spegnimento, a differenza della SRAM e della SDRAM. A fine sessione, rilevata da almeno $5\text{ min}$ di fermo (step 2) oppure da uno stop sulla pagina, il SoftAP espone il riepilogo, la lista degli eventi e, finché esiste, \texttt{session.bin}. Dopo il trasferimento, o dopo $2\text{ min}$ senza richieste, la radio si spegne.
+        \item \textbf{Telemetria essenziale:} il messaggio in tempo reale, se lo si abilita, è lo stesso record di 16 byte inviato alla chiusura dell'evento. Non è il flusso a $500\text{ Hz}$. Tenerlo attivo significa lasciare l'associazione Wi-Fi aperta e ricade nella stima di $3\text{--}5\text{ ore}$ sulla LiPo da $600\text{ mAh}$. Il funzionamento di riferimento resta lo scarico a fine sessione.
+        \item \textbf{Validazione:} una sessione completa ricevuta senza perdite dal telefono o da uno script sul PC, confrontando il numero di record con quello contato a bordo.
+        \item \textbf{Escluso:} lo stream UDP o WebSocket dei campioni grezzi.
+    \end{itemize}
+
+    \item \textbf{Step 12 -- Ottimizzazione energetica.}
+    \begin{itemize}
+        \item \textbf{STM32H747:} il Cortex-M4 non viene avviato. Tra un risveglio del timer e il successivo il Cortex-M7 va in sleep (\texttt{WFI}); l'intervallo resta di $50\text{ ms}$, perché la FIFO a $500\text{ Hz}$ non consente le pause da un secondo usate sulla Nano. La lettura $I^2C$ può passare dal DMA. I clock delle periferiche inutilizzate si spengono. Il datasheet della scheda indica $0.67\text{ mA}$ in deep sleep a $3.7\text{ V}$ e $2.6\text{ mA}$ in busy loop a $5\text{ V}$: sono riferimenti del solo modulo, non la corrente di sessione con IMU e radio.
+        \item \textbf{Radio:} dopo il comando di start la radio si spegne e si riaccende solo per lo scarico dello step 11. È la voce che domina il bilancio sulla LiPo da $600\text{ mAh}$.
+        \item \textbf{MPU-6886:} in misura a 6 assi il datasheet indica circa $2.8\text{ mA}$. Durante le pause dello step 2 il giroscopio va in \texttt{GYRO\_STANDBY} (\texttt{PWR\_MGMT\_1}) e l'accelerometro in \textit{cycle mode} (\texttt{CYCLE = 1}); la CPU controlla la ripresa dell'attività ogni secondo e ripristina la configurazione a $500\text{ Hz}$. I primi campioni dopo il rientro si scartano, perché il filtro non è ancora assestato. Il \textit{wake-on-motion} non può svegliare la CPU.
+        \item \textbf{Scheda:} i LED RGB restano spenti. Il caricatore LiPo integrato non entra nel bilancio della sessione.
+        \item \textbf{Validazione:} misura della corrente media in sessione e in pausa con un multimetro o un profilatore di potenza, e calcolo dell'autonomia sulla cella da $600\text{ mAh}$.
+    \end{itemize}
+\end{itemize}
+
+\section*{5. Metriche escluse}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Salti e altezza tramite \textit{free-fall}:} in volo il pattino resta a circa $5g$ per l'accelerazione centripeta e non scende mai sotto la soglia di caduta libera. L'MPU-6886 non ha il blocco di free-fall dell'LSM6DS3. Salti e altezza si ricavano dagli step 5 e 8.
+    \item \textbf{Potenza di stacco:} il pattino strumentato stacca solo in parte dei salti e il picco di spinta può superare i $16g$.
+    \item \textbf{Contapassi hardware per gli incroci:} l'MPU-6886 non ha il pedometro dell'LSM6DS3, e quel blocco è tarato sulla camminata, non sulla spinta pattinata. La cadenza è coperta dallo step 3.
+    \item \textbf{Rilevamento delle cadute dall'orientamento del pattino:} la lama può restare sul ghiaccio mentre il corpo è a terra. Le cadute in atterraggio entrano solo come qualità bassa nello step 6.
+    \item \textbf{Magnetometro e barometro:} non sono presenti sull'MPU-6886 né su questa scheda. I giri si integrano dal giroscopio (step 9); sul pattino un magnetometro non migliorerebbe quella stima.
+    \item \textbf{Stream grezzo in Wi-Fi e uso delle partizioni di sistema:} i campioni restano in \texttt{session.bin}. Le partizioni del firmware Wi-Fi, dell'OTA e del KVStore non si toccano.
+    \item \textbf{Log a $250\text{ Hz}$ come configurazione del piano:} allunga la sessione a circa $40\text{ min}$, ma dopo un anti-alias corretto sopra i $50\text{ Hz}$ resta troppo poca banda per il chatter e per lo stacco di tipo A. Il tempo di volo sarebbe ancora confrontabile con un video a $240\text{ fps}$, con risoluzione $4\text{ ms}$ invece di $2\text{ ms}$.
+\end{itemize}
+
+\end{document}

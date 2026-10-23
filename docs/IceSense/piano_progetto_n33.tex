@@ -26,6 +26,7 @@ Il piano è ordinato per difficoltà implementativa: ogni step usa i risultati d
     \item \textbf{Sensore:} LSM6DS3 con accelerometro a $\pm16g$ ($0.488\text{ mg/LSB}$), giroscopio a $\pm2000\text{ dps}$ ($70\text{ mdps/LSB}$, pari a $333\text{ rpm}$) e FIFO da $8\text{ KB}$ (4096 word da 16 bit). Con accelerometro e giroscopio a $416\text{ Hz}$ ogni campione occupa 12 byte e la FIFO si riempie in circa $1.6\text{ s}$.
     \item \textbf{Identità del sensore:} il manuale Arduino ABX00027 cita sia ``LSM6DSL'' sia ``LSM6DSOXTR'', mentre la libreria ufficiale \texttt{Arduino\_LSM6DS3} e il datasheet ST allegato si riferiscono all'LSM6DS3. Prima di tutto si legge \texttt{WHO\_AM\_I (0Fh)}: \texttt{0x69} per LSM6DS3, \texttt{0x6C} per LSM6DSOX. I registri FIFO dei due chip sono diversi.
     \item \textbf{Vincolo hardware:} sulla Nano 33 IoT i pin \texttt{INT1} e \texttt{INT2} dell'IMU non sono collegati al SAMD21. La CPU si sveglia quindi con il \textit{Real-Time Counter} (RTC) e legge per polling lo stato della FIFO (\texttt{FIFO\_STATUS1/2 (3Ah/3Bh)}) e degli eventi dell'IMU (\texttt{WAKE\_UP\_SRC (1Bh)}).
+    \item \textbf{Telefono:} le azioni sono avvio, stop, stato e scarico del riepilogo, le stesse del piano sulla Portenta. Sulla Nano passano dal BLE del NINA-W102, non da una pagina Wi-Fi: non c'è una flash dati per \texttt{session.bin} e il Wi-Fi del NINA assorbe da $30$ a $130\text{ mA}$. Durante la sessione il modulo resta in reset, quindi il telefono non vede i campioni. Lo stato si legge solo a radio accesa, prima dell'avvio e allo scarico. L'unico flusso grezzo è quello di laboratorio dello step 0, verso un portatile.
     \item \textbf{Fisica del salto sul pattino:} tutti i salti atterrano sul piede di atterraggio. In volo quella gamba è tesa e vicina all'asse di rotazione ($5\text{--}10\text{ cm}$), quindi a 5 giri/s il pattino subisce circa $5g$ di accelerazione centripeta: l'accelerometro non satura, ma non scende mai a $0g$. Per questo il rilevamento hardware di \textit{free-fall} non si usa. Lo stacco avviene sul pattino strumentato solo in loop, toe loop, flip e lutz (stacco o puntata del piede di atterraggio); in Axel e Salchow quel pattino è già in aria.
 \end{itemize}
 
@@ -46,7 +47,7 @@ Il piano è ordinato per difficoltà implementativa: ogni step usa i risultati d
 8  & Tempo di volo e altezza del salto & Medio--Alta & Approssimata & 5 \\
 9  & Giri per salto, giri e rpm delle trottole & Alta & Approssimata & 4, 8 \\
 10 & Indice di costanza e affaticamento & Bassa & Approssimata & 6, 8 \\
-11 & Scarico della sessione via BLE & Media & -- & 2--10 \\
+11 & Scarico sul telefono via BLE & Media & -- & 2--10 \\
 12 & Ottimizzazione energetica & Alta & -- & 1--11 \\
 \bottomrule
 \end{tabularx}
@@ -58,7 +59,7 @@ Il piano è ordinato per difficoltà implementativa: ogni step usa i risultati d
     \item \textbf{Step 0 -- Acquisizione dati grezzi e dataset annotato.}
     \begin{itemize}
         \item \textbf{Obiettivo:} costruire il dataset su cui tarare tutte le soglie degli step successivi e misurarne l'errore.
-        \item \textbf{Implementazione:} firmware di sola acquisizione. Si verifica \texttt{WHO\_AM\_I}, poi si imposta l'accelerometro a $416\text{ Hz}$ e $\pm16g$ (\texttt{ODR\_XL = 0110}, \texttt{FS\_XL = 01} in \texttt{CTRL1\_XL (10h)}), il giroscopio a $416\text{ Hz}$ e $\pm2000\text{ dps}$ (\texttt{ODR\_G = 0110}, \texttt{FS\_G = 11} in \texttt{CTRL2\_G (11h)}) e \texttt{BDU = 1} in \texttt{CTRL3\_C (12h)}. I campioni vengono inviati via Wi-Fi UDP (libreria \texttt{WiFiNINA}) a un portatile a bordo pista: circa $5\text{ KB/s}$, ampiamente sostenibili. In questa fase il consumo non conta.
+        \item \textbf{Implementazione:} firmware di sola acquisizione. Si verifica \texttt{WHO\_AM\_I}, poi si imposta l'accelerometro a $416\text{ Hz}$ e $\pm16g$ (\texttt{ODR\_XL = 0110}, \texttt{FS\_XL = 01} in \texttt{CTRL1\_XL (10h)}), il giroscopio a $416\text{ Hz}$ e $\pm2000\text{ dps}$ (\texttt{ODR\_G = 0110}, \texttt{FS\_G = 11} in \texttt{CTRL2\_G (11h)}) e \texttt{BDU = 1} in \texttt{CTRL3\_C (12h)}. I campioni vengono inviati via Wi-Fi UDP (libreria \texttt{WiFiNINA}) a un portatile a bordo pista: circa $5\text{ KB/s}$, ampiamente sostenibili. È lo strumento di dataset, non l'interfaccia dell'atleta: una sessione non entra nei $32\text{ KB}$ di SRAM né nei $256\text{ KB}$ di Flash. In questa fase il consumo non conta.
         \item \textbf{Annotazione:} ogni sessione viene ripresa in video a $120\text{--}240\text{ fps}$. All'inizio l'atleta dà tre colpi di punta sul ghiaccio, visibili sia nel video sia come picchi di accelerazione, per sincronizzare le due tracce. Sul video si segnano spinte, inizio e fine delle trottole, stacchi, atterraggi, tipo di salto ed esito (pulito, step-out, caduta).
         \item \textbf{Output:} file CSV con dati IMU e annotazioni, diviso in sessioni di pattinaggio libero, salti per tipo e trottole.
     \end{itemize}
@@ -154,17 +155,19 @@ Il piano è ordinato per difficoltà implementativa: ogni step usa i risultati d
 \section*{4. Connettività ed energia}
 
 \begin{itemize}[leftmargin=*]
-    \item \textbf{Step 11 -- Scarico della sessione via BLE.}
+    \item \textbf{Step 11 -- Scarico sul telefono via BLE.}
     \begin{itemize}
-        \item \textbf{Implementazione:} durante la sessione il modulo NINA-W102 resta in reset, con \texttt{RESET\_N} (pin 19 del NINA) tenuto basso dal pin \textbf{PA08} del SAMD21, e consuma il minimo. Ogni evento (salto, trottola, pausa) viene salvato in SRAM come record di circa 16 byte: tipo, istante, durata o tempo di volo, altezza, giri, qualità e flag. Mille eventi occupano circa $16\text{ KB}$; per non perderli allo spegnimento si possono copiare nella Flash interna. A fine sessione, rilevata da almeno $5\text{ min}$ di fermo (step 2), il SAMD21 rilascia \texttt{RESET\_N}, attende il boot del NINA (circa $2.6\text{ s}$), avvia la libreria \texttt{ArduinoBLE} ed espone un servizio GATT con il riepilogo e la lista degli eventi, inviata a pacchetti. Dopo il trasferimento, o dopo $2\text{ min}$ senza connessioni, rimette il NINA in reset.
-        \item \textbf{Validazione:} una sessione completa ricevuta senza perdite da uno script su PC (per esempio con la libreria Python \texttt{bleak}) o da nRF Connect.
-        \item \textbf{Escluso:} la telemetria in tempo reale. Tenere il NINA acceso per tutta la sessione costa da $30$ a $130\text{ mA}$, contro pochi mA del resto della scheda.
+        \item \textbf{Implementazione:} l'interfaccia sul telefono ha le stesse quattro azioni del piano Portenta: avvio, stop, stato e scarico. Passano da un servizio GATT della libreria \texttt{ArduinoBLE}, non da una pagina HTTP. Prima della sessione il telefono si collega, legge lo stato e scrive il comando di avvio. Subito dopo il SAMD21 tiene basso \texttt{RESET\_N} (pin 19 del NINA, pilotato dal pin \textbf{PA08}) e il modulo resta spento per tutta la misura: con la radio in reset il telefono non può inviare uno stop a sessione in corso. Lo stop di riferimento è quindi almeno $5\text{ min}$ di fermo (step 2). Ogni evento (salto, trottola, pausa) viene salvato in SRAM come record di circa 16 byte: tipo, istante, durata o tempo di volo, altezza, giri, qualità e flag. Mille eventi occupano circa $16\text{ KB}$; per non perderli allo spegnimento si copiano nella Flash interna. A fine sessione il SAMD21 rilascia \texttt{RESET\_N}, attende il boot del NINA (circa $2.6\text{ s}$) ed espone il riepilogo e la lista degli eventi, inviata a pacchetti. Dopo il trasferimento, o dopo $2\text{ min}$ senza connessioni, rimette il NINA in reset.
+        \item \textbf{Telemetria essenziale:} se la si abilita, il messaggio è lo stesso record di 16 byte inviato alla chiusura dell'evento. Non è il flusso a $416\text{ Hz}$. Tenerla attiva lascia il NINA acceso per tutta la sessione, da $30$ a $130\text{ mA}$ contro pochi mA del resto della scheda. Il funzionamento di riferimento resta lo scarico a fine sessione.
+        \item \textbf{Validazione:} una sessione completa ricevuta senza perdite dal telefono, oppure da uno script su PC (per esempio con la libreria Python \texttt{bleak}) o da nRF Connect, confrontando il numero di record con quello contato a bordo.
+        \item \textbf{Escluso:} lo stream UDP o WebSocket dei campioni grezzi verso il telefono. Lo UDP dello step 0 resta solo lo strumento di dataset verso il portatile.
     \end{itemize}
 
     \item \textbf{Step 12 -- Ottimizzazione energetica.}
     \begin{itemize}
         \item \textbf{SAMD21:} tra un risveglio dell'RTC e il successivo la CPU va in \textit{STANDBY} (\texttt{SCR.SLEEPDEEP = 1}, oppure libreria \texttt{ArduinoLowPower}), con l'RTC alimentato dall'oscillatore \texttt{OSCULP32K}. L'intervallo di risveglio si allunga fino a circa $1.2\text{ s}$, sempre sotto il riempimento della FIFO. Il trasferimento $I^2C$ può passare dal DMAC per tenere la CPU ferma durante la lettura. I clock delle periferiche inutilizzate (\texttt{ADC}, \texttt{DAC}, \texttt{PTC}, \texttt{I2S}, \texttt{USB}) si spengono tramite \texttt{PM.APBCMASK} e \texttt{PM.AHBMASK}; l'ATECC608A resta in \textit{Sleep Mode}.
         \item \textbf{LSM6DS3:} durante le pause rilevate dallo step 2 il giroscopio va in sleep (\texttt{SLEEP\_G = 1} in \texttt{CTRL4\_C (13h)}) e l'accelerometro scende a $26\text{ Hz}$; la CPU controlla la ripresa dell'attività ogni secondo e ripristina $416\text{ Hz}$. Il rilevamento hardware di inattività non può svegliare la CPU, perché le linee di interrupt non sono collegate.
+        \item \textbf{Radio:} dopo il comando di avvio il NINA resta in reset e si riaccende solo per lo scarico dello step 11.
         \item \textbf{Scheda:} il LED di alimentazione assorbe qualche mA e si può scollegare.
         \item \textbf{Validazione:} misura della corrente media in sessione e in pausa con un multimetro o un profilatore di potenza, e calcolo dell'autonomia per la batteria scelta.
     \end{itemize}
@@ -177,6 +180,7 @@ Il piano è ordinato per difficoltà implementativa: ogni step usa i risultati d
     \item \textbf{Pedometro hardware per gli incroci:} il blocco dell'LSM6DS3 è tarato sulla camminata, non sulla spinta pattinata. La cadenza è coperta dallo step 3.
     \item \textbf{Rilevamento delle cadute dall'orientamento del pattino:} la lama può restare sul ghiaccio mentre il corpo è a terra. Le cadute in atterraggio entrano solo come qualità bassa nello step 6.
     \item \textbf{Magnetometro e barometro:} non sono presenti sulla Nano 33 IoT e, sul pattino, non migliorerebbero le metriche sopra.
+    \item \textbf{Pagina Wi-Fi e stream grezzo verso il telefono:} il telefono riceve riepilogo ed eventi via BLE. Non c'è un SoftAP e non c'è lo scarico di un \texttt{session.bin}, perché la Nano non ha la partizione dati della Portenta.
 \end{itemize}
 
 \end{document}
