@@ -1,0 +1,79 @@
+#pragma once
+
+#include <Arduino.h>
+#include <stdint.h>
+
+// On-disk layout of /user/session.bin. Little-endian, 64-byte header,
+// then packed int16 samples ax, ay, az, gx, gy, gz. Temperature is not stored.
+// Offsets: magic 0, header_bytes 8, sample_bytes 10, odr 12, gyro_fs 14,
+// accel_fs 16, gyro_bw 18, accel_bw 20, whoami 22, clean_stop 23, t0_ms 24,
+// sample_count 28, overflow_count 32, hole_index[4] 36, reserved 52.
+
+struct __attribute__((packed)) IcesHeader {
+  char magic[8];
+  uint16_t header_bytes;
+  uint16_t sample_bytes;
+  uint16_t odr_hz;
+  uint16_t gyro_fs_dps;
+  uint16_t accel_fs_g;
+  uint16_t gyro_bw_hz;
+  uint16_t accel_bw_hz;
+  uint8_t whoami;
+  uint8_t clean_stop;
+  uint32_t t0_ms;
+  uint32_t sample_count;
+  uint32_t overflow_count;
+  uint32_t hole_index[4];
+  uint8_t reserved[12];
+};
+
+static_assert(sizeof(IcesHeader) == 64, "ICESLOG1 header must stay 64 bytes");
+
+class SessionLog {
+ public:
+  static constexpr size_t kChunkBytes = 1008;  // 84 samples, just under 1 KB
+  static constexpr uint32_t kMinFreeBytes = 64 * 1024;
+  static constexpr const char* kPath = "/user/session.bin";
+
+  bool mount();
+  bool mounted() const { return mounted_; }
+  const char* mountError() const { return mountError_; }
+
+  bool space(uint64_t* freeBytes, uint64_t* totalBytes);
+  bool fileExists() const;
+  uint32_t fileSize() const;
+
+  bool start(uint16_t odrHz, uint8_t whoami, uint16_t gyroBwHz, uint16_t accelBwHz);
+  bool active() const { return file_ != nullptr; }
+  uint32_t sampleCount() const { return header_.sample_count; }
+  uint32_t overflowCount() const { return header_.overflow_count; }
+  // Live counters while recording, otherwise the header of session.bin.
+  bool storedCounts(uint32_t* samples, uint32_t* overflow) const;
+  uint16_t odrHz() const { return header_.odr_hz; }
+
+  // Copies one sample into the RAM ring. Returns false if the ring is full.
+  bool pushSample(const int16_t sample[6]);
+  void noteOverflow();
+  // Writes one chunk when the ring holds 1 KB, or everything on force.
+  bool flush(bool force);
+  void stop();
+  bool removeFile();
+
+  // Reads the closed file. The writer must be stopped.
+  bool streamTo(bool (*writeFn)(const uint8_t* data, size_t length, void* context), void* context);
+
+ private:
+  bool rewriteHeader();
+  void fillHeader(uint16_t odrHz, uint8_t whoami, uint16_t gyroBwHz, uint16_t accelBwHz);
+
+  bool mounted_ = false;
+  char mountError_[96] = "flash non montata";
+  FILE* file_ = nullptr;
+  IcesHeader header_ = {};
+  uint8_t ring_[24576] = {};
+  size_t ringHead_ = 0;
+  size_t ringCount_ = 0;
+  uint32_t lastFlushMs_ = 0;
+};
+
+extern SessionLog sessionLog;
