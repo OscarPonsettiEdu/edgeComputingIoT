@@ -206,6 +206,9 @@ int Mpu6886::drain(SampleHandler handler, void* context, bool* overflow) {
 }
 
 bool Mpu6886::readLatest() {
+  if (!ok()) {
+    return false;
+  }
   uint8_t frame[14];
   if (!readRegs(kRegAccelXoutH, frame, 14)) {
     return false;

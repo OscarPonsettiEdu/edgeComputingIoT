@@ -61,6 +61,9 @@ void drainFifo() {
 }
 
 void refreshPreview() {
+  if (!gImu.ok()) {
+    return;
+  }
   const uint32_t now = millis();
   if (now - gLastPreviewMs < 50) {
     return;
@@ -184,6 +187,8 @@ void noteWifiStatus() {
   }
   last = status;
   Serial.print("wifi ");
+  Serial.print(millis());
+  Serial.print(" ");
   if (status == WL_AP_CONNECTED) {
     Serial.println("telefono associato");
   } else if (status == WL_AP_LISTENING) {
@@ -193,11 +198,33 @@ void noteWifiStatus() {
   }
 }
 
+void logPulse() {
+  static uint32_t last = 0;
+  const uint32_t now = millis();
+  if (now - last < 2000) {
+    return;
+  }
+  last = now;
+  uint64_t freeBytes = 0;
+  uint64_t totalBytes = 0;
+  Serial.print("tick status=");
+  Serial.print(gApUp ? WiFi.status() : -1);
+  Serial.print(" ip=");
+  Serial.print(gApUp ? WiFi.localIP() : IPAddress());
+  if (sessionLog.space(&freeBytes, &totalBytes)) {
+    Serial.print(" liberi=");
+    Serial.print(static_cast<unsigned long>(freeBytes));
+    Serial.print(" totale=");
+    Serial.println(static_cast<unsigned long>(totalBytes));
+  } else {
+    Serial.println(" spazio no");
+  }
+}
+
 }  // namespace
 
 void setup() {
   Serial.begin(115200);
-  delay(200);
   Serial.println("IceSense logger, core M7");
 
   if (gImu.begin()) {
@@ -213,7 +240,8 @@ void setup() {
     Serial.println(sessionLog.mountError());
   }
 
-  WiFi.config("192.168.4.1", "255.255.255.0", "192.168.4.1");
+  WiFi.config(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1),
+              IPAddress(255, 255, 255, 0));
   const int ap = WiFi.beginAP(kSsid, kPassword);
   gApUp = ap == WL_AP_LISTENING;
   if (gApUp) {
@@ -252,6 +280,7 @@ void loop() {
   }
   reportProgress();
   noteWifiStatus();
+  logPulse();
 
   // WFI leaves this thread runnable, so the DHCP thread never runs and the
   // phone associates but cannot get an address. A short RTOS sleep yields.

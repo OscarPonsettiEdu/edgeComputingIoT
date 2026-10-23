@@ -43,17 +43,52 @@ bool SessionLog::mount() {
   }
 
   gUser = new mbed::MBRBlockDevice(gRoot, 4);
+  int partErr = gUser->init();
+  if (partErr == mbed::BD_ERROR_INVALID_PARTITION) {
+    // Partition 4 is the 7 MB user area. The other MBR entries stay as they are,
+    // so the Wi-Fi firmware in partition 1 is not rewritten.
+    Serial.println("creo partizione utente 4");
+    const int created = mbed::MBRBlockDevice::partition(
+        gRoot, 4, 0x0B, 7 * 1024 * 1024, 14 * 1024 * 1024);
+    delete gUser;
+    gUser = nullptr;
+    if (created != 0) {
+      snprintf(mountError_, sizeof(mountError_), "partizione 4 non creata (%d)", created);
+      return false;
+    }
+    gUser = new mbed::MBRBlockDevice(gRoot, 4);
+    partErr = gUser->init();
+  }
+  if (partErr != 0) {
+    snprintf(mountError_, sizeof(mountError_), "partizione 4 illeggibile (%d)", partErr);
+    return false;
+  }
+  gUser->deinit();
+
   gFs = new mbed::LittleFileSystem("user");
-  const int mountErr = gFs->mount(gUser);
+  int mountErr = gFs->mount(gUser);
   if (mountErr != 0) {
-    snprintf(mountError_, sizeof(mountError_),
-             "partizione 4 non in LittleFS (%d). Esegui QSPIFormat.", mountErr);
+    Serial.println("formatto LittleFS sulla partizione 4");
+    mountErr = gFs->reformat(gUser);
+  }
+  if (mountErr != 0) {
+    snprintf(mountError_, sizeof(mountError_), "LittleFS partizione 4 (%d)", mountErr);
     return false;
   }
   mounted_ = true;
   setError(mountError_, sizeof(mountError_), "");
-  Serial.print("QSPI user bytes ");
-  Serial.println(static_cast<unsigned long>(size));
+  uint64_t freeBytes = 0;
+  uint64_t totalBytes = 0;
+  Serial.print("QSPI ");
+  Serial.print(static_cast<unsigned long>(size));
+  if (space(&freeBytes, &totalBytes)) {
+    Serial.print(" liberi ");
+    Serial.print(static_cast<unsigned long>(freeBytes));
+    Serial.print(" di ");
+    Serial.println(static_cast<unsigned long>(totalBytes));
+  } else {
+    Serial.println(" spazio non letto");
+  }
   return true;
 }
 
@@ -84,7 +119,7 @@ bool SessionLog::fileExists() const {
 }
 
 bool SessionLog::storedCounts(uint32_t* samples, uint32_t* overflow) const {
-  if (samples == nullptr || overflow == nullptr) {
+  if (samples == nullptr || overflow == nullptr || (!mounted_ && file_ == nullptr)) {
     return false;
   }
   if (file_ != nullptr) {
@@ -109,6 +144,9 @@ bool SessionLog::storedCounts(uint32_t* samples, uint32_t* overflow) const {
 }
 
 uint32_t SessionLog::fileSize() const {
+  if (!mounted_ && file_ == nullptr) {
+    return 0;
+  }
   if (file_ != nullptr) {
     const long here = ftell(file_);
     fseek(file_, 0, SEEK_END);

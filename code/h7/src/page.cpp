@@ -111,11 +111,31 @@ h2.sub { margin-top: 16px; color: var(--muted); font-weight: 500; }
 #erase { color: var(--muted); }
 .actions .off { opacity: 0.35; pointer-events: none; }
 .meta { color: var(--muted); font-size: 13px; min-height: 1.2em; }
+.link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 0;
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.link i {
+  width: 10px;
+  height: 10px;
+  border-radius: 99px;
+  background: currentColor;
+}
+.link.on { color: var(--ok); }
+.link.on i { box-shadow: 0 0 0 4px rgba(158, 230, 195, 0.18); }
+.link.off { color: var(--danger); }
 </style>
 </head>
 <body>
 <main>
   <p class="eyebrow">IceSense</p>
+  <p class="link" id="link"><i></i><span>Connessione…</span></p>
   <h1 id="minutes">–</h1>
   <p class="unit">minuti di log</p>
   <section class="card">
@@ -145,7 +165,28 @@ h2.sub { margin-top: 16px; color: var(--muted); font-weight: 500; }
 const rates = [1000, 500, 250, 100];
 let selected = 1000;
 let snap = null;
+let lastOk = 0;
 const hist = {x: [], y: [], z: []};
+
+function clock(total) {
+  total = Math.max(0, Math.floor(Number(total) || 0));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const p = (n) => String(n).padStart(2, "0");
+  return h + " h " + p(m) + " min " + p(s) + " s";
+}
+function setLink(online) {
+  const el = document.getElementById("link");
+  const label = el.querySelector("span");
+  el.className = "link" + (online ? " on" : " off");
+  if (!online) {
+    label.textContent = "Offline";
+    return;
+  }
+  const up = Number((snap && snap.up) || 0);
+  label.textContent = "Online · " + clock(up);
+}
 
 function it(n, d) {
   return Number(n).toFixed(d).replace(".", ",");
@@ -274,15 +315,26 @@ document.getElementById("erase").addEventListener("click", () => {
 });
 
 async function refresh() {
-  try { applyStatus(await (await fetch("/status", {cache: "no-store"})).text()); } catch (e) {}
+  try {
+    const response = await fetch("/status", {cache: "no-store"});
+    if (!response.ok) throw new Error("status");
+    applyStatus(await response.text());
+    lastOk = Date.now();
+    setLink(true);
+  } catch (e) {
+    setLink(false);
+  }
 }
 async function preview() {
   try { paintPreview(await (await fetch("/preview", {cache: "no-store"})).text()); } catch (e) {}
 }
 refresh();
 preview();
-setInterval(refresh, 2000);
+setInterval(refresh, 1000);
 setInterval(preview, 250);
+setInterval(() => {
+  if (!lastOk || Date.now() - lastOk > 3000) setLink(false);
+}, 1000);
 </script>
 </body>
 </html>

@@ -74,7 +74,7 @@ void sendPage(WiFiClient& client) {
 }
 
 bool readRequestLine(WiFiClient& client, char* line, size_t length) {
-  const uint32_t deadline = millis() + 40;
+  const uint32_t deadline = millis() + 400;
   size_t used = 0;
   while (millis() < deadline && used + 1 < length) {
     if (!client.available()) {
@@ -100,16 +100,20 @@ void statusText(const HttpSnapshot& snapshot, char* dest, size_t length) {
   const uint16_t odr = snapshot.odrHz == 0 ? 1000 : snapshot.odrHz;
   const uint32_t remaining =
       odr == 0 ? 0 : static_cast<uint32_t>(snapshot.freeBytes / (12ull * odr));
+  // newlib-nano has no %llu. A 64-bit specifier shifts every later field,
+  // so "up" was printing the partition size (7340032 s ≈ 2038 h).
   snprintf(dest, length,
            "sensor=%d\nwhoami=%u\nmounted=%d\nerror=%s\nlogging=%d\nready=%d\nodr=%u\n"
-           "samples=%lu\noverflow=%lu\nfree=%llu\ntotal=%llu\nfile=%lu\nremaining_s=%lu\n",
+           "samples=%lu\noverflow=%lu\nfree=%lu\ntotal=%lu\nfile=%lu\nremaining_s=%lu\n"
+           "up=%lu\n",
            snapshot.sensorOk ? 1 : 0, snapshot.whoami, snapshot.mounted ? 1 : 0,
            snapshot.mountError != nullptr ? snapshot.mountError : "", snapshot.logging ? 1 : 0,
            snapshot.fileReady ? 1 : 0, odr, static_cast<unsigned long>(snapshot.samples),
            static_cast<unsigned long>(snapshot.overflow),
-           static_cast<unsigned long long>(snapshot.freeBytes),
-           static_cast<unsigned long long>(snapshot.totalBytes),
-           static_cast<unsigned long>(snapshot.fileBytes), static_cast<unsigned long>(remaining));
+           static_cast<unsigned long>(snapshot.freeBytes),
+           static_cast<unsigned long>(snapshot.totalBytes),
+           static_cast<unsigned long>(snapshot.fileBytes), static_cast<unsigned long>(remaining),
+           static_cast<unsigned long>(millis() / 1000));
 }
 
 void previewText(const HttpSnapshot& snapshot, char* dest, size_t length) {
@@ -156,9 +160,12 @@ bool httpPoll(const HttpSnapshot& snapshot) {
   client.setTimeout(30);
   char line[160];
   if (!readRequestLine(client, line, sizeof(line))) {
+    Serial.println("http client senza richiesta");
     client.stop();
     return true;
   }
+  Serial.print("http ");
+  Serial.println(line);
 
   char method[8] = {};
   char target[96] = {};
