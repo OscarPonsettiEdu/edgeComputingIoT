@@ -1,10 +1,10 @@
 # edgeComputingIoT
 
-Group project 2026-2027 IoT. IceSense logs IMU samples on two boards: the Portenta H7 stores `session.bin` on the QSPI flash and serves a page over its own Wi-Fi, and the Nano 33 IoT streams the same file format over USB.
+Group project 2026-2027 IoT. IceSense logs MPU-6886 samples on the Portenta H7: the M4 writes `session.bin` on the QSPI flash, and the M7 serves a page over its own Wi-Fi. `code/n33` is an earlier USB logger and is not part of this setup.
 
 ## Layout
 
-The repo has three top-level folders. Firmware is split by board. Documents sit next to the board they describe. `log/` holds sessions already captured on the computer.
+The repo has three top-level folders. Firmware for the Portenta is in `code/h7`. Documents sit next to the board they describe. `log/` holds sessions already captured on the computer.
 
 ```mermaid
 flowchart TD
@@ -13,46 +13,30 @@ flowchart TD
   repo --> docs[docs]
   repo --> log[log]
   code --> h7["h7 · Portenta H7"]
-  code --> n33["n33 · Nano 33 IoT"]
   docs --> ice[IceSense]
   docs --> req[projectRequirements]
   docs --> dph7[portentaH7]
-  docs --> dn33[n33]
   log --> conv[bin_to_csv_converter.py]
   log --> synth[synthetic_test]
 ```
 
-Both boards write the same little-endian `ICESLOG1` file: a 64-byte header, then int16 samples `ax ay az gx gy gz`.
+The log is a little-endian `ICESLOG1` file: a 64-byte header, then int16 samples `ax ay az gx gy gz`.
 
 ### `code/h7` — Portenta H7
 
-PlatformIO environment `portenta_h7_m7`. The M7 logs to QSPI and serves the phone page.
+Two PlatformIO environments. `portenta_h7_m7` is Wi-Fi and the phone page. `portenta_h7_m4` owns the sensor and the QSPI log. `ICESENSE_SYNTHETIC` in `platformio.ini` selects the M4 source: `1` fills a RAM FIFO, `0` reads the MPU-6886.
 
 | Path | What it does |
 | --- | --- |
-| `platformio.ini` | Board and serial speed |
-| `src/main.cpp` | Acquisition, access point, synthetic USB input |
-| `src/mpu6886.*` | MPU6886 driver |
+| `platformio.ini` | M7 and M4 environments, synthetic flag |
+| `src/main.cpp` | M7 access point, page, boots the M4 |
+| `src/m4_main.cpp` | M4 acquisition and flash writer |
+| `src/mpu6886.*` | MPU-6886 on D11/D12, and the RAM FIFO |
 | `src/session_log.*` | LittleFS log and ICESLOG1 header |
 | `src/control_http.*` | HTTP control |
 | `src/page.*` | Phone page |
-| `tools/session_to_csv.py` | `session.bin` to CSV, MPU6886 scale |
-| `tools/inject_synth.py` | Known 240-sample sequence over USB |
-
-### `code/n33` — Nano 33 IoT
-
-PlatformIO environment `nano_33_iot`. Samples leave over USB. The NINA radio stays in reset.
-
-| Path | What it does |
-| --- | --- |
-| `platformio.ini` | Board and serial speed |
-| `src/main.cpp` | Acquisition |
-| `src/lsm6ds3.*` | LSM6DS3 driver |
-| `src/usb_link.*` | Framed USB packets |
-| `src/ices_format.h` | Same 64-byte ICESLOG1 header as the Portenta |
-| `tools/icesense_usb.py` | Desktop console: start, stop, save `session.bin` |
-| `tools/session_to_csv.py` | `session.bin` to CSV, LSM6DS3 gyro scale |
-| `tools/requirements.txt` | pyserial |
+| `tools/flash.py` | Asks for the version, then builds and flashes both cores |
+| `tools/session_to_csv.py` | `session.bin` to CSV |
 
 ### `docs/`
 
@@ -63,8 +47,6 @@ PlatformIO environment `nano_33_iot`. Samples leave over USB. The NINA radio sta
 | `portentaH7/portenta/` | Portenta datasheet and full pinout |
 | `portentaH7/gyroMPU6886/` | M5Stack MPU6886 datasheet and Grove pinout |
 | `portentaH7/PortentaH7.step` | Board model |
-| `n33/n33_datasheet/` | Nano 33 IoT, LSM6DS3, NINA, SAMD21 |
-| `n33/n33_cad/` | Mechanical model |
 
 ### `log/`
 
@@ -83,56 +65,52 @@ The MPU6886 is the M5Stack Grove unit. Port A is I2C, left to right: SCL, SDA, 5
 
 ![MPU6886 Grove pinout](docs/portentaH7/gyroMPU6886/pinout.png)
 
-From `code/h7`, with the board on USB:
+Plug the board in over USB. From `code/h7`, one script builds both cores and flashes them. It asks which M4 image to load and writes that choice into `platformio.ini`:
 
 ```bash
-pio run -e portenta_h7_m7 -t upload
-pio device monitor -b 115200
+python3 tools/flash.py
 ```
 
-The M7 starts an access point. Join it from a phone, then open the page:
+```text
+Versione da caricare sulla Portenta:
+  1  sintetica   (senza IMU, FIFO in RAM)
+  2  imu         (MPU-6886 su D11 e D12)
+```
+
+Press Enter for the synthetic image. The same choice can be passed directly:
+
+```bash
+python3 tools/flash.py synthetic
+python3 tools/flash.py imu
+```
+
+The script uploads the M4 first (`0x08100000`), then the M7 (`0x08040000`). The M7 starts the access point and boots the M4. Join the phone after the board restarts:
 
 - SSID `IceSense`, password `icesense`
 - page at `http://192.168.4.1`
 
-The page sets the rate, starts and stops the log, and downloads or deletes `/user/session.bin`. The monitor prints `WHO_AM_I`, the access-point address, and sample counts. Close it before another program opens the same serial port.
+With the synthetic image the page says there is no IMU, and Start fills the RAM FIFO. With the IMU image, Start stays off until `WHO_AM_I` is `0x19`. The page sets the rate, starts and stops the log, and downloads or deletes `/user/session.bin`.
 
-Convert a downloaded log (Portenta scale):
+To flash by hand, set `ICESENSE_SYNTHETIC` to `1` or `0` in `platformio.ini`, then from `code/h7`:
+
+```bash
+pio run -e portenta_h7_m4 -t upload
+pio run -e portenta_h7_m7 -t upload
+pio device monitor -b 115200
+```
+
+The monitor prints the M4 boot line. Close it before another program opens the same serial port.
+
+Convert a downloaded log:
 
 ```bash
 python3 tools/session_to_csv.py session.bin -o session.csv
 ```
 
-If the IMU does not answer, the firmware switches to synthetic USB input. In another terminal, after upload:
-
-```bash
-python3 tools/inject_synth.py
-```
-
-Press Avvia on the phone. The script sends 240 samples and checks the CRC printed on stop.
-
-From the repo root, the same Portenta conversion opens in a window:
+From the repo root, the same conversion opens in a window:
 
 ```bash
 python3 log/bin_to_csv_converter.py
-```
-
-## Nano 33 IoT
-
-From `code/n33`. Install the console dependency once, then flash:
-
-```bash
-python3 -m pip install -r tools/requirements.txt
-pio run -e nano_33_iot -t upload
-python3 tools/icesense_usb.py
-```
-
-The window lists the serial port (on macOS, `cu.usbmodem…`), shows gyro and accel preview, and writes `session.bin` next to the script when you save. Bluetooth and Wi-Fi stay off. Leave PlatformIO's serial monitor closed: the console owns the USB port.
-
-Convert that file with the Nano scale (70 mdps per gyro LSB):
-
-```bash
-python3 tools/session_to_csv.py session.bin -o session.csv
 ```
 
 ## What is expected at delivery

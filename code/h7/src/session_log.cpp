@@ -4,10 +4,14 @@
 #include <string.h>
 
 #include "filesystem/Dir.h"
+#include "rtos/Mutex.h"
 
 #include "BlockDevice.h"
 #include "LittleFileSystem.h"
 #include "MBRBlockDevice.h"
+#if defined(CORE_CM4)
+#include "QSPIFBlockDevice.h"
+#endif
 
 // USB belongs to the M7. Printing from the M4 would fight that port.
 #if defined(CORE_CM4)
@@ -25,6 +29,11 @@ QuietLog iceQuiet;
 #endif
 
 SessionLog sessionLog;
+
+rtos::Mutex& ringLock() {
+  static rtos::Mutex lock;
+  return lock;
+}
 
 namespace {
 
@@ -128,7 +137,15 @@ void setError(char* dest, size_t length, const char* text) {
 
 bool SessionLog::mount() {
   mounted_ = false;
+#if defined(CORE_CM4)
+  // The generic M4 board file marks QSPI_FLASH1_* as NC, so the default
+  // block device never reaches the Portenta flash (RM0399 QUADSPI, AN4760).
+  // These are the pins in the Portenta H7 variant: IO0..IO3, clock, chip select.
+  static QSPIFBlockDevice portentaQspi(PD_11, PD_12, PF_7, PD_13, PF_10, PG_6, 0, 40000000);
+  gRoot = &portentaQspi;
+#else
   gRoot = mbed::BlockDevice::get_default_instance();
+#endif
   if (gRoot == nullptr) {
     setError(mountError_, sizeof(mountError_), "no block device");
     return false;
@@ -360,7 +377,10 @@ bool SessionLog::start(uint16_t odrHz, uint8_t whoami, uint16_t gyroBwHz, uint16
   ringCount_ = 0;
   lastFlushMs_ = millis();
   lastSyncMs_ = millis();
-  if (!rewriteHeader()) {
+  // Reserve the header. The real ICESLOG1 record is written once, on stop,
+  // so logging does not program the start of the file every two seconds.
+  uint8_t blank[sizeof(IcesHeader)] = {};
+  if (fwrite(blank, 1, sizeof(blank), file_) != sizeof(blank)) {
     fclose(file_);
     file_ = nullptr;
     remove(kPath);
@@ -370,58 +390,72 @@ bool SessionLog::start(uint16_t odrHz, uint8_t whoami, uint16_t gyroBwHz, uint16
 }
 
 bool SessionLog::pushSample(const int16_t sample[6]) {
-  if (file_ == nullptr || ringCount_ + 12 > sizeof(ring_)) {
-    return false;
+  rtos::Mutex& lock = ringLock();
+  lock.lock();
+  const bool fit = file_ != nullptr && ringCount_ + 12 <= sizeof(ring_);
+  if (fit) {
+    const uint8_t* raw = reinterpret_cast<const uint8_t*>(sample);
+    for (int i = 0; i < 12; ++i) {
+      ring_[ringHead_] = raw[i];
+      ringHead_ = (ringHead_ + 1) % sizeof(ring_);
+    }
+    ringCount_ += 12;
+    header_.sample_count += 1;
   }
-  const uint8_t* raw = reinterpret_cast<const uint8_t*>(sample);
-  for (int i = 0; i < 12; ++i) {
-    ring_[ringHead_] = raw[i];
-    ringHead_ = (ringHead_ + 1) % sizeof(ring_);
-  }
-  ringCount_ += 12;
-  header_.sample_count += 1;
-  return true;
+  lock.unlock();
+  return fit;
 }
 
 void SessionLog::noteOverflow() {
+  rtos::Mutex& lock = ringLock();
+  lock.lock();
   if (header_.overflow_count < 4) {
     header_.hole_index[header_.overflow_count] = header_.sample_count;
   }
   header_.overflow_count += 1;
+  lock.unlock();
 }
 
 bool SessionLog::flush(bool force) {
   if (file_ == nullptr) {
     return false;
   }
-  size_t bytes = 0;
-  if (ringCount_ >= kChunkBytes) {
-    bytes = kChunkBytes;
-  } else if (force) {
-    bytes = ringCount_ - (ringCount_ % 12);
-  } else if (ringCount_ >= 12 && millis() - lastFlushMs_ >= 500) {
-    bytes = ringCount_ - (ringCount_ % 12);
-    if (bytes > kChunkBytes) {
+  for (;;) {
+    rtos::Mutex& lock = ringLock();
+    lock.lock();
+    size_t bytes = 0;
+    if (ringCount_ >= kChunkBytes) {
       bytes = kChunkBytes;
+    } else if (force) {
+      bytes = ringCount_ - (ringCount_ % 12);
+    } else if (ringCount_ >= 12 && millis() - lastFlushMs_ >= 500) {
+      bytes = ringCount_ - (ringCount_ % 12);
+      if (bytes > kChunkBytes) {
+        bytes = kChunkBytes;
+      }
+    }
+    uint8_t chunk[kChunkBytes];
+    if (bytes > 0) {
+      const size_t tail = (ringHead_ + sizeof(ring_) - ringCount_) % sizeof(ring_);
+      for (size_t i = 0; i < bytes; ++i) {
+        chunk[i] = ring_[(tail + i) % sizeof(ring_)];
+      }
+      ringCount_ -= bytes;
+    }
+    lock.unlock();
+    if (bytes == 0) {
+      break;
+    }
+    // Append only. Seeking back to the header here would program the
+    // start of the file on every sync.
+    if (fwrite(chunk, 1, bytes, file_) != bytes) {
+      return false;
+    }
+    lastFlushMs_ = millis();
+    if (!force) {
+      break;
     }
   }
-  if (bytes == 0) {
-    return true;
-  }
-
-  const size_t tail = (ringHead_ + sizeof(ring_) - ringCount_) % sizeof(ring_);
-  uint8_t chunk[kChunkBytes];
-  for (size_t i = 0; i < bytes; ++i) {
-    chunk[i] = ring_[(tail + i) % sizeof(ring_)];
-  }
-  fseek(file_, 0, SEEK_END);
-  if (fwrite(chunk, 1, bytes, file_) != bytes) {
-    return false;
-  }
-  ringCount_ -= bytes;
-  lastFlushMs_ = millis();
-  // Programming the flash stalls the CPU and the phone loses the page.
-  // Sync about every two seconds, and on stop.
   if (!force && millis() - lastSyncMs_ < 2000) {
     return true;
   }
@@ -429,7 +463,7 @@ bool SessionLog::flush(bool force) {
     return false;
   }
   lastSyncMs_ = millis();
-  return rewriteHeader();
+  return true;
 }
 
 void SessionLog::stop() {

@@ -50,7 +50,9 @@ struct ShareState {
   float gy;
   float gz;
   char error[64];
-  uint8_t padBeforeChunk[28];
+  // 1 while the file is still being closed. The page stays up; samples already stopped.
+  uint32_t stopping;
+  uint8_t padBeforeChunk[24];
   uint8_t chunk[kShareChunk];
 };
 

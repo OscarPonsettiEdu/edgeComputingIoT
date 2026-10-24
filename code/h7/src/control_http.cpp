@@ -5,13 +5,15 @@
 #include <string.h>
 
 #include "page.h"
-#include "session_log.h"
 
 namespace {
 
 WiFiServer gServer(80);
 StartFn gStart = nullptr;
 StopFn gStop = nullptr;
+DeleteFn gDelete = nullptr;
+FileBytesFn gFileBytes = nullptr;
+ReadFn gRead = nullptr;
 bool gRebootRequested = false;
 
 struct StreamCtx {
@@ -104,18 +106,19 @@ void statusText(const HttpSnapshot& snapshot, char* dest, size_t length) {
   // newlib-nano has no %llu. A 64-bit specifier shifts every later field,
   // so "up" was printing the partition size (7340032 s ≈ 2038 h).
   snprintf(dest, length,
-           "sensor=%d\nwhoami=%u\nmounted=%d\nerror=%s\nlogging=%d\nready=%d\nodr=%u\n"
+           "sensor=%d\nwhoami=%u\nmounted=%d\nerror=%s\nlogging=%d\nstopping=%d\nready=%d\nodr=%u\n"
            "samples=%lu\noverflow=%lu\nfree=%lu\ntotal=%lu\nfile=%lu\nremaining_s=%lu\n"
-           "up=%lu\nsynthetic=%d\nexists=%d\n",
+           "up=%lu\nsynthetic=%d\nexists=%d\nm4=%d\n",
            snapshot.sensorOk ? 1 : 0, snapshot.whoami, snapshot.mounted ? 1 : 0,
            snapshot.mountError != nullptr ? snapshot.mountError : "", snapshot.logging ? 1 : 0,
-           snapshot.fileReady ? 1 : 0, odr, static_cast<unsigned long>(snapshot.samples),
+           snapshot.stopping ? 1 : 0, snapshot.fileReady ? 1 : 0, odr,
+           static_cast<unsigned long>(snapshot.samples),
            static_cast<unsigned long>(snapshot.overflow),
            static_cast<unsigned long>(snapshot.freeBytes),
            static_cast<unsigned long>(snapshot.totalBytes),
            static_cast<unsigned long>(snapshot.fileBytes), static_cast<unsigned long>(remaining),
            static_cast<unsigned long>(millis() / 1000), snapshot.synthetic ? 1 : 0,
-           snapshot.filePresent ? 1 : 0);
+           snapshot.filePresent ? 1 : 0, snapshot.m4Up ? 1 : 0);
 }
 
 void previewText(const HttpSnapshot& snapshot, char* dest, size_t length) {
@@ -132,7 +135,7 @@ uint16_t queryHz(const char* query) {
 }
 
 void sendDownload(WiFiClient& client) {
-  const uint32_t size = sessionLog.fileSize();
+  const uint32_t size = gFileBytes != nullptr ? gFileBytes() : 0;
   char extra[80];
   snprintf(extra, sizeof(extra), "Content-Disposition: attachment; filename=\"session.bin\"");
   client.print("HTTP/1.1 200 OK\r\n");
@@ -141,8 +144,19 @@ void sendDownload(WiFiClient& client) {
   client.print("\r\nContent-Length: ");
   client.print(size);
   client.print("\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n");
-  StreamCtx ctx{&client};
-  sessionLog.streamTo(writeAll, &ctx);
+  uint8_t chunk[1024];
+  uint32_t offset = 0;
+  while (offset < size) {
+    if (gRead == nullptr) {
+      break;
+    }
+    const int got = gRead(offset, chunk, sizeof(chunk));
+    StreamCtx ctx{&client};
+    if (got <= 0 || !writeAll(chunk, static_cast<size_t>(got), &ctx)) {
+      break;
+    }
+    offset += static_cast<uint32_t>(got);
+  }
 }
 
 }  // namespace
@@ -160,6 +174,12 @@ bool httpConsumeReboot() {
 void httpSetHooks(StartFn startFn, StopFn stopFn) {
   gStart = startFn;
   gStop = stopFn;
+}
+
+void httpSetStorage(DeleteFn deleteFn, FileBytesFn bytesFn, ReadFn readFn) {
+  gDelete = deleteFn;
+  gFileBytes = bytesFn;
+  gRead = readFn;
 }
 
 bool httpPoll(const HttpSnapshot& snapshot) {
@@ -221,7 +241,7 @@ bool httpPoll(const HttpSnapshot& snapshot) {
   } else if (strcmp(target, "/delete") == 0) {
     if (snapshot.logging) {
       sendText(client, 409, "Conflict", "session in progress");
-    } else if (sessionLog.removeFile()) {
+    } else if (gDelete != nullptr && gDelete()) {
       sendText(client, 200, "OK", "file removed");
     } else {
       sendText(client, 409, "Conflict", "file not removed");

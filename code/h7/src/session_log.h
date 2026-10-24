@@ -72,11 +72,13 @@ class SessionLog {
   char mountError_[96] = "flash not mounted";
   FILE* file_ = nullptr;
   IcesHeader header_ = {};
-  // Holds about two seconds at 1000 Hz. A full buffer is what actually
-  // programs the QSPI; doing that on every HTTP poll drops the page.
+  // Holds about two seconds at 1000 Hz. It is flushed on a timer, not on
+  // every sample, and the header is not rewritten until stop.
   uint8_t ioBuf_[32768] = {};
   uint32_t lastSyncMs_ = 0;
-  uint8_t ring_[24576] = {};
+  // 96 KB is about eight seconds at 1000 Hz (12 bytes per sample). The
+  // fast thread fills this while a flash erase occupies the slow thread.
+  uint8_t ring_[96 * 1024];
   size_t ringHead_ = 0;
   size_t ringCount_ = 0;
   uint32_t lastFlushMs_ = 0;

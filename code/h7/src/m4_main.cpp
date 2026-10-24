@@ -6,13 +6,26 @@
 #include "session_log.h"
 #include "shared_log.h"
 
+// Set by the M4 env in platformio.ini. 1 keeps the RAM FIFO.
+#ifndef ICESENSE_SYNTHETIC
+#define ICESENSE_SYNTHETIC 1
+#endif
+
 // The M4 owns the sensor stand-in and the QSPI log. The M7 never programs
 // the flash, so a write cannot stall the Wi-Fi driver.
 
 namespace {
 
 Mpu6886 gImu;
-bool gLogging = false;
+// The fast thread reads this while the main thread writes it.
+volatile bool gLogging = false;
+volatile bool gStopRequested = false;
+rtos::Thread gDrainThread(osPriorityHigh, 4096, nullptr, "fifo");
+
+rtos::Mutex& drainLock() {
+  static rtos::Mutex lock;
+  return lock;
+}
 bool gSynthetic = false;
 uint16_t gOdrHz = 1000;
 bool gStopForSpace = false;
@@ -20,6 +33,7 @@ bool gRingFull = false;
 uint64_t gIdleFree = 0;
 uint64_t gIdleTotal = 0;
 uint32_t gLastSpaceMs = 0;
+uint32_t gLastPreviewMs = 0;
 
 void publishSpace(uint64_t freeBytes, uint64_t totalBytes) {
   ShareState* state = shareState();
@@ -48,17 +62,20 @@ void refreshSpace(bool force) {
 void publish() {
   ShareState* state = shareState();
   const bool present = sessionLog.fileExists();
-  const uint32_t bytes = present || gLogging ? sessionLog.fileSize() : 0;
+  const bool open = sessionLog.active();
+  const uint32_t bytes = present || open ? sessionLog.fileSize() : 0;
   uint64_t shownFree = gIdleFree;
-  if (gLogging && shownFree > 0) {
+  if (open && shownFree > 0) {
     const uint64_t used = static_cast<uint64_t>(sessionLog.sampleCount()) * 12u + sizeof(IcesHeader);
     shownFree = shownFree > used ? shownFree - used : 0;
   }
+  const bool logging = gLogging && !gStopRequested;
   state->alive = 1;
-  state->logging = gLogging ? 1u : 0u;
+  state->logging = logging ? 1u : 0u;
+  state->stopping = gStopRequested ? 1u : 0u;
   state->mounted = sessionLog.mounted() ? 1u : 0u;
-  state->present = (present || gLogging) ? 1u : 0u;
-  state->ready = (!gLogging && present && bytes > sizeof(IcesHeader)) ? 1u : 0u;
+  state->present = (present || logging || gStopRequested) ? 1u : 0u;
+  state->ready = (!logging && !gStopRequested && present && bytes > sizeof(IcesHeader)) ? 1u : 0u;
   state->synthetic = gSynthetic ? 1u : 0u;
   state->samples = gLogging ? sessionLog.sampleCount() : 0;
   state->overflow = gLogging ? sessionLog.overflowCount() : 0;
@@ -73,7 +90,7 @@ void publish() {
   state->fileBytes = bytes;
   state->odrHz = gLogging ? sessionLog.odrHz() : gOdrHz;
   state->whoami = gImu.whoAmI();
-  publishSpace(gLogging ? shownFree : gIdleFree, gIdleTotal);
+  publishSpace(open ? shownFree : gIdleFree, gIdleTotal);
   float ax = 0, ay = 0, az = 0, gx = 0, gy = 0, gz = 0;
   gImu.latest(ax, ay, az, gx, gy, gz);
   state->ax = ax;
@@ -103,36 +120,100 @@ void onSample(const int16_t sample[6], void*) {
   }
 }
 
-void drainFifo() {
-  bool overflow = false;
-  gImu.drain(onSample, nullptr, &overflow);
-  if (overflow) {
-    sessionLog.noteOverflow();
-  }
-  if (gRingFull) {
-    sessionLog.noteOverflow();
-    gRingFull = false;
-  }
-  if (!sessionLog.flush(false)) {
-    gStopForSpace = true;
+void pullFifo() {
+  // One pass holds at most the 1024-byte FIFO. Repeat so a pause in the
+  // flash thread is caught up into the RAM ring, not dropped.
+  for (int pass = 0; pass < 8; ++pass) {
+    bool overflow = false;
+    const int popped = gImu.drain(onSample, nullptr, &overflow);
+    if (overflow) {
+      sessionLog.noteOverflow();
+    }
+    if (gRingFull) {
+      sessionLog.noteOverflow();
+      gRingFull = false;
+    }
+    if (popped == 0) {
+      break;
+    }
   }
 }
 
-void stopSession() {
-  if (!gLogging) {
+uint32_t cmdSeq() {
+  return *reinterpret_cast<volatile uint32_t*>(&shareCmd()->seq);
+}
+
+uint32_t cmdOp() {
+  return *reinterpret_cast<volatile uint32_t*>(&shareCmd()->cmd);
+}
+
+uint32_t cmdArg() {
+  return *reinterpret_cast<volatile uint32_t*>(&shareCmd()->arg);
+}
+
+void showStopping() {
+  ShareState* state = shareState();
+  state->logging = 0;
+  state->stopping = 1;
+  state->ready = 0;
+  __DMB();
+}
+
+void requestStop() {
+  gLogging = false;
+  gStopRequested = true;
+  showStopping();
+}
+
+void watchStop() {
+  __DMB();
+  const uint32_t seq = cmdSeq();
+  const uint32_t op = cmdOp();
+  if (seq != shareState()->ack && op == kCmdStop) {
+    requestStop();
     return;
   }
+  if (gStopRequested) {
+    showStopping();
+  }
+}
+
+void drainLoop() {
+  while (true) {
+    watchStop();
+    if (gLogging) {
+      drainLock().lock();
+      if (gLogging) {
+        pullFifo();
+      }
+      drainLock().unlock();
+    }
+    rtos::ThisThread::sleep_for(std::chrono::milliseconds(20));
+  }
+}
+
+void finishStop() {
   gLogging = false;
+  drainLock().lock();
   if (gSynthetic) {
     gImu.stopSimulatedFifo();
-  }
-  drainFifo();
-  if (gSynthetic) {
-    gImu.endSimulatedFifo();
   } else {
     gImu.stopFifo();
   }
+  pullFifo();
+  if (gSynthetic) {
+    gImu.endSimulatedFifo();
+  }
   sessionLog.stop();
+  drainLock().unlock();
+  ShareState* state = shareState();
+  __DMB();
+  const uint32_t seq = cmdSeq();
+  if (seq != state->ack && cmdOp() == kCmdStop) {
+    state->ack = seq;
+    __DMB();
+  }
+  gStopRequested = false;
   gStopForSpace = false;
   gRingFull = false;
   refreshSpace(true);
@@ -147,7 +228,7 @@ bool startSession(uint16_t hz) {
     fail(sessionLog.mountError());
     return false;
   }
-  if (gLogging) {
+  if (gLogging || gStopRequested) {
     fail("session already open");
     return false;
   }
@@ -211,20 +292,25 @@ void readChunk(uint32_t offset) {
 }
 
 void service() {
-  ShareCmd* cmd = shareCmd();
   ShareState* state = shareState();
   __DMB();
-  if (cmd->seq == state->ack) {
+  const uint32_t seq = cmdSeq();
+  if (seq == state->ack) {
     return;
   }
-  const uint32_t op = cmd->cmd;
-  const uint32_t arg = cmd->arg;
-  const uint32_t seq = cmd->seq;
+  const uint32_t op = cmdOp();
+  const uint32_t arg = cmdArg();
+  if (op == kCmdStop) {
+    requestStop();
+    return;
+  }
+  // A start or a download must wait until the file header is on flash.
+  if (gStopRequested) {
+    return;
+  }
   state->result = 0;
   if (op == kCmdStart) {
     startSession(static_cast<uint16_t>(arg));
-  } else if (op == kCmdStop) {
-    stopSession();
   } else if (op == kCmdDelete) {
     if (gLogging || !sessionLog.removeFile()) {
       fail("file not removed");
@@ -243,33 +329,51 @@ void setup() {
   state->magic = kShareMagic;
   state->alive = 1;
   state->result = 2;
-  strncpy(state->error, "m4 mount", sizeof(state->error) - 1);
+  strncpy(state->error, "m4 qspi", sizeof(state->error) - 1);
   __DMB();
 
-  // The chip is not connected. Probing it from the M4 holds the bus.
-  gSynthetic = true;
-  sessionLog.mount();
+  // Flag 1 does not touch the bus. Flag 0 probes the MPU-6886.
+  gSynthetic = ICESENSE_SYNTHETIC != 0;
+  if (!gSynthetic) {
+    gImu.begin();
+  }
+  const bool mounted = sessionLog.mount();
   refreshSpace(true);
-  state->result = 0;
-  state->error[0] = '\0';
+  state->result = mounted ? 0u : 1u;
+  if (mounted) {
+    state->error[0] = '\0';
+  }
   publish();
+  gDrainThread.start(mbed::callback(drainLoop));
 }
 
 void loop() {
   service();
-  if (gLogging) {
-    drainFifo();
-    if (gStopForSpace) {
-      stopSession();
-    } else if (gIdleFree > 0) {
+  if (gStopRequested) {
+    finishStop();
+  } else if (gLogging) {
+    if (!sessionLog.flush(false)) {
+      gStopForSpace = true;
+    }
+    if (!gStopRequested && gIdleFree > 0) {
       const uint64_t used = static_cast<uint64_t>(sessionLog.sampleCount()) * 12u + sizeof(IcesHeader);
       const uint64_t left = gIdleFree > used ? gIdleFree - used : 0;
       if (left < SessionLog::kMinFreeBytes) {
-        stopSession();
+        gStopForSpace = true;
       }
+    }
+    if (gStopForSpace) {
+      requestStop();
+      finishStop();
     }
   } else {
     refreshSpace(false);
+    // One sample for the page, while the FIFO is off. The fast thread owns
+    // the bus once a session starts.
+    if (!gSynthetic && gImu.ok() && millis() - gLastPreviewMs >= 100) {
+      gLastPreviewMs = millis();
+      gImu.readLatest();
+    }
   }
   publish();
   rtos::ThisThread::sleep_for(std::chrono::milliseconds(5));

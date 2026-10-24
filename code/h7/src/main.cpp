@@ -3,11 +3,14 @@
 #include <mbed.h>
 #include <cstring>
 
+#include "BlockDevice.h"
 #include "control_http.h"
 #include "shared_log.h"
+#include "stm32h7xx.h"
 
-// The M7 serves the phone. Sampling and the QSPI log run on the M4, which
-// the M7 starts after the access point is up.
+// The M7 serves the phone. It loads the radio firmware from QSPI, then
+// releases that peripheral. The M4 is the only core that programs the log
+// after that (AN4760: one QUADSPI mode at a time).
 
 namespace {
 
@@ -123,12 +126,12 @@ void pullState() {
   gM4Up = shareState()->magic == kShareMagic && shareState()->alive == 1;
 }
 
-bool post(uint32_t cmd, uint32_t arg) {
+uint32_t submit(uint32_t cmd, uint32_t arg) {
   if (!gM4Up) {
     pullState();
   }
   if (!gM4Up) {
-    return false;
+    return 0;
   }
   ShareCmd* command = shareCmd();
   command->arg = arg;
@@ -136,8 +139,12 @@ bool post(uint32_t cmd, uint32_t arg) {
   command->seq += 1;
   const uint32_t seq = command->seq;
   shareClean(command, sizeof(ShareCmd));
+  return seq;
+}
+
+bool waitAck(uint32_t seq, uint32_t timeoutMs) {
   const uint32_t start = millis();
-  while (millis() - start < 3000) {
+  while (millis() - start < timeoutMs) {
     pullState();
     if (shareState()->ack == seq) {
       return true;
@@ -145,6 +152,11 @@ bool post(uint32_t cmd, uint32_t arg) {
     rtos::ThisThread::sleep_for(std::chrono::milliseconds(2));
   }
   return false;
+}
+
+bool post(uint32_t cmd, uint32_t arg) {
+  const uint32_t seq = submit(cmd, arg);
+  return seq != 0 && waitAck(seq, 3000);
 }
 
 void copyError(const char* fallback) {
@@ -169,9 +181,9 @@ bool startSession(uint16_t hz, char* error, size_t errorLength) {
 }
 
 void stopSession() {
-  if (post(kCmdStop, 0)) {
-    gLogging = shareState()->logging != 0;
-  }
+  // Do not wait for the flash. The M4 accepts the stop on its fast thread
+  // and closes the file afterwards. Waiting here blocks every status poll.
+  submit(kCmdStop, 0);
 }
 
 bool deleteFile() {
@@ -204,7 +216,7 @@ int readFile(uint32_t offset, uint8_t* dest, size_t cap) {
 void fillSnapshot(HttpSnapshot& snapshot) {
   pullState();
   const ShareState* state = shareState();
-  gLogging = gM4Up && state->logging != 0;
+  gLogging = gM4Up && state->logging != 0 && state->stopping == 0;
   const uint64_t freeBytes =
       static_cast<uint64_t>(state->freeLo) | (static_cast<uint64_t>(state->freeHi) << 32);
   const uint64_t totalBytes =
@@ -221,7 +233,8 @@ void fillSnapshot(HttpSnapshot& snapshot) {
   snapshot.whoami = static_cast<uint8_t>(state->whoami);
   snapshot.mounted = gM4Up && state->mounted != 0;
   snapshot.mountError = gError;
-  snapshot.logging = gLogging;
+  snapshot.logging = gM4Up && state->logging != 0;
+  snapshot.stopping = gM4Up && state->stopping != 0;
   snapshot.fileReady = gM4Up && state->ready != 0;
   snapshot.odrHz = state->odrHz == 0 ? 1000 : static_cast<uint16_t>(state->odrHz);
   snapshot.samples = state->samples;
@@ -230,12 +243,31 @@ void fillSnapshot(HttpSnapshot& snapshot) {
   snapshot.totalBytes = totalBytes;
   snapshot.fileBytes = state->fileBytes;
   snapshot.filePresent = gM4Up && state->present != 0;
+  snapshot.m4Up = gM4Up;
   snapshot.ax = state->ax;
   snapshot.ay = state->ay;
   snapshot.az = state->az;
   snapshot.gx = state->gx;
   snapshot.gy = state->gy;
   snapshot.gz = state->gz;
+}
+
+// Memory-mapped mode holds QUADSPI busy. The M4's indirect writes cannot
+// start until the M7 aborts that mode (RM0399, FMODE / BUSY / ABORT).
+void releaseQspi() {
+  mbed::BlockDevice* root = mbed::BlockDevice::get_default_instance();
+  if (root != nullptr) {
+    root->deinit();
+  }
+  if ((RCC->AHB3ENR & RCC_AHB3ENR_QSPIEN) == 0) {
+    return;
+  }
+  QUADSPI->CR |= QUADSPI_CR_ABORT;
+  const uint32_t start = millis();
+  while ((QUADSPI->SR & QUADSPI_SR_BUSY) != 0 && millis() - start < 200) {
+  }
+  QUADSPI->CCR &= ~QUADSPI_CCR_FMODE;
+  QUADSPI->CR &= ~QUADSPI_CR_EN;
 }
 
 void waitForM4() {
@@ -280,9 +312,6 @@ void setup() {
   Serial.begin(115200);
   Serial.println("IceSense logger, core M7, log on M4");
 
-  // The M4 mounts the log before Wi-Fi claims the QSPI for its firmware.
-  waitForM4();
-
   WiFi.config(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1),
               IPAddress(255, 255, 255, 0));
   const int ap = WiFi.beginAP(kSsid, kPassword);
@@ -299,6 +328,10 @@ void setup() {
     Serial.print("AP failed, code ");
     Serial.println(ap);
   }
+
+  // The firmware is in the radio now. Hand the flash to the M4.
+  releaseQspi();
+  waitForM4();
 }
 
 void loop() {
@@ -308,7 +341,7 @@ void loop() {
     httpPoll(snapshot);
   }
   if (httpConsumeReboot()) {
-    stopSession();
+    post(kCmdStop, 0);
     Serial.println("reboot");
     delay(400);
     NVIC_SystemReset();

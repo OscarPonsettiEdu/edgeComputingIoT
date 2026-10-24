@@ -11,6 +11,7 @@ constexpr uint8_t kRegGyroConfig = 0x1B;
 constexpr uint8_t kRegAccelConfig = 0x1C;
 constexpr uint8_t kRegAccelConfig2 = 0x1D;
 constexpr uint8_t kRegFifoEn = 0x23;
+constexpr uint8_t kRegIntEnable = 0x38;
 constexpr uint8_t kRegIntStatus = 0x3A;
 constexpr uint8_t kRegAccelXoutH = 0x3B;
 constexpr uint8_t kRegUserCtrl = 0x6A;
@@ -19,7 +20,10 @@ constexpr uint8_t kRegFifoCountH = 0x72;
 constexpr uint8_t kRegFifoRw = 0x74;
 constexpr uint8_t kRegWhoAmI = 0x75;
 
-constexpr uint8_t kFifoEnGyroAccel = 0x18;  // GYRO_FIFO_EN | ACCEL_FIFO_EN
+// TEMP + gyro X/Y/Z + accel. That is the 14-byte frame drain() decodes.
+// 0x18 would be Z gyro and accel only, and the samples would come apart.
+constexpr uint8_t kFifoEnGyroAccel = 0xF8;
+constexpr uint8_t kIntEnableFifoOflow = 0x10;
 constexpr uint8_t kUserFifoEn = 0x40;
 constexpr uint8_t kUserFifoRst = 0x04;
 constexpr uint8_t kFifoOverflow = 0x10;
@@ -117,6 +121,10 @@ bool Mpu6886::probe(uint8_t address) {
 }
 
 bool Mpu6886::begin() {
+  // Wire is built on I2C_SDA/I2C_SCL. On the Portenta map those are D11 (PH8)
+  // and D12 (PH7), the Grove socket.
+  static_assert(PIN_WIRE_SDA == D11, "MPU-6886 SDA is D11");
+  static_assert(PIN_WIRE_SCL == D12, "MPU-6886 SCL is D12");
   Wire.begin();
   Wire.setClock(400000);
   delay(20);
@@ -168,7 +176,7 @@ bool Mpu6886::startFifo() {
     return false;
   }
   delay(10);
-  if (!writeReg(kRegFifoEn, kFifoEnGyroAccel)) {
+  if (!writeReg(kRegIntEnable, kIntEnableFifoOflow) || !writeReg(kRegFifoEn, kFifoEnGyroAccel)) {
     return false;
   }
   return writeReg(kRegUserCtrl, kUserFifoEn);
@@ -247,8 +255,19 @@ void catchUpSim() {
   if (n == 0) {
     return;
   }
-  if (n > 200) {
-    n = 200;
+  // The real FIFO is 1024 bytes. Pushing a whole backlog in one go drops
+  // every frame that does not fit, even though the next drain would have
+  // made room. Leave the leftover time for the following call.
+  uint16_t room = 0;
+  {
+    mbed::CriticalSectionLock lock;
+    room = static_cast<uint16_t>((kSimFifoBytes - gSim.count) / kSimFrameBytes);
+  }
+  if (room == 0) {
+    return;
+  }
+  if (n > room) {
+    n = room;
   }
   gSim.lastUs += n * period;
   for (uint32_t i = 0; i < n; ++i) {
@@ -338,10 +357,7 @@ int Mpu6886::drain(SampleHandler handler, void* context, bool* overflow) {
   if (!readRegs(kRegFifoCountH, countBytes, 2)) {
     return 0;
   }
-  uint16_t count = (static_cast<uint16_t>(countBytes[0]) << 8) | countBytes[1];
-  if (count > 1024) {
-    count = static_cast<uint16_t>(count & 0x03FF);
-  }
+  uint16_t count = static_cast<uint16_t>(((static_cast<uint16_t>(countBytes[0]) << 8) | countBytes[1]) & 0x03FF);
 
   uint8_t status = 0;
   if (readRegs(kRegIntStatus, &status, 1) && (status & kFifoOverflow) && overflow != nullptr) {
