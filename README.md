@@ -65,41 +65,38 @@ The MPU6886 is the M5Stack Grove unit. Port A is I2C, left to right: SCL, SDA, 5
 
 ![MPU6886 Grove pinout](docs/portentaH7/gyroMPU6886/pinout.png)
 
-Plug the board in over USB. From `code/h7`, one script builds both cores and flashes them. It asks which M4 image to load and writes that choice into `platformio.ini`:
+### Flash the board
+
+Python 3 is already on a Mac. Install PlatformIO once, from any folder. The first build downloads the Portenta toolchain, so the machine needs a network.
+
+```bash
+curl -fsSL -o get-platformio.py https://raw.githubusercontent.com/platformio/platformio-core-installer/master/get-platformio.py
+python3 get-platformio.py
+```
+
+Plug the Portenta in over USB. From `code/h7`:
 
 ```bash
 python3 tools/flash.py
 ```
 
+The script asks which firmware to write, saves that choice in `platformio.ini`, builds both cores, and flashes them.
+
 ```text
 Versione da caricare sulla Portenta:
   1  sintetica   (senza IMU, FIFO in RAM)
   2  imu         (MPU-6886 su D11 e D12)
+Scelta [1]:
 ```
 
-Press Enter for the synthetic image. The same choice can be passed directly:
+Press Enter for the synthetic firmware. Type `2` for the MPU-6886 on D11 and D12. The same choice can be passed on the command line: `python3 tools/flash.py synthetic` or `python3 tools/flash.py imu`.
 
-```bash
-python3 tools/flash.py synthetic
-python3 tools/flash.py imu
-```
-
-The script uploads the M4 first (`0x08100000`), then the M7 (`0x08040000`). The M7 starts the access point and boots the M4. Join the phone after the board restarts:
+When the upload finishes, the board restarts and opens the access point. Join it from a phone:
 
 - SSID `IceSense`, password `icesense`
 - page at `http://192.168.4.1`
 
-With the synthetic image the page says there is no IMU, and Start fills the RAM FIFO. With the IMU image, Start stays off until `WHO_AM_I` is `0x19`. The page sets the rate, starts and stops the log, and downloads or deletes `/user/session.bin`.
-
-To flash by hand, set `ICESENSE_SYNTHETIC` to `1` or `0` in `platformio.ini`, then from `code/h7`:
-
-```bash
-pio run -e portenta_h7_m4 -t upload
-pio run -e portenta_h7_m7 -t upload
-pio device monitor -b 115200
-```
-
-The monitor prints the M4 boot line. Close it before another program opens the same serial port.
+The synthetic page says there is no IMU, and Start fills the RAM FIFO. With the IMU firmware, Start stays off until `WHO_AM_I` is `0x19`. The page sets the rate, starts and stops the log, and downloads or deletes `/user/session.bin`.
 
 Convert a downloaded log:
 

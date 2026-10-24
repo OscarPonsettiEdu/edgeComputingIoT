@@ -35,8 +35,9 @@ class Mpu6886 {
   void latest(float& ax, float& ay, float& az, float& gx, float& gy, float& gz) const;
   void setLatestRaw(const int16_t sample[6]);
 
-  // Stand-in for the chip when it is not wired. A 1024-byte FIFO is filled
-  // at odrHz with 14-byte frames; drain() reads it the same way as the IMU.
+  // Stand-in for the chip when it is not wired. The 1024-byte FIFO is filled
+  // from the clock at odrHz. A frame that does not fit is dropped, and each
+  // drain waits for the 400 kHz I2C transfer the real read would spend.
   bool startSimulatedFifo(uint16_t odrHz);
   void stopSimulatedFifo();
   void endSimulatedFifo();

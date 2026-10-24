@@ -121,8 +121,8 @@ void onSample(const int16_t sample[6], void*) {
 }
 
 void pullFifo() {
-  // One pass holds at most the 1024-byte FIFO. Repeat so a pause in the
-  // flash thread is caught up into the RAM ring, not dropped.
+  // One pass holds at most the 1024-byte FIFO. Another pass picks up the
+  // frames that arrived while that read was on the bus.
   for (int pass = 0; pass < 8; ++pass) {
     bool overflow = false;
     const int popped = gImu.drain(onSample, nullptr, &overflow);

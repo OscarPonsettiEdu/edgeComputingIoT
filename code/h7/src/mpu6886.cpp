@@ -244,34 +244,40 @@ void onSimSample() {
   gSim.count = static_cast<uint16_t>(gSim.count + kSimFrameBytes);
 }
 
+// One I2C register read at 400 kHz: address, register, restart, address, data.
+uint32_t i2cReadUs(uint16_t dataBytes) {
+  constexpr uint32_t kBusHz = 400000;
+  const uint32_t clocks = (3u + dataBytes) * 9u;
+  return (clocks * 1000000u + kBusHz - 1u) / kBusHz;
+}
+
 void catchUpSim() {
   if (!gSim.running || gSim.odrHz == 0) {
     return;
   }
   const uint32_t period = 1000000u / gSim.odrHz;
   const uint32_t now = micros();
-  uint32_t elapsed = now - gSim.lastUs;
-  uint32_t n = elapsed / period;
+  const uint32_t elapsed = now - gSim.lastUs;
+  const uint32_t n = elapsed / period;
   if (n == 0) {
     return;
   }
-  // The real FIFO is 1024 bytes. Pushing a whole backlog in one go drops
-  // every frame that does not fit, even though the next drain would have
-  // made room. Leave the leftover time for the following call.
+  // FIFO_MODE=1: the clock does not wait. Frames that do not fit are gone
+  // and their sequence numbers are skipped, so the log shows the hole.
   uint16_t room = 0;
   {
     mbed::CriticalSectionLock lock;
     room = static_cast<uint16_t>((kSimFifoBytes - gSim.count) / kSimFrameBytes);
   }
-  if (room == 0) {
-    return;
-  }
-  if (n > room) {
-    n = room;
-  }
+  const uint32_t keep = n < room ? n : room;
   gSim.lastUs += n * period;
-  for (uint32_t i = 0; i < n; ++i) {
+  for (uint32_t i = 0; i < keep; ++i) {
     onSimSample();
+  }
+  if (n > keep) {
+    mbed::CriticalSectionLock lock;
+    gSim.seq += n - keep;
+    gSim.overflow = true;
   }
 }
 
@@ -287,8 +293,21 @@ int drainSimFifo(Mpu6886* imu, Mpu6886::SampleHandler handler, void* context, bo
   if (overflow != nullptr) {
     *overflow = of;
   }
+  // Same shape as the real drain: one count read, one status read, then
+  // one 14-byte transaction per frame. Samples keep arriving during that wait.
+  const uint16_t frames = count / kSimFrameBytes;
+  const uint32_t pauseUs =
+      i2cReadUs(2) + i2cReadUs(1) + static_cast<uint32_t>(frames) * i2cReadUs(kSimFrameBytes);
+  // The RTOS tick is 1 ms. Round the bus time up so the wait is never shorter
+  // than the transfer, and so the flash thread can run while samples arrive.
+  const uint32_t pauseMs = (pauseUs + 999u) / 1000u;
+  if (pauseMs > 0) {
+    rtos::ThisThread::sleep_for(pauseMs);
+  }
+  catchUpSim();
+
   int popped = 0;
-  while (count >= kSimFrameBytes) {
+  for (uint16_t n = 0; n < frames; ++n) {
     uint8_t frame[kSimFrameBytes];
     {
       mbed::CriticalSectionLock lock;
@@ -300,7 +319,6 @@ int drainSimFifo(Mpu6886* imu, Mpu6886::SampleHandler handler, void* context, bo
         gSim.tail = static_cast<uint16_t>((gSim.tail + 1) % kSimFifoBytes);
       }
       gSim.count = static_cast<uint16_t>(gSim.count - kSimFrameBytes);
-      count = gSim.count;
     }
     int16_t sample[6] = {decodeBe(frame[0], frame[1]), decodeBe(frame[2], frame[3]),
                          decodeBe(frame[4], frame[5]), decodeBe(frame[8], frame[9]),
@@ -334,7 +352,12 @@ bool Mpu6886::startSimulatedFifo(uint16_t odrHz) {
   return true;
 }
 
-void Mpu6886::stopSimulatedFifo() { gSim.running = false; }
+void Mpu6886::stopSimulatedFifo() {
+  if (gSim.running) {
+    catchUpSim();
+  }
+  gSim.running = false;
+}
 
 void Mpu6886::endSimulatedFifo() {
   stopSimulatedFifo();
