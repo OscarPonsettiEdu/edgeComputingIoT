@@ -287,6 +287,7 @@ void readChunk(uint32_t offset) {
   }
   if (fseek(input, static_cast<long>(offset), SEEK_SET) == 0) {
     state->readLen = static_cast<uint32_t>(fread(state->chunk, 1, kShareChunk, input));
+    sessionLog.patchRead(state->chunk, offset, state->readLen);
   }
   fclose(input);
 }

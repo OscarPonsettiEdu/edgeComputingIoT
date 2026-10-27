@@ -47,6 +47,10 @@ mbed::LittleFileSystem* gFs = nullptr;
 // area and the unused gap.
 constexpr uint64_t kLogStart = 1ull * 1024 * 1024;
 constexpr uint64_t kLogEnd = 15ull * 1024 * 1024 + 512 * 1024;
+// LittleFS stores a file as a reverse chain of blocks. Writing byte 0 after
+// the chain has grown copies every later block, so a long session.bin spends
+// minutes closing. The real header lives in this small file instead.
+constexpr const char* kHeaderPath = "/user/session.hdr";
 
 uint32_t readLe32(const uint8_t* bytes) {
   return static_cast<uint32_t>(bytes[0]) | (static_cast<uint32_t>(bytes[1]) << 8) |
@@ -278,6 +282,40 @@ bool SessionLog::fileExists() const {
   return true;
 }
 
+bool SessionLog::readSidecar(IcesHeader* out) const {
+  FILE* hdr = fopen(kHeaderPath, "rb");
+  if (hdr == nullptr) {
+    return false;
+  }
+  const bool ok = fread(out, 1, sizeof(*out), hdr) == sizeof(*out) &&
+                  memcmp(out->magic, "ICESLOG1", 8) == 0;
+  fclose(hdr);
+  return ok;
+}
+
+bool SessionLog::loadCommittedHeader(IcesHeader* out) const {
+  if (out == nullptr) {
+    return false;
+  }
+  if (headerCommitted_ && memcmp(header_.magic, "ICESLOG1", 8) == 0) {
+    *out = header_;
+    return true;
+  }
+  return readSidecar(out);
+}
+
+void SessionLog::patchRead(uint8_t* dest, uint32_t offset, uint32_t length) const {
+  if (dest == nullptr || length == 0 || offset >= sizeof(IcesHeader)) {
+    return;
+  }
+  IcesHeader hdr = {};
+  if (!loadCommittedHeader(&hdr)) {
+    return;
+  }
+  const uint32_t end = offset + length < sizeof(hdr) ? offset + length : sizeof(hdr);
+  memcpy(dest, reinterpret_cast<const uint8_t*>(&hdr) + offset, end - offset);
+}
+
 bool SessionLog::storedCounts(uint32_t* samples, uint32_t* overflow) const {
   if (samples == nullptr || overflow == nullptr || (!mounted_ && file_ == nullptr)) {
     return false;
@@ -287,11 +325,17 @@ bool SessionLog::storedCounts(uint32_t* samples, uint32_t* overflow) const {
     *overflow = header_.overflow_count;
     return true;
   }
+  IcesHeader storedHeader = {};
+  if (loadCommittedHeader(&storedHeader)) {
+    *samples = storedHeader.sample_count;
+    *overflow = storedHeader.overflow_count;
+    return true;
+  }
+  // Sessions closed by older firmware keep ICESLOG1 at byte 0 of the log.
   FILE* stored = fopen(kPath, "rb");
   if (stored == nullptr) {
     return false;
   }
-  IcesHeader storedHeader = {};
   const bool ok = fread(&storedHeader, 1, sizeof(storedHeader), stored) == sizeof(storedHeader) &&
                   memcmp(storedHeader.magic, "ICESLOG1", 8) == 0;
   fclose(stored);
@@ -340,20 +384,22 @@ void SessionLog::fillHeader(uint16_t odrHz, uint8_t whoami, uint16_t gyroBwHz, u
   }
 }
 
-bool SessionLog::rewriteHeader() {
-  if (file_ == nullptr) {
+bool SessionLog::commitHeader() {
+  FILE* hdr = fopen(kHeaderPath, "wb");
+  if (hdr == nullptr) {
     return false;
   }
-  const long end = ftell(file_);
-  if (fseek(file_, 0, SEEK_SET) != 0) {
-    return false;
+  bool ok = fwrite(&header_, 1, sizeof(header_), hdr) == sizeof(header_);
+  if (fflush(hdr) != 0) {
+    ok = false;
   }
-  const bool wrote = fwrite(&header_, 1, sizeof(header_), file_) == sizeof(header_);
-  if (end >= 0) {
-    fseek(file_, end, SEEK_SET);
+  if (fclose(hdr) != 0) {
+    ok = false;
   }
-  fflush(file_);
-  return wrote;
+  if (!ok) {
+    remove(kHeaderPath);
+  }
+  return ok;
 }
 
 bool SessionLog::start(uint16_t odrHz, uint8_t whoami, uint16_t gyroBwHz, uint16_t accelBwHz) {
@@ -365,6 +411,9 @@ bool SessionLog::start(uint16_t odrHz, uint8_t whoami, uint16_t gyroBwHz, uint16
   if (!space(&freeBytes, &totalBytes) || freeBytes < kMinFreeBytes + kChunkBytes) {
     return false;
   }
+  // Drop a header left by a log that is already gone, before the new file exists.
+  headerCommitted_ = false;
+  remove(kHeaderPath);
   file_ = fopen(kPath, "w+b");
   if (file_ != nullptr) {
     setvbuf(file_, reinterpret_cast<char*>(ioBuf_), _IOFBF, sizeof(ioBuf_));
@@ -377,8 +426,8 @@ bool SessionLog::start(uint16_t odrHz, uint8_t whoami, uint16_t gyroBwHz, uint16
   ringCount_ = 0;
   lastFlushMs_ = millis();
   lastSyncMs_ = millis();
-  // Reserve the header. The real ICESLOG1 record is written once, on stop,
-  // so logging does not program the start of the file every two seconds.
+  // Reserve 64 bytes. Stop writes the real header beside the log; seeking
+  // back here would copy the whole file.
   uint8_t blank[sizeof(IcesHeader)] = {};
   if (fwrite(blank, 1, sizeof(blank), file_) != sizeof(blank)) {
     fclose(file_);
@@ -470,23 +519,28 @@ void SessionLog::stop() {
   if (file_ == nullptr) {
     return;
   }
-  flush(true);
-  header_.clean_stop = 1;
-  rewriteHeader();
+  const bool flushed = flush(true);
+  header_.clean_stop = flushed ? 1 : 0;
   fclose(file_);
   file_ = nullptr;
   ringCount_ = 0;
   ringHead_ = 0;
+  // RAM copy still serves the download if the small write fails.
+  headerCommitted_ = true;
+  commitHeader();
 }
 
 bool SessionLog::removeFile() {
   if (!mounted_ || file_ != nullptr) {
     return false;
   }
-  if (!fileExists()) {
-    return true;
+  const bool hadBin = fileExists();
+  if (hadBin && remove(kPath) != 0) {
+    return false;
   }
-  return remove(kPath) == 0;
+  remove(kHeaderPath);
+  headerCommitted_ = false;
+  return true;
 }
 
 bool SessionLog::streamTo(bool (*writeFn)(const uint8_t* data, size_t length, void* context),
@@ -500,12 +554,15 @@ bool SessionLog::streamTo(bool (*writeFn)(const uint8_t* data, size_t length, vo
   }
   uint8_t chunk[1024];
   bool ok = true;
+  uint32_t offset = 0;
   while (ok) {
     const size_t got = fread(chunk, 1, sizeof(chunk), input);
     if (got == 0) {
       break;
     }
+    patchRead(chunk, offset, static_cast<uint32_t>(got));
     ok = writeFn(chunk, got, context);
+    offset += static_cast<uint32_t>(got);
   }
   const bool erred = ferror(input) != 0;
   fclose(input);

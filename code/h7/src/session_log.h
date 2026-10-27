@@ -3,8 +3,11 @@
 #include <Arduino.h>
 #include <stdint.h>
 
-// On-disk layout of /user/session.bin. Little-endian, 64-byte header,
+// Download layout of session.bin. Little-endian, 64-byte header,
 // then packed int16 samples ax, ay, az, gx, gy, gz. Temperature is not stored.
+// On flash the first 64 bytes stay zero. Stop writes /user/session.hdr and the
+// read path copies it over the download. Rewriting byte 0 of the log copies
+// every LittleFS block and holds Stop for minutes.
 // Offsets: magic 0, header_bytes 8, sample_bytes 10, odr 12, gyro_fs 14,
 // accel_fs 16, gyro_bw 18, accel_bw 20, whoami 22, clean_stop 23, t0_ms 24,
 // sample_count 28, overflow_count 32, hole_index[4] 36, reserved 52.
@@ -49,7 +52,7 @@ class SessionLog {
   bool active() const { return file_ != nullptr; }
   uint32_t sampleCount() const { return header_.sample_count; }
   uint32_t overflowCount() const { return header_.overflow_count; }
-  // Live counters while recording, otherwise the header of session.bin.
+  // Live counters while recording, otherwise the committed header.
   bool storedCounts(uint32_t* samples, uint32_t* overflow) const;
   uint16_t odrHz() const { return header_.odr_hz; }
 
@@ -60,20 +63,26 @@ class SessionLog {
   bool flush(bool force);
   void stop();
   bool removeFile();
+  // session.bin keeps a blank header. This paints the real ICESLOG1 record
+  // over a download chunk so Stop does not rewrite the log.
+  void patchRead(uint8_t* dest, uint32_t offset, uint32_t length) const;
 
   // Reads the closed file. The writer must be stopped.
   bool streamTo(bool (*writeFn)(const uint8_t* data, size_t length, void* context), void* context);
 
  private:
-  bool rewriteHeader();
+  bool commitHeader();
+  bool loadCommittedHeader(IcesHeader* out) const;
+  bool readSidecar(IcesHeader* out) const;
   void fillHeader(uint16_t odrHz, uint8_t whoami, uint16_t gyroBwHz, uint16_t accelBwHz);
 
   bool mounted_ = false;
+  bool headerCommitted_ = false;
   char mountError_[96] = "flash not mounted";
   FILE* file_ = nullptr;
   IcesHeader header_ = {};
-  // Holds about two seconds at 1000 Hz. It is flushed on a timer, not on
-  // every sample, and the header is not rewritten until stop.
+  // Holds about two seconds at 1000 Hz. Appends only; the header is a
+  // separate small file written on stop.
   uint8_t ioBuf_[32768] = {};
   uint32_t lastSyncMs_ = 0;
   // 96 KB is about eight seconds at 1000 Hz (12 bytes per sample). The
