@@ -73,3 +73,6 @@ cmake-build-*/
 *.log
 .output/
 TestResults.xml
+
+# Session videos, kept local
+log/firstRealLog/videoPattinaggio/
