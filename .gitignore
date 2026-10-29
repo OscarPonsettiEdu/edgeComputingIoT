@@ -64,6 +64,8 @@ cmake-build-*/
 # Compiled / firmware artifacts
 *.elf
 *.bin
+# Raw IMU recordings. The rule above is for firmware images.
+!log/firstRealLog/**/*.bin
 *.hex
 *.map
 *.o
