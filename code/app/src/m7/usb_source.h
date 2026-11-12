@@ -9,4 +9,8 @@
 void usbReset();
 // True when the host closed the stream. Taps alone do not print the report.
 bool usbPoll(icesense::Engine& engine, icesense::TapDetector& taps);
+// Latest sample in g and dps. False until the first block arrives.
+bool usbPreview(float& ax, float& ay, float& az, float& gx, float& gy, float& gz);
+// True while sample bytes have arrived in the last moment.
+bool usbReceiving(uint32_t nowMs);
 void usbWriteReport(const char* json);

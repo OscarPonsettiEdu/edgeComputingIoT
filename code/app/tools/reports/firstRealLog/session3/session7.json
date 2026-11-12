@@ -1,0 +1,128 @@
+{
+  "closed": true,
+  "active_s": 54.0,
+  "still_s": 10.0,
+  "bias": [
+    -11.79,
+    -12.24,
+    -16.9
+  ],
+  "pushes": 9,
+  "push_per_min": 10.0,
+  "push_last_per_min": 18.0,
+  "pauses": [
+    {
+      "t": 8.0,
+      "dur": 10.0
+    }
+  ],
+  "spins": [],
+  "jumps": [
+    {
+      "t": 29.28,
+      "case": "A",
+      "flight_s": 0.264,
+      "height_cm": 8.5,
+      "height_ok": true,
+      "turns": 0.47,
+      "turns_pre": 0.74,
+      "sat": false,
+      "land_std_w": 60.58,
+      "land_energy": 0.1206,
+      "land_peaks": 5,
+      "land_index": -3.04
+    },
+    {
+      "t": 38.26,
+      "case": "A",
+      "flight_s": 0.512,
+      "height_cm": 32.1,
+      "height_ok": true,
+      "turns": 0.52,
+      "turns_pre": 0.68,
+      "sat": false,
+      "land_std_w": 79.36,
+      "land_energy": 0.4747,
+      "land_peaks": 9,
+      "land_index": 2.08
+    },
+    {
+      "t": 48.55,
+      "case": "A",
+      "flight_s": 0.496,
+      "height_cm": 30.2,
+      "height_ok": true,
+      "turns": 0.9,
+      "turns_pre": 0.98,
+      "sat": false,
+      "land_std_w": 57.29,
+      "land_energy": 0.3095,
+      "land_peaks": 13,
+      "land_index": 0.55
+    },
+    {
+      "t": 57.83,
+      "case": "A",
+      "flight_s": 0.452,
+      "height_cm": 25.1,
+      "height_ok": true,
+      "turns": 0.78,
+      "turns_pre": 1.0,
+      "sat": false,
+      "land_std_w": 46.8,
+      "land_energy": 0.5435,
+      "land_peaks": 11,
+      "land_index": 0.41
+    }
+  ],
+  "chatter": {
+    "windows": 11,
+    "median": 0.025,
+    "p25": 0.025,
+    "p75": 0.025,
+    "hist": [
+      9,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "consistency": {
+    "height_mean": 23.98,
+    "height_std": 10.71,
+    "height_slope": 4.754,
+    "quality_mean": 0.0,
+    "quality_std": 2.16,
+    "quality_slope": 0.88,
+    "height_n": 4,
+    "quality_n": 4
+  }
+}

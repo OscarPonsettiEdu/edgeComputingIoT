@@ -40,6 +40,8 @@ constexpr int kLandPeakDistance = kFs / 10;
 constexpr float kLandPeakG = 3.f;
 constexpr float kTakeContactG = 0.5f;
 constexpr int kTakeLook = kFs;  // 1.0 s before landing
+constexpr int kTakeGap = 3 * kFs / 25;  // 120 ms, a blade hit must reach the rotation
+constexpr int kTakeSmooth = kFs / 20;   // 50 ms, a short gyro spike is not the jump peak
 constexpr int kHist = 6 * kFs;  // 6 s, covers takeoff lookback plus the landing window
 
 constexpr float kChatterMaxW = 100.f;

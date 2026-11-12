@@ -16,6 +16,14 @@ uint16_t gCount = 0;
 int gGot = 0;
 uint8_t gRaw[kMaxChunk * 12];
 bool gTaps = false;
+float gAx = 0;
+float gAy = 0;
+float gAz = 0;
+float gGx = 0;
+float gGy = 0;
+float gGz = 0;
+bool gHave = false;
+volatile uint32_t gRxAt = 0;
 
 icesense::Sample decode(const uint8_t* raw) {
   auto i16 = [](const uint8_t* bytes) {
@@ -42,6 +50,13 @@ icesense::Sample decode(const uint8_t* raw) {
 void consume(icesense::Engine& engine, icesense::TapDetector& taps) {
   for (int i = 0; i < gCount; ++i) {
     const icesense::Sample sample = decode(gRaw + i * 12);
+    gAx = sample.ax;
+    gAy = sample.ay;
+    gAz = sample.az;
+    gGx = sample.gx;
+    gGy = sample.gy;
+    gGz = sample.gz;
+    gHave = true;
     if (!gTaps) {
       engine.feed(sample);
       icesense::TapSample tap{sample.ax, sample.ay, sample.az, sample.gx, sample.gy, sample.gz};
@@ -60,6 +75,26 @@ void usbReset() {
   gCount = 0;
   gGot = 0;
   gTaps = false;
+  gHave = false;
+  gRxAt = 0;
+}
+
+bool usbReceiving(uint32_t nowMs) {
+  const uint32_t at = gRxAt;
+  return at != 0 && nowMs - at < 600;
+}
+
+bool usbPreview(float& ax, float& ay, float& az, float& gx, float& gy, float& gz) {
+  if (!gHave) {
+    return false;
+  }
+  ax = gAx;
+  ay = gAy;
+  az = gAz;
+  gx = gGx;
+  gy = gGy;
+  gz = gGz;
+  return true;
 }
 
 bool usbPoll(icesense::Engine& engine, icesense::TapDetector& taps) {
@@ -108,6 +143,7 @@ bool usbPoll(icesense::Engine& engine, icesense::TapDetector& taps) {
       continue;
     }
     gRaw[gGot++] = ch;
+    gRxAt = millis();
     if (gGot >= gCount * 12) {
       consume(engine, taps);
       gPhase = Phase::Op;

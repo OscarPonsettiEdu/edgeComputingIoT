@@ -248,6 +248,21 @@ bool Engine::nearSpin(float t) const {
   return false;
 }
 
+float Engine::smoothW(int index) const {
+  double sum = 0;
+  int used = 0;
+  const int half = kTakeSmooth / 2;
+  for (int i = index - half; i <= index + half; ++i) {
+    Hist hist;
+    if (!recall(i, hist)) {
+      continue;
+    }
+    sum += hist.w;
+    ++used;
+  }
+  return used == 0 ? 0 : static_cast<float>(sum / used);
+}
+
 float Engine::envelope(int index) const {
   double sum = 0;
   int used = 0;
@@ -283,20 +298,16 @@ void Engine::describeJump(int impact, Jump& jump) const {
   int peak = from;
   float peakW = -1;
   for (int i = from; i < to; ++i) {
-    Hist hist;
-    if (!recall(i, hist)) {
-      continue;
-    }
-    if (hist.w > peakW) {
-      peakW = hist.w;
+    const float speed = smoothW(i);
+    if (speed > peakW) {
+      peakW = speed;
       peak = i;
     }
   }
   int rotation = peak;
   if (peakW > 0) {
     for (int i = from; i <= peak; ++i) {
-      Hist hist;
-      if (recall(i, hist) && hist.w > 0.5f * peakW) {
+      if (smoothW(i) > 0.5f * peakW) {
         rotation = i;
         break;
       }
@@ -319,6 +330,11 @@ void Engine::describeJump(int impact, Jump& jump) const {
       if (envelope(i) > kTakeContactG) {
         take = i;
       }
+    }
+    // A push still rattles the blade. If that hit ended well before the
+    // rotation, the flight starts when the rotation does.
+    if (take >= 0 && rotation - take > kTakeGap) {
+      take = rotation;
     }
   } else {
     take = rotation;

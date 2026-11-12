@@ -19,7 +19,13 @@ icesense::Engine gEngine;
 icesense::Report gReport;
 icesense::TapDetector gTaps;
 char gJson[24576];
+char gHttpJson[24576];
+rtos::Mutex gJsonMu;
+volatile uint32_t gFed = 0;
+uint32_t gLiveAt = 0;
 rtos::Thread gTrain(osPriorityAboveNormal, 8192, nullptr, "train");
+rtos::Thread gLed(osPriorityLow, 2048, nullptr, "led");
+volatile bool gLedStop = false;
 
 volatile int gState = kReady;
 volatile bool gDone = false;
@@ -46,10 +52,23 @@ const char* stateName() {
   }
 }
 
-void refreshJson() {
-  if (icesense::reportWriteJson(gReport, gJson, sizeof(gJson)) < 0) {
+void writeJson(const icesense::Report& report) {
+  if (icesense::reportWriteJson(report, gJson, sizeof(gJson)) < 0) {
     strncpy(gJson, "{}", sizeof(gJson) - 1);
   }
+}
+
+void refreshJson() {
+  gJsonMu.lock();
+  writeJson(gReport);
+  gJsonMu.unlock();
+}
+
+void publishLive() {
+  gJsonMu.lock();
+  writeJson(gEngine.report());
+  gFed = static_cast<uint32_t>(gEngine.sampleCount());
+  gJsonMu.unlock();
 }
 
 void pullM4() {
@@ -148,7 +167,7 @@ void drainRing() {
 
 void trainMain() {
   while (true) {
-    rtos::ThisThread::flags_wait_any_for(1, std::chrono::milliseconds(200));
+    rtos::ThisThread::flags_wait_any_for(1, std::chrono::milliseconds(kSourceUsb ? 5 : 200));
     if (gState != kTraining || gDone) {
       continue;
     }
@@ -156,8 +175,12 @@ void trainMain() {
       if (usbPoll(gEngine, gTaps)) {
         gEngine.finish();
         gReport = gEngine.report();
+        publishLive();
         __DMB();
         gDone = true;
+      } else if (millis() - gLiveAt >= 400) {
+        publishLive();
+        gLiveAt = millis();
       }
     } else {
       drainRing();
@@ -186,7 +209,10 @@ void beginTraining() {
   std::memset(&gReport, 0, sizeof(gReport));
   if (kSourceUsb) {
     usbReset();
+    gFed = 0;
+    gLiveAt = millis();
     gState = kTraining;
+    publishLive();
     post(kCmdStart);
     return;
   }
@@ -257,6 +283,45 @@ void askNew() {
   gStartAt = millis() + (kSourceUsb ? 50u : 1000u);
 }
 
+void ledOff() {
+  digitalWrite(LEDR, HIGH);
+  digitalWrite(LEDG, HIGH);
+  digitalWrite(LEDB, HIGH);
+}
+
+void ledMain() {
+  // Active-low RGB. USB mode breathes green while it waits and blinks red
+  // only while sample bytes are arriving.
+  while (true) {
+    if (gLedStop || !kSourceUsb) {
+      ledOff();
+      rtos::ThisThread::sleep_for(std::chrono::milliseconds(50));
+      continue;
+    }
+    const uint32_t now = millis();
+    if (usbReceiving(now)) {
+      const bool on = ((now / 40) % 2) == 0;
+      digitalWrite(LEDR, on ? LOW : HIGH);
+      digitalWrite(LEDG, HIGH);
+      digitalWrite(LEDB, HIGH);
+      rtos::ThisThread::sleep_for(std::chrono::milliseconds(10));
+      continue;
+    }
+    const uint32_t phase = now % 2400;
+    const uint32_t rise = phase < 1200 ? phase : 2400 - phase;
+    const int duty = 2 + static_cast<int>(rise * 14 / 1200);
+    for (int step = 0; step < 16; ++step) {
+      if (gLedStop || usbReceiving(millis())) {
+        break;
+      }
+      digitalWrite(LEDG, step < duty ? LOW : HIGH);
+      digitalWrite(LEDR, HIGH);
+      digitalWrite(LEDB, HIGH);
+      rtos::ThisThread::sleep_for(std::chrono::milliseconds(1));
+    }
+  }
+}
+
 void enterStandby() {
   // The Arduino core does not link stm32h7xx_hal_pwr.c. Same sequence as
   // HAL_PWR_EnterSTANDBYMode on the dual-core H7: both domains power down
@@ -269,9 +334,8 @@ void enterStandby() {
 }
 
 void powerOff() {
-  digitalWrite(LEDR, HIGH);
-  digitalWrite(LEDG, HIGH);
-  digitalWrite(LEDB, HIGH);
+  gLedStop = true;
+  ledOff();
   post(kCmdOff);
   wifiStop();
   enterStandby();
@@ -317,7 +381,27 @@ HttpSnapshot makeSnapshot() {
   snapshot.gx = state->gx;
   snapshot.gy = state->gy;
   snapshot.gz = state->gz;
-  snapshot.reportJson = gJson;
+  if (kSourceUsb) {
+    float ax = 0;
+    float ay = 0;
+    float az = 0;
+    float gx = 0;
+    float gy = 0;
+    float gz = 0;
+    if (usbPreview(ax, ay, az, gx, gy, gz)) {
+      snapshot.ax = ax;
+      snapshot.ay = ay;
+      snapshot.az = az;
+      snapshot.gx = gx;
+      snapshot.gy = gy;
+      snapshot.gz = gz;
+    }
+  }
+  gJsonMu.lock();
+  std::memcpy(gHttpJson, gJson, sizeof(gHttpJson));
+  snapshot.fed = gFed;
+  gJsonMu.unlock();
+  snapshot.reportJson = gHttpJson;
   snapshot.raw = kRawLog;
   snapshot.rawBytes = rawBytes();
   return snapshot;
@@ -340,6 +424,10 @@ void waitForM4() {
 }  // namespace
 
 void setup() {
+  pinMode(LEDR, OUTPUT);
+  pinMode(LEDG, OUTPUT);
+  pinMode(LEDB, OUTPUT);
+  ledOff();
   Serial.begin(115200);
   Serial.println(kSourceUsb ? "IceSense app, USB" : "IceSense app, IMU");
   qspiReleaseMap();
@@ -360,6 +448,9 @@ void setup() {
   httpBegin();
   waitForM4();
   gTrain.start(mbed::callback(trainMain));
+  if (kSourceUsb) {
+    gLed.start(mbed::callback(ledMain));
+  }
 }
 
 void loop() {

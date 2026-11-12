@@ -117,6 +117,7 @@ class Engine {
   bool nearSpin(float t) const;
   void describeJump(int impact, Jump& jump) const;
   float envelope(int index) const;
+  float smoothW(int index) const;
   void score() ;
   float percentile(float fraction) const;
 

@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LOGS = ROOT.parents[1] / "log"
 INI = ROOT / "platformio.ini"
 GOLDEN = ROOT / "tools" / "session3.json"
+REPORTS = ROOT / "tools" / "reports"
 SAMPLE = struct.Struct("<6h")
 RAW_FLAG = re.compile(r"(ICESENSE_RAW_LOG=)\d+")
 
@@ -194,6 +195,14 @@ def golden_key(path: Path, table: dict) -> str | None:
     return None
 
 
+def report_path(source: Path) -> Path:
+    try:
+        relative = source.relative_to(LOGS)
+    except ValueError:
+        relative = Path(source.name)
+    return REPORTS / relative.with_suffix(".json")
+
+
 def show_report(raw: str, path: Path) -> None:
     if not raw:
         print("La scheda non ha risposto sulla USB. Guarda la pagina.")
@@ -202,6 +211,16 @@ def show_report(raw: str, path: Path) -> None:
     jumps = report.get("jumps", [])
     spins = report.get("spins", [])
     print(f"Report: salti={len(jumps)} trottole={len(spins)} attivo={report.get('active_s')} s")
+    for jump in jumps:
+        height = f"{jump.get('height_cm', 0):.0f} cm" if jump.get("height_ok") else "altezza nascosta"
+        print(
+            f"  {jump.get('t', 0):5.1f} s  caso {jump.get('case', '?')}  "
+            f"volo {jump.get('flight_s', 0):.2f} s  {height}"
+        )
+    dest = report_path(path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(f"Salvato {dest.relative_to(ROOT)}")
     if not GOLDEN.is_file():
         return
     table = json.loads(GOLDEN.read_text())

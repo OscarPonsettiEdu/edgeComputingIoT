@@ -9,6 +9,7 @@ struct HttpSnapshot {
   bool usb;
   uint8_t whoami;
   uint32_t overflow;
+  uint32_t fed;
   const char* error;
   float ax;
   float ay;
