@@ -4,7 +4,7 @@ Group project 2026-2027 IoT. IceSense logs MPU-6886 samples on the Portenta H7: 
 
 ## Layout
 
-The repo has three top-level folders. Firmware for the Portenta is in `code/h7`. Documents sit next to the board they describe. `log/` holds sessions already captured on the computer.
+The repo has three top-level folders. Firmware for the Portenta is in `code/logger`. Documents sit next to the board they describe. `log/` holds sessions already captured on the computer.
 
 ```mermaid
 flowchart TD
@@ -12,7 +12,8 @@ flowchart TD
   repo --> code[code]
   repo --> docs[docs]
   repo --> log[log]
-  code --> h7["h7 · Portenta H7"]
+  code --> logger["logger · Portenta H7"]
+  code --> app[app]
   docs --> ice[IceSense]
   docs --> req[projectRequirements]
   docs --> dph7[portentaH7]
@@ -23,7 +24,7 @@ flowchart TD
 
 The log is a little-endian `ICESLOG1` file: a 64-byte header, then int16 samples `ax ay az gx gy gz`.
 
-### `code/h7` — Portenta H7
+### `code/logger` — Portenta H7
 
 Two PlatformIO environments. `portenta_h7_m7` is Wi-Fi and the phone page. `portenta_h7_m4` owns the sensor and the QSPI log. `ICESENSE_SYNTHETIC` in `platformio.ini` selects the M4 source: `1` fills a RAM FIFO, `0` reads the MPU-6886.
 
@@ -78,7 +79,7 @@ curl -fsSL -o get-platformio.py https://raw.githubusercontent.com/platformio/pla
 python3 get-platformio.py
 ```
 
-Plug the Portenta in over USB. From `code/h7`:
+Plug the Portenta in over USB. From `code/logger`:
 
 ```bash
 python3 tools/flash.py

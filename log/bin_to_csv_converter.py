@@ -10,7 +10,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
-TOOLS = Path(__file__).resolve().parents[1] / "code" / "h7" / "tools"
+TOOLS = Path(__file__).resolve().parents[1] / "code" / "logger" / "tools"
 sys.path.insert(0, str(TOOLS))
 
 from session_to_csv import convert, load  # noqa: E402
