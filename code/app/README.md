@@ -1,0 +1,109 @@
+# IceSense app
+
+The app is the training firmware for the Portenta H7. It replaces `code/logger`. The board stores a training report, not a raw log. The phone page runs on the M7, the same way the logger page does, and is online as soon as the board powers on. On the ice the Wi-Fi is off. Three toe taps end the training and bring the page back with the results.
+
+## Cycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> Ready: power on
+  Ready --> Training: Start training
+  Training --> Results: three toe taps
+  Results --> Training: New training session
+  Ready --> [*]: power off
+  Results --> [*]: power off
+  Ready --> Ready: reboot
+  Results --> Ready: reboot
+
+  Ready: Wi-Fi and page on, metrics empty
+  Training: Wi-Fi off, M4 reads the IMU, M7 wakes to compute
+  Results: Wi-Fi and page back on, report shown
+```
+
+1. **Power on.** The M7 brings up the `IceSense` access point and serves the page at `http://192.168.4.1`. Every metric is shown empty.
+2. **Start training.** The page warns that the Wi-Fi is about to turn off and that the training has started. Then the M7 shuts the radio down.
+3. **Training.** The M4 samples the MPU-6886 at 500 Hz. The M7 sleeps and wakes only when the M4 has a stretch of data to process. It updates the metrics and writes the report to flash.
+4. **Three toe taps.** The M4 detects them and wakes the M7. The M7 closes the report and turns the Wi-Fi and the page back on. The page shows the results.
+5. **New training session.** The old report is deleted and the cycle restarts from step 2.
+
+```mermaid
+sequenceDiagram
+  participant P as Phone
+  participant M7
+  participant M4
+  participant F as QSPI flash
+  P->>M7: Start training
+  M7-->>P: "Wi-Fi turns off, training started"
+  M7->>M7: Wi-Fi off, sleep
+  loop training
+    M4->>M4: sample IMU at 500 Hz
+    M4->>M7: wake, data ready
+    M7->>F: update report
+  end
+  M4->>M7: three toe taps
+  M7->>F: close report
+  M7->>M7: Wi-Fi on
+  P->>M7: open page
+  M7-->>P: report
+```
+
+## Page
+
+The page reuses the logo, the style and the status bar of the logger page.
+
+**Kept:** the board info (M4 and M7 on/off, current activity), the reboot button and the small gyroscope feed.
+
+**Added:** the training metrics, a Start training button, a New training session button, and a power-off button.
+
+**Removed:** everything about the log file: the log minutes, the rate, stop, download and delete of `session.bin`.
+
+The metrics are the nine in `docs/IceSense/piano_progetto_portenta_h7.tex`:
+
+| # | Metric |
+| --- | --- |
+| 1 | Active and still time |
+| 2 | Push cadence |
+| 3 | Spin detection and duration |
+| 4 | Jump count |
+| 5 | Landing quality |
+| 6 | Blade chatter index |
+| 7 | Flight time and jump height |
+| 8 | Turns per jump, spin turns and rpm |
+| 9 | Consistency and fatigue index |
+
+## Sampling
+
+The app samples at 500 Hz. At that rate the gyroscope bandwidth is 176 Hz, the same setting used at 1000 Hz, and the accelerometer bandwidth is 218 Hz. Every metric fits in that band. The 50 Hz high-pass used for blade chatter and for the case-A takeoff still has room up to 218 Hz.
+
+250 Hz is the lowest rate that still leaves a band above 50 Hz (accelerometer bandwidth 99 Hz). At 100 Hz the accelerometer filter stops at 45 Hz, so that high-pass has nothing left to measure.
+
+## The report
+
+The M7 updates the report while the training runs. It keeps running totals and one record per event (spin, jump), not the samples. The report survives a power loss, and the page reads it after the three taps. A new training session deletes it.
+
+## End signal: three toe taps
+
+The cleanest example is `log/firstRealLog/session1/session1.bin`, a logger recording at 1000 Hz. The app samples at 500 Hz. A tap that stays above 3 g for about 30 ms is still about 15 samples, so the same spacing applies.
+
+| Tap | Time | Peak of \|a\| |
+| --- | --- | --- |
+| 1 | 10.68 s | 26.8 g |
+| 2 | 11.13 s | 26.4 g |
+| 3 | 11.60 s | 23.8 g |
+
+- The taps are 0.45 to 0.48 s apart.
+- \|a\| stays above 3 g for about 30 ms per tap.
+- Around each tap the mean \|ω\| is about 100 dps. The gyroscope spikes on impact, up to about 1100 dps for a few milliseconds.
+- Before and after, the skate is still: \|a\| is about 1.07 g.
+
+The opening of session 3 (`session3/session 1-2.bin`) also has taps, but they are weaker (16 to 23 g) and less regular. The thresholds have to be tuned on both.
+
+Starting rule, to be tuned:
+
+- Three impacts above about 12 g within 2 s, each 0.3 to 0.8 s after the previous one.
+- Low rotation between impacts, ignoring the spike at each impact.
+- The skater is still for about 1 s before the first tap and after the last one.
+
+The stillness check matters. The on-ice checklist has "three toe stops without turning" in the middle of the session. Those come out of a glide, so the skate is moving before them, and they must not end the training.
+
+Only the M7 can turn the radio back on, because the Wi-Fi stack runs on that core. The M4 detects the taps and wakes the M7.
