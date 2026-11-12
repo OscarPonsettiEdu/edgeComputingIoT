@@ -35,7 +35,8 @@ constexpr int kJumpDelay = 5 * kFs / 2;    // 2.5 s, landing window
 constexpr float kSpinExcludePre = 0.5f;
 constexpr float kSpinExcludePost = 1.5f;
 
-constexpr int kLandStart = 3 * kFs / 10;  // 0.3 s
+constexpr int kLandStart = 2 * kFs / 5;  // 0.4 s, the landing shock is over
+constexpr int kLandEnd = kFs;            // 1.0 s, before the exit strokes
 constexpr int kLandPeakDistance = kFs / 10;
 constexpr float kLandPeakG = 3.f;
 constexpr float kTakeContactG = 0.5f;

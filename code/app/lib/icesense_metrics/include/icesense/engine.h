@@ -80,7 +80,7 @@ struct Report {
 
 // Streaming metrics. The object is about 100 KB; keep it in static storage,
 // not on a thread stack. feed() is causal. finish() closes open events,
-// the landing z-scores and the consistency lines.
+// the landing impact count and the consistency lines.
 class Engine {
  public:
   Engine();

@@ -168,12 +168,11 @@ function jumpBody(r) {
       field(num(j.flight_s, 3) + " s", "Flight") +
       field(num(j.height_cm, 1) + " cm", j.height_ok ? "Height, case A" : "Height stored, case B not reliable") +
       field(num(j.turns, 2), "Turns in flight") +
-      field(num(j.turns_pre, 2), "Turns before takeoff") +
+      field(num(j.turns_pre, 2), "Turns in the 0.8 s before takeoff") +
       field(j.sat ? "yes, turns are a lower bound" : "no", "Gyro at full scale") +
-      field(num(j.land_std_w, 2) + " dps", "Landing rotation, std") +
-      field(num(j.land_energy, 4) + " g²", "Landing energy, 5–20 Hz") +
-      field(num(j.land_peaks, 0), "Landing peaks above 3 g") +
-      field(num(j.land_index, 2), "Landing index, z-score in this case") +
+      field(num(j.land_std_w, 2) + " dps", "Rotation in the first second, std") +
+      field(num(j.land_energy, 4) + " g²", "Vibration in the first second, 5–20 Hz") +
+      field(num(j.land_peaks, 0), "Extra impacts above 6 g") +
       "</div></article>";
   }).join("");
   return "<p class='hint'>One box per jump, with every stored field. Case A means the instrumented blade left the ice last. Case B height is shown and marked not reliable.</p><div class='stats'>" +
@@ -249,11 +248,20 @@ function draw() {
   document.getElementById("newer").hidden = state !== "results" && state !== "interrupted";
   const r = report || {};
   const k = r.consistency || {};
+  function trend(name, n, mean, std, slope, unit) {
+    const count = Number(n) || 0;
+    const head = name + " n=" + count + " mean " + num(mean, 2) + " " + unit + ", std " + num(std, 2);
+    const line = num(slope, 3) + " " + unit + " per jump";
+    if (count <= 6) {
+      return head + ". Line " + line + " is not a trend: six or fewer jumps are moved by one short one";
+    }
+    return head + ", slope " + line;
+  }
   const blocks = {
     1: (r.pushes || 0) + " pushes, " + num(r.push_per_min, 1) + " / min on active time, last 10 s " + num(r.push_last_per_min, 1),
-    4: "Index is per jump, z-score inside case A and case B.",
-    7: "Jump turns use the takeoff of metric 7. Spin turns are on each spin row.",
-    8: "Height n=" + (k.height_n || 0) + " mean " + num(k.height_mean, 2) + " std " + num(k.height_std, 2) + " slope " + num(k.height_slope, 3) + ". Landing n=" + (k.quality_n || 0) + " mean " + num(k.quality_mean, 2) + " std " + num(k.quality_std, 2) + " slope " + num(k.quality_slope, 3)
+    4: "Extra impacts above 6 g between 0.4 s and 1 s after the landing. Later strokes are not counted.",
+    7: "Turns in flight run from takeoff to landing. Turns before takeoff are the 0.8 s on the ice before the blade leaves, and they do not include the flight. Spin turns are on each spin row.",
+    8: trend("Height", k.height_n, k.height_mean, k.height_std, k.height_slope, "cm") + ". " + trend("Landing", k.quality_n, k.quality_mean, k.quality_std, k.quality_slope, "extra impacts")
   };
   const reliableBody = { 0: activeBody, 2: spinBody, 3: jumpBody, 5: chatterBody, 6: flightBody };
   function textCard(spec) {

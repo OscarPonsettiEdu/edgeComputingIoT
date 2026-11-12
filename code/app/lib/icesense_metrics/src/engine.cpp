@@ -360,22 +360,25 @@ void Engine::describeJump(int impact, Jump& jump) const {
   }
   double px = 0, py = 0, pz = 0;
   bool preSat = false;
-  const int pre = land - kJumpAngleN;
-  for (int i = pre; i < land; ++i) {
-    Hist hist;
-    if (!recall(i, hist)) {
-      continue;
+  if (take >= 0) {
+    // The 0.8 s on the ice before the blade leaves. The flight is not included.
+    const int pre = take - kJumpAngleN;
+    for (int i = pre; i < take; ++i) {
+      Hist hist;
+      if (!recall(i, hist)) {
+        continue;
+      }
+      px += hist.gx;
+      py += hist.gy;
+      pz += hist.gz;
+      preSat = preSat || hist.sat != 0;
     }
-    px += hist.gx;
-    py += hist.gy;
-    pz += hist.gz;
-    preSat = preSat || hist.sat != 0;
+    jump.turnsPre = turnsFrom(px, py, pz, kJumpAngleN);
+    jump.saturated = jump.saturated || preSat;
   }
-  jump.turnsPre = turnsFrom(px, py, pz, kJumpAngleN);
-  jump.saturated = jump.saturated || preSat;
 
   const int a0 = impact + kLandStart;
-  const int a1 = impact + kJumpDelay;
+  const int a1 = impact + kLandEnd;
   double sum = 0, sumSq = 0, energy = 0;
   int used = 0, peaks = 0, lastPeak = -100000;
   float prev = 0, prev2 = 0;
@@ -388,7 +391,7 @@ void Engine::describeJump(int impact, Jump& jump) const {
     sumSq += static_cast<double>(hist.w) * hist.w;
     energy += static_cast<double>(hist.bp) * hist.bp;
     ++used;
-    if (prev > prev2 && prev >= hist.a && prev > kLandPeakG && i - 1 - lastPeak >= kLandPeakDistance) {
+    if (prev > prev2 && prev >= hist.a && prev > kJumpG && i - 1 - lastPeak >= kLandPeakDistance) {
       ++peaks;
       lastPeak = i - 1;
     }
@@ -601,60 +604,12 @@ void Engine::feed(const Sample& sample) {
 }
 
 void Engine::score() {
-  float mean[2][3] = {};
-  float var[2][3] = {};
-  int count[2] = {};
-  for (int i = 0; i < report_.jumpCount; ++i) {
-    const int which = report_.jumps[i].caseAb == 'A' ? 0 : 1;
-    const float v[3] = {report_.jumps[i].landStdW, report_.jumps[i].landEnergy,
-                        report_.jumps[i].landPeaks};
-    ++count[which];
-    for (int k = 0; k < 3; ++k) {
-      mean[which][k] += v[k];
-    }
-  }
-  for (int which = 0; which < 2; ++which) {
-    if (count[which] == 0) {
-      continue;
-    }
-    for (int k = 0; k < 3; ++k) {
-      mean[which][k] /= static_cast<float>(count[which]);
-    }
-  }
-  for (int i = 0; i < report_.jumpCount; ++i) {
-    const int which = report_.jumps[i].caseAb == 'A' ? 0 : 1;
-    const float v[3] = {report_.jumps[i].landStdW, report_.jumps[i].landEnergy,
-                        report_.jumps[i].landPeaks};
-    if (count[which] > 0) {
-      for (int k = 0; k < 3; ++k) {
-        const float d = v[k] - mean[which][k];
-        var[which][k] += d * d;
-      }
-    }
-  }
-  for (int which = 0; which < 2; ++which) {
-    if (count[which] == 0) {
-      continue;
-    }
-    for (int k = 0; k < 3; ++k) {
-      var[which][k] = std::sqrt(var[which][k] / static_cast<float>(count[which]));
-    }
-  }
   double qSum = 0, qSq = 0, qX = 0, qY = 0, qXY = 0, qX2 = 0;
   double hSum = 0, hSq = 0, hX = 0, hY = 0, hXY = 0, hX2 = 0;
   int qN = 0, hN = 0;
   for (int i = 0; i < report_.jumpCount; ++i) {
     Jump& jump = report_.jumps[i];
-    const int which = jump.caseAb == 'A' ? 0 : 1;
-    const float v[3] = {jump.landStdW, jump.landEnergy, jump.landPeaks};
-    float index = 0;
-    if (count[which] > 1) {
-      for (int k = 0; k < 3; ++k) {
-        if (var[which][k] > 1e-6f) {
-          index += (v[k] - mean[which][k]) / var[which][k];
-        }
-      }
-    }
+    const float index = jump.landPeaks;
     jump.landIndex = index;
     const float x = static_cast<float>(qN + 1);
     qSum += index;
