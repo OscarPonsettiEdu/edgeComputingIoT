@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""Send logs to the Portenta, or flash it.
+
+With no arguments it asks for a folder under log/, then a file.
+0 sends every file in that folder, in order.
+
+  python3 tools/inject_real_data.py
+  python3 tools/inject_real_data.py flash usb
+  python3 tools/inject_real_data.py flash imu [raw]
+  python3 tools/inject_real_data.py report [file]
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LOGS = ROOT.parents[1] / "log"
+INI = ROOT / "platformio.ini"
+GOLDEN = ROOT / "tools" / "session3.json"
+SAMPLE = struct.Struct("<6h")
+RAW_FLAG = re.compile(r"(ICESENSE_RAW_LOG=)\d+")
+
+
+def load_bin(path: Path) -> list[tuple[int, int, int, int, int, int]]:
+    blob = path.read_bytes()
+    if blob[:8] != b"ICESLOG1":
+        raise SystemExit(f"{path.name} non è un file ICESLOG1")
+    odr = struct.unpack_from("<H", blob, 12)[0]
+    if odr not in (500, 1000):
+        raise SystemExit(f"{path.name}: frequenza {odr} Hz non gestita")
+    stride = 2 if odr == 1000 else 1
+    body = blob[64:]
+    count = len(body) // 12
+    return [SAMPLE.unpack_from(body, index * 12) for index in range(0, count, stride)]
+
+
+def order_key(path: Path) -> tuple[int, str]:
+    numbers = re.findall(r"\d+", path.name)
+    return (int(numbers[0]) if numbers else 10**9, path.name)
+
+
+def folders() -> list[tuple[Path, list[Path]]]:
+    found: dict[Path, list[Path]] = {}
+    for path in LOGS.rglob("*.bin"):
+        found.setdefault(path.parent, []).append(path)
+    return [(folder, sorted(found[folder], key=order_key)) for folder in sorted(found)]
+
+
+def choose(prompt: str, count: int) -> int:
+    while True:
+        entered = input(prompt).strip()
+        if entered.isdigit() and 1 <= int(entered) <= count:
+            return int(entered)
+        print(f"Scrivi un numero da 1 a {count}.")
+
+
+def ask_files(rows: list[tuple[Path, list[Path]]]) -> list[Path]:
+    print("Cartella:\n")
+    for index, (folder, files) in enumerate(rows, start=1):
+        print(f"  {index:2d}  {folder.relative_to(LOGS)}  ({len(files)} file)")
+    print()
+    folder, files = rows[choose("Numero: ", len(rows)) - 1]
+    print(f"\nFile in {folder.relative_to(LOGS)}:\n")
+    print("   0  tutti, in sequenza")
+    for index, path in enumerate(files, start=1):
+        seconds = len(load_bin(path)) / 500.0
+        print(f"  {index:2d}  {path.name:40}  {seconds:5.0f} s")
+    print()
+    while True:
+        entered = input("Numero: ").strip()
+        if entered == "0":
+            return files
+        if entered.isdigit() and 1 <= int(entered) <= len(files):
+            return [files[int(entered) - 1]]
+        print(f"0 per tutti, oppure da 1 a {len(files)}.")
+
+
+def port_name() -> str:
+    from glob import glob
+
+    found = sorted(glob("/dev/cu.usbmodem*"))
+    if not found:
+        raise SystemExit("Nessuna Portenta sulla USB.")
+    return found[-1]
+
+
+BAR_WIDTH = 30
+
+
+def show_upload(label: str, sent: int, total: int, started: float) -> None:
+    ratio = 1.0 if total == 0 else sent / total
+    filled = min(BAR_WIDTH, round(BAR_WIDTH * ratio))
+    bar = "█" * filled + "░" * (BAR_WIDTH - filled)
+    stats = f"{bar} {ratio * 100:5.1f}%  {sent / 500:6.1f} / {total / 500:.1f} s"
+    lag = time.perf_counter() - started - sent / 500.0
+    if sent and lag > 1.0:
+        stats += f"  ritardo {lag:.1f} s"
+    columns = max(40, shutil.get_terminal_size((80, 24)).columns) - 1
+    room = columns - len(stats) - 1
+    if room < 8:
+        text = stats[:columns]
+    else:
+        name = label if len(label) <= room else label[: room - 1] + "…"
+        text = f"{name} {stats}"
+    print(f"\r{text}\033[K", end="", flush=True)
+
+
+def open_port(name: str):
+    import serial
+
+    # The Portenta delivers USB bytes only while DTR is on. 1200 baud is what
+    # resets it into the bootloader, so this open stays at 115200.
+    port = serial.Serial()
+    port.port = name
+    port.baudrate = 115200
+    port.timeout = 0.2
+    port.dtr = True
+    port.rts = False
+    port.open()
+    port.dtr = True
+    time.sleep(0.1)
+    return port
+
+
+def write_all(port, payload: bytes) -> None:
+    view = memoryview(payload)
+    sent = 0
+    while sent < len(view):
+        wrote = port.write(view[sent : sent + 64])
+        if not wrote:
+            time.sleep(0.01)
+            continue
+        sent += wrote
+
+
+def send_samples(port, samples: list[tuple[int, ...]], label: str) -> None:
+    port.reset_input_buffer()
+    write_all(port, b"ICESUSB\n")
+    total = len(samples)
+    sent = 0
+    started = time.perf_counter()
+    shown = -1
+    show_upload(label, sent, total, started)
+    while sent < total:
+        block = samples[sent : sent + 250]
+        write_all(port, b"S" + struct.pack("<H", len(block)))
+        write_all(port, b"".join(SAMPLE.pack(*sample) for sample in block))
+        sent += len(block)
+        wait = started + sent / 500.0 - time.perf_counter()
+        if wait > 0:
+            time.sleep(wait)
+        show_upload(label, sent, total, started)
+        second = int(sent / 500)
+        if second != shown:
+            shown = second
+            print(flush=True)
+            show_upload(label, sent, total, started)
+    write_all(port, b"E")
+    print("\nFine invio.", flush=True)
+
+
+def read_report(port, timeout: float) -> str:
+    text = ""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        waiting = port.in_waiting or 0
+        chunk = port.read(waiting or 1)
+        if chunk:
+            text += chunk.decode("utf-8", "replace")
+            if "\nEND\n" in text:
+                break
+        else:
+            time.sleep(0.05)
+    start = text.find("REPORT\n")
+    end = text.find("\nEND", start if start >= 0 else 0)
+    if start < 0 or end < 0:
+        return ""
+    return text[start + len("REPORT\n") : end]
+
+
+def golden_key(path: Path, table: dict) -> str | None:
+    compact = re.sub(r"[^0-9a-z\-]", "", path.stem.lower().replace("session", ""))
+    for key in sorted(table, key=len, reverse=True):
+        if key in compact:
+            return key
+    return None
+
+
+def show_report(raw: str, path: Path) -> None:
+    if not raw:
+        print("La scheda non ha risposto sulla USB. Guarda la pagina.")
+        return
+    report = json.loads(raw)
+    jumps = report.get("jumps", [])
+    spins = report.get("spins", [])
+    print(f"Report: salti={len(jumps)} trottole={len(spins)} attivo={report.get('active_s')} s")
+    if not GOLDEN.is_file():
+        return
+    table = json.loads(GOLDEN.read_text())
+    key = golden_key(path, table)
+    if key is None:
+        return
+    expected = table[key]
+    same = len(jumps) == len(expected["jumps"]) and len(spins) == len(expected["spins"])
+    print("Coincide con session3.json." if same else "Non coincide con session3.json.")
+
+
+def command_send() -> None:
+    try:
+        import serial  # noqa: F401
+    except ImportError as exc:
+        raise SystemExit("Manca pyserial: pip3 install pyserial") from exc
+    rows = folders()
+    if not rows:
+        raise SystemExit(f"Nessun .bin in {LOGS}.")
+    files = ask_files(rows)
+    name = port_name()
+    print(f"\nPorta {name}.")
+    print("Prima del primo file la pagina deve essere su training.")
+    print("In attesa il LED respira verde. Mentre arrivano i dati lampeggia rosso.\n")
+    with open_port(name) as port:
+        count = len(files)
+        for index, path in enumerate(files, start=1):
+            if index > 1:
+                input("Sulla pagina premi New training session, poi Invio. ")
+            print(f"Mando {path.name}")
+            send_samples(port, load_bin(path), f"[{index}/{count}] {path.name}")
+            show_report(read_report(port, 20), path)
+            print()
+
+
+def pio_bin() -> str:
+    found = shutil.which("pio")
+    if found:
+        return found
+    bundled = Path.home() / ".platformio" / "penv" / "bin" / "pio"
+    if bundled.is_file():
+        return str(bundled)
+    raise SystemExit("pio non trovato")
+
+
+def command_flash(source: str, raw: bool) -> None:
+    if source not in ("imu", "usb"):
+        raise SystemExit("flash vuole imu oppure usb")
+    original = INI.read_text(encoding="utf-8")
+    if raw:
+        updated, count = RAW_FLAG.subn(r"\g<1>1", original)
+        if count < 1:
+            raise SystemExit(f"{INI} non ha ICESENSE_RAW_LOG")
+        INI.write_text(updated, encoding="utf-8")
+        print(f"ICESENSE_RAW_LOG=1 per questo flash ({count} flag)")
+    pio = pio_bin()
+    suffix = "_usb" if source == "usb" else ""
+    try:
+        for env in (f"portenta_h7_m4{suffix}", f"portenta_h7_m7{suffix}"):
+            print(f"\n--- {env} ---")
+            result = subprocess.run([pio, "run", "-e", env, "-t", "upload"], cwd=ROOT)
+            if result.returncode != 0:
+                raise SystemExit(result.returncode)
+    finally:
+        if raw:
+            INI.write_text(original, encoding="utf-8")
+    print("\nFatto. Rete IceSense, password icesense, pagina http://192.168.4.1")
+
+
+def command_report(path: str | None) -> None:
+    raw = Path(path).read_text() if path else sys.stdin.read()
+    print(json.dumps(json.loads(raw), indent=2))
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    if not args or args[0] == "send":
+        command_send()
+        return
+    command = args[0]
+    if command == "flash":
+        if len(args) < 2 or len(args) > 3:
+            raise SystemExit("uso: inject_real_data.py flash imu|usb [raw]")
+        command_flash(args[1], len(args) == 3 and args[2] == "raw")
+    elif command == "send":
+        command_send()
+    elif command == "report":
+        command_report(args[1] if len(args) == 2 else None)
+    else:
+        raise SystemExit("senza argomenti manda un log; altrimenti: flash, report")
+
+
+if __name__ == "__main__":
+    main()
