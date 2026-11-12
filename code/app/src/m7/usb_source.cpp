@@ -1,0 +1,124 @@
+#include "usb_source.h"
+
+#include <Arduino.h>
+#include <cstring>
+
+namespace {
+
+constexpr char kMagic[] = "ICESUSB\n";
+constexpr int kMaxChunk = 250;
+
+enum class Phase { Magic, Op, Count, Body };
+
+Phase gPhase = Phase::Magic;
+int gMagic = 0;
+uint16_t gCount = 0;
+int gGot = 0;
+uint8_t gRaw[kMaxChunk * 12];
+bool gTaps = false;
+
+icesense::Sample decode(const uint8_t* raw) {
+  auto i16 = [](const uint8_t* bytes) {
+    return static_cast<int16_t>(bytes[0] | (static_cast<uint16_t>(bytes[1]) << 8));
+  };
+  const int16_t ax = i16(raw);
+  const int16_t ay = i16(raw + 2);
+  const int16_t az = i16(raw + 4);
+  const int16_t gx = i16(raw + 6);
+  const int16_t gy = i16(raw + 8);
+  const int16_t gz = i16(raw + 10);
+  icesense::Sample sample;
+  sample.ax = ax / 2048.f;
+  sample.ay = ay / 2048.f;
+  sample.az = az / 2048.f;
+  sample.gx = gx / 16.384f;
+  sample.gy = gy / 16.384f;
+  sample.gz = gz / 16.384f;
+  sample.gyroSat = gx >= 32767 || gx <= -32767 || gy >= 32767 || gy <= -32767 || gz >= 32767 ||
+                   gz <= -32767;
+  return sample;
+}
+
+void consume(icesense::Engine& engine, icesense::TapDetector& taps) {
+  for (int i = 0; i < gCount; ++i) {
+    const icesense::Sample sample = decode(gRaw + i * 12);
+    if (!gTaps) {
+      engine.feed(sample);
+      icesense::TapSample tap{sample.ax, sample.ay, sample.az, sample.gx, sample.gy, sample.gz};
+      if (taps.feed(tap)) {
+        gTaps = true;
+      }
+    }
+  }
+}
+
+}  // namespace
+
+void usbReset() {
+  gPhase = Phase::Magic;
+  gMagic = 0;
+  gCount = 0;
+  gGot = 0;
+  gTaps = false;
+}
+
+bool usbPoll(icesense::Engine& engine, icesense::TapDetector& taps) {
+  int budget = 2000;
+  while (Serial.available() > 0 && budget-- > 0) {
+    const int byte = Serial.read();
+    if (byte < 0) {
+      break;
+    }
+    const auto ch = static_cast<uint8_t>(byte);
+    if (gPhase == Phase::Magic) {
+      if (ch == static_cast<uint8_t>(kMagic[gMagic])) {
+        ++gMagic;
+        if (kMagic[gMagic] == '\0') {
+          gPhase = Phase::Op;
+        }
+      } else {
+        gMagic = ch == static_cast<uint8_t>(kMagic[0]) ? 1 : 0;
+      }
+      continue;
+    }
+    if (gPhase == Phase::Op) {
+      if (ch == 'E') {
+        return true;
+      }
+      if (ch == 'S') {
+        gPhase = Phase::Count;
+        gGot = 0;
+        gCount = 0;
+      }
+      continue;
+    }
+    if (gPhase == Phase::Count) {
+      if (gGot == 0) {
+        gCount = ch;
+        gGot = 1;
+        continue;
+      }
+      gCount = static_cast<uint16_t>(gCount | (static_cast<uint16_t>(ch) << 8));
+      gGot = 0;
+      if (gCount == 0 || gCount > kMaxChunk) {
+        gPhase = Phase::Op;
+        continue;
+      }
+      gPhase = Phase::Body;
+      continue;
+    }
+    gRaw[gGot++] = ch;
+    if (gGot >= gCount * 12) {
+      consume(engine, taps);
+      gPhase = Phase::Op;
+      gGot = 0;
+    }
+  }
+  return false;
+}
+
+void usbWriteReport(const char* json) {
+  Serial.print("REPORT\n");
+  Serial.print(json);
+  Serial.print("\nEND\n");
+}
