@@ -115,6 +115,43 @@ From the repo root, the same conversion opens in a window:
 python3 log/bin_to_csv_converter.py
 ```
 
+## App test session
+
+The training app is `code/app`. Two firmwares share the same metrics. `usb` is the desk test: the Portenta has no MPU, the computer replays a log from `log/` over USB, and the phone page stays up. `imu` is the on-ice firmware: the M4 reads the MPU-6886 and the Wi-Fi turns off during training.
+
+PlatformIO is the same install as above. The sender also needs pyserial (`pip3 install pyserial`). Close the sender before flashing. The upload takes the USB port.
+
+From `code/app`:
+
+```bash
+python3 tools/inject_real_data.py flash usb
+```
+
+That builds and flashes the M4, then the M7. For a session with the sensor on D11 and D12:
+
+```bash
+python3 tools/inject_real_data.py flash imu
+```
+
+Add `raw` to either command to keep the raw log for that flash only (`flash usb raw`, `flash imu raw`).
+
+When the upload finishes, the access point drops. Join it again from the phone:
+
+- SSID `IceSense`, password `icesense`
+- page at `http://192.168.4.1`
+
+In USB mode the LED breathes green while it waits. It blinks red only while sample bytes are arriving. Press **Start training** on the page before the first file. The Wi-Fi stays on, so the page can be watched during the replay.
+
+Then, still from `code/app`:
+
+```bash
+python3 tools/inject_real_data.py
+```
+
+The script lists every folder under `log/` that contains a `.bin`, then the files in that folder. `0` sends every file in filename order. Logs recorded at 1000 Hz are decimated to 500 Hz before they are sent. Between files, press **New training session** on the page, then Enter. The first file assumes **Start training** is already pressed.
+
+The terminal prints jump count, spin count, and one line per jump. The full report, the same JSON the page shows, is saved under `code/app/tools/reports/` with the same path as the log. For the session 3 files, the script also checks the jump count and the spin count against `code/app/tools/session3.json`.
+
 ## What is expected at delivery
 
 The project is 40% of the final grade. All three items below are evaluated.
