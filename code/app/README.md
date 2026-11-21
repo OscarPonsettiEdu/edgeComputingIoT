@@ -83,15 +83,17 @@ The M7 updates the report while the training runs. It keeps running totals and o
 
 ### Jumps and falls
 
-The rules are checked against the session 3 videos (`tools/session3.json`) and the session 1 notes in `log/firstRealLog/session1/sessionRecup.txt`. Every threshold sits in the middle of the range where both sessions stay right.
+The rules are checked against the session 3 videos (`tools/session3.json`) and the session 1 and 2 notes in `log/firstRealLog/session*/sessionRecup.txt`. Every threshold sits in the middle of the range where all three sessions stay right.
 
 - A landing is a sharp impact above 6 g. The centripetal |a| of a spin also passes 6 g, but with no high-frequency content, so it does not count.
 - The instrumented skate must be off the ice for at least 0.15 s before the landing. Putting a foot down after a spin or a turn is not a jump.
-- The body must rotate in the 0.8 s before the landing. Case A needs at least 300°: singles turn 370° or more there, and strokes reach 250°. Case B needs at least 200°: a waltz is half a turn, and a bad takeoff still reached 229°. Strokes with the free foot up that long stay under 175°.
+- The body must rotate in the 0.8 s before the landing. Case A needs at least 320°: singles turn 370° or more there, and strokes reach 250°. Case B needs at least 200°: a waltz is half a turn, and a bad takeoff still reached 229°. Strokes with the free foot up that long stay under 175°.
 - Impacts closer than 1.5 s are one jump. The landing is the impact that follows the airtime, not the takeoff hit or the run-out.
+- A combination (waltz + loop, waltz + loop + loop) counts every jump: a landing whose own flight starts at least 0.3 s after the previous landing is a new jump, even inside 1.5 s.
 - No jump is counted from 0.5 s before a spin to 4 s after it. A jump that falls inside a rotation still building up waits until that rotation either becomes a spin or stops.
 - **Case A** (loop, toe loop): the skate is off the ice for 0.65 s at most, so it took off last. The flight starts where the jump rotation starts. On video, a loop of 0.29–0.30 s comes out at 0.29–0.32 s. The height is shown only for flights between 0.1 and 0.65 s.
 - **Case B** (waltz, salchow): the skate is off the ice for 0.8–1.4 s, because it was already in the air before the takeoff. The takeoff happens on the other skate, so flight, height and turns are not measured. The report keeps the skate airtime.
+- **Spin turns** add up the rotation in 1 s blocks, about one turn each, because the spin axis drifts in the skate frame. On ten spins with counted turns the mean error is 0.55 turns.
 - **Fall**: after the impact the skate lies on its side, more than 55° from its usual up direction, for most of the next 1.5 s. A fall is stored apart and is not a jump.
 
 ## End signal: three toe taps

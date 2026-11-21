@@ -23,6 +23,8 @@ constexpr float kPushProminence = 2.5f;
 constexpr int kPushDistance = kFs / 4;  // 250 ms
 
 constexpr float kSpinOffDps = 360.f;
+// A run that already qualified as a spin ends below this lower rate.
+constexpr float kSpinStayDps = 290.f;
 // Sit spins and slow, travelling upright spins turn at 400-500 dps: the failed
 // sit spin of session 3 log 6, the 3-turn spin at 0:39 of session 1 (about
 // 430 dps). Sessions 1 and 3 stay right from 390 to 445; 415 is the middle.
@@ -30,6 +32,10 @@ constexpr float kSpinOnDps = 415.f;
 constexpr int kSpinOnN = kFs;          // 1.0 s
 constexpr int kSpinOffN = 3 * kFs / 10;  // 0.3 s
 constexpr int kSpinSmoothN = kFs / 5;  // 0.2 s
+// Spin turns add up in 1 s blocks, about one turn each. On ten spins with
+// counted turns (sessions 1, 2, 3) the mean error drops from 1.2 to 0.55 turns
+// against one rotation vector over the whole spin.
+constexpr int kSpinBlockN = kFs;
 
 constexpr float kJumpG = 6.f;
 // A landing is an impact: the 50 Hz high-pass of |a| jumps by several g.
@@ -43,14 +49,19 @@ constexpr int kJumpDistance = kFs / 20;  // 50 ms
 // (229 deg, session 1 at 0:18). Strokes, where the free foot is lifted and set
 // down, reach 248 deg with a short airtime but stay under 175 deg when the
 // foot is up as long as in a case B jump. So case B landings get a lower floor.
-// Both floors sit in the middle of the gap: 248-371 for A, 172-229 for B.
-constexpr float kJumpAngleMin = 300.f;
+// Both floors sit in the middle of the range where sessions 1, 2 and 3 stay
+// right: 280-365 deg for A, 185-225 deg for B.
+constexpr float kJumpAngleMin = 320.f;
 constexpr float kJumpAngleMinB = 200.f;
 constexpr float kJumpAngleMax = 500.f;
 constexpr int kJumpAngleN = 4 * kFs / 5;  // 0.8 s
 // Impacts closer than this are one jump. The strongest one is the landing:
 // takeoff hits and the run-out stay below it.
 constexpr int kJumpCluster = 3 * kFs / 2;  // 1.5 s
+// Except a combination: a landing whose own flight started after the previous
+// landing, with the blade back on the ice in between. In session 2 the second
+// and third jumps take off 0.77-0.81 s after the previous landing.
+constexpr int kComboIceN = 3 * kFs / 10;  // 0.3 s
 constexpr int kJumpDelay = 5 * kFs / 2;    // 2.5 s, landing window
 constexpr float kSpinExcludePre = 0.5f;
 // After a spin the skater needs strokes before a jump. Putting the free foot

@@ -199,6 +199,8 @@ class Engine {
   double spinSx_;
   double spinSy_;
   double spinSz_;
+  int spinBlockN_;
+  double spinTurnSum_;
   bool spinSat_;
 
   Pending pending_[kMaxPending];

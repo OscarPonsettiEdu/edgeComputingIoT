@@ -127,6 +127,8 @@ void Engine::reset() {
   spinStart_ = spinOn_ = spinBelow_ = 0;
   spinWMax_ = 0;
   spinSx_ = spinSy_ = spinSz_ = 0;
+  spinBlockN_ = 0;
+  spinTurnSum_ = 0;
   spinSat_ = false;
   pendingN_ = 0;
   lastImpact_ = -100000;
@@ -226,7 +228,8 @@ void Engine::emitSpin(int start, int end) {
   spin.t = start / kFsF;
   spin.duration = (end - start) / kFsF;
   spin.wMax = spinWMax_;
-  spin.turns = turnsFrom(spinSx_, spinSy_, spinSz_, end - start);
+  const double last = std::sqrt(spinSx_ * spinSx_ + spinSy_ * spinSy_ + spinSz_ * spinSz_);
+  spin.turns = static_cast<float>((spinTurnSum_ + last) / kFsF / 360.0);
   spin.rpm = spin.duration > 0 ? 60.f * spin.turns / spin.duration : 0;
   spin.rpmPeak = spinWMax_ / 6.f;
   spin.saturated = spinSat_;
@@ -490,15 +493,16 @@ void Engine::onImpact(int index) {
   // for the fall check.
   int land = 0;
   const int air = airtime(index, land);
-  const bool landing = air >= static_cast<int>(kAirMinS * kFsF);
   // The lower floor holds only for a case B landing: long airtime before it.
-  if (angle < kJumpAngleMin && !(landing && air > kAirMaxA)) {
-    return;
-  }
+  // An impact that fails it stays a candidate for the fall check only.
+  const bool landing = air >= static_cast<int>(kAirMinS * kFsF) && (angle >= kJumpAngleMin || air > kAirMaxA);
   if (pendingN_ > 0) {
     Pending& prev = pending_[pendingN_ - 1];
     const int gap = index - prev.index;
-    if (gap < kJumpCluster) {
+    // A combination: this landing has its own flight, and the skate went back
+    // on the ice after the previous landing before taking off again.
+    const bool combo = landing && prev.landing && land - air - prev.index >= kComboIceN;
+    if (gap < kJumpCluster && !combo) {
       // One jump. A landing beats a hit without airtime, whatever the peak.
       // Between two of the same kind the stronger hit wins.
       const bool better = landing != prev.landing ? landing : at.a > prev.peak;
@@ -634,9 +638,13 @@ void Engine::feed(const Sample& sample) {
       spinBelow_ = 0;
       spinWMax_ = smooth;
       spinSx_ = spinSy_ = spinSz_ = 0;
+      spinBlockN_ = 0;
+      spinTurnSum_ = 0;
       spinSat_ = sample.gyroSat;
     }
-  } else if (smooth > kSpinOffDps) {
+  } else if (smooth > (spinOn_ >= kSpinOnN ? kSpinStayDps : kSpinOffDps)) {
+    // Once the run is a spin it holds on to a lower rate: sit spins slow down
+    // to 280-350 dps before the exit and are still spins.
     spinBelow_ = 0;
     if (smooth > kSpinOnDps) {
       ++spinOn_;
@@ -644,9 +652,17 @@ void Engine::feed(const Sample& sample) {
     if (smooth > spinWMax_) {
       spinWMax_ = smooth;
     }
+    // Turns add up block by block, about one turn each: the spin axis drifts
+    // in the skate frame as the foot tilts, and one vector over the whole
+    // spin lost up to half the turns.
     spinSx_ += gx;
     spinSy_ += gy;
     spinSz_ += gz;
+    if (++spinBlockN_ == kSpinBlockN) {
+      spinTurnSum_ += std::sqrt(spinSx_ * spinSx_ + spinSy_ * spinSy_ + spinSz_ * spinSz_);
+      spinSx_ = spinSy_ = spinSz_ = 0;
+      spinBlockN_ = 0;
+    }
     spinSat_ = spinSat_ || sample.gyroSat;
   } else {
     ++spinBelow_;
