@@ -117,40 +117,94 @@ python3 log/bin_to_csv_converter.py
 
 ## App test session
 
-The training app is `code/app`. Two firmwares share the same metrics. `usb` is the desk test: the Portenta has no MPU, the computer replays a log from `log/` over USB, and the phone page stays up. `imu` is the on-ice firmware: the M4 reads the MPU-6886 and the Wi-Fi turns off during training.
+The training app is `code/app`. Two firmwares share the same metrics. `usb` is the hardware-in-the-loop test on the desk: the Portenta has no MPU, the computer replays a log from `log/` over USB, and the board computes the report as it would on the ice. `imu` is the on-ice firmware: the M4 reads the MPU-6886 and the Wi-Fi turns off during training.
 
-PlatformIO is the same install as above. The sender also needs pyserial (`pip3 install pyserial`). Close the sender before flashing. The upload takes the USB port.
+PlatformIO is the same install as above. The sender also needs pyserial (`pip3 install pyserial`). Every command below runs from `code/app`.
 
-From `code/app`:
+### Hardware in the loop
 
-```bash
-python3 tools/inject_real_data.py flash usb
+This mode needs only the computer and the Portenta on USB. No sensor, no phone.
+
+1. Plug the Portenta in over USB.
+2. Flash the USB firmware. This is needed once, and again after changing the firmware or after an `imu` flash:
+
+   ```bash
+   python3 tools/inject_real_data.py flash usb
+   ```
+
+3. Wait until the LED breathes green. The board is ready.
+4. Start the sender:
+
+   ```bash
+   python3 tools/inject_real_data.py
+   ```
+
+5. Pick a folder under `log/`, then a file. `0` sends every file in the folder, one after the other.
+
+The script does the rest. Before each file it starts a new training on the board over USB, the same as pressing **Start training** or **New training session** on the page. It then streams the samples in real time, 500 samples per second, so a 100 s log takes 100 s. Logs recorded at 1000 Hz are decimated to 500 Hz first. While the bytes arrive, the LED blinks red. At the end of the file the board closes the training and sends the report back.
+
+For each file the terminal prints:
+
+- jump count, spin count and active time
+- one line per jump: time, case, flight time and height
+- the path of the saved report
+- for the session 3 files, whether the jump and spin counts match `tools/session3.json`
+
+```text
+Mando session9.bin
+Fine invio.
+Report: salti=6 trottole=0 attivo=36.0 s
+   12.7 s  caso A  volo 0.81 s  81 cm
+   ...
+Salvato tools/reports/firstRealLog/session3/session9.json
+Coincide con session3.json.
 ```
 
-That builds and flashes the M4, then the M7. For a session with the sensor on D11 and D12:
+The full report, the same JSON the page shows, is saved under `tools/reports/` with the same path as the log under `log/`. A file sent again overwrites its report.
+
+The Wi-Fi stays on in this mode. The page at `http://192.168.4.1` (network `IceSense`, password `icesense`) shows the live metrics during the replay, but it is not needed.
+
+**If something goes wrong**
+
+| What you see | What to do |
+| --- | --- |
+| `Nessuna Portenta sulla USB.` | The board is not on USB. Plug it in, wait for the green LED, run again. |
+| `La scheda era ancora in training. La chiudo e riparto.` | Nothing. A previous send was stopped halfway, or Start was pressed on the page. The script closes that training and goes on. |
+| `La scheda non ha confermato lo start training sulla USB.` | The board runs an old firmware or the `imu` one. Flash again with `flash usb`. |
+| `La scheda non ha risposto sulla USB. Guarda la pagina.` | The report did not come back in 20 s. The page still has it. Press the reset button and send the file again. |
+| The upload fails while flashing | The sender is still holding the port. Close it with Ctrl-C and flash again. |
+
+**USB protocol**
+
+The sender and the M7 exchange these messages. All numbers are little-endian.
+
+| Direction | Bytes | Meaning |
+| --- | --- | --- |
+| computer → board | `ICESNEW\n` | Start a new training. Read only outside a training. |
+| board → computer | `TRAINING\n` | The training has started. |
+| computer → board | `ICESUSB\n` | Start of the sample stream. |
+| computer → board | `S`, uint16 count, count × 12 bytes | A block of at most 250 samples, int16 `ax ay az gx gy gz` as in `ICESLOG1`. |
+| computer → board | `E` | End of the file. The board closes the training. |
+| board → computer | `REPORT\n`, JSON, `\nEND\n` | The final report. |
+
+In this mode only `E` closes the training. The three toe taps still count: once they are detected, the board stops feeding the metrics and ignores the rest of the file, as it would on the ice.
+
+### On the ice
+
+For a session with the sensor on D11 and D12:
 
 ```bash
 python3 tools/inject_real_data.py flash imu
 ```
 
-Add `raw` to either command to keep the raw log for that flash only (`flash usb raw`, `flash imu raw`).
+Add `raw` to either flash command to keep the raw log for that flash only (`flash usb raw`, `flash imu raw`).
 
-When the upload finishes, the access point drops. Join it again from the phone:
+When the upload finishes, join the access point from the phone:
 
 - SSID `IceSense`, password `icesense`
 - page at `http://192.168.4.1`
 
-In USB mode the LED breathes green while it waits. It blinks red only while sample bytes are arriving. Press **Start training** on the page before the first file. The Wi-Fi stays on, so the page can be watched during the replay.
-
-Then, still from `code/app`:
-
-```bash
-python3 tools/inject_real_data.py
-```
-
-The script lists every folder under `log/` that contains a `.bin`, then the files in that folder. `0` sends every file in filename order. Logs recorded at 1000 Hz are decimated to 500 Hz before they are sent. Between files, press **New training session** on the page, then Enter. The first file assumes **Start training** is already pressed.
-
-The terminal prints jump count, spin count, and one line per jump. The full report, the same JSON the page shows, is saved under `code/app/tools/reports/` with the same path as the log. For the session 3 files, the script also checks the jump count and the spin count against `code/app/tools/session3.json`.
+Press **Start training** on the page. The Wi-Fi turns off. Three toe taps end the training and bring the page back with the results. The cycle is described in `code/app/README.md`.
 
 ## What is expected at delivery
 

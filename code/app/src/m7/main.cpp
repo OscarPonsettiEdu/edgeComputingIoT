@@ -211,6 +211,7 @@ void beginTraining() {
     usbReset();
     gFed = 0;
     gLiveAt = millis();
+    usbAckTraining();
     gState = kTraining;
     publishLive();
     post(kCmdStart);
@@ -466,6 +467,11 @@ void loop() {
   }
   if (gDone && gState == kTraining) {
     closeTraining();
+  }
+  // The USB sender starts each training itself. During a training the train
+  // thread owns the serial port, so the command is read only outside it.
+  if (kSourceUsb && gState != kTraining && !gStart && usbCommand()) {
+    askNew();
   }
   if (httpConsumeReboot()) {
     post(kCmdStop);

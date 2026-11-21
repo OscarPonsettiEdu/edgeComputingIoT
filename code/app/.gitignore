@@ -1,3 +1,6 @@
 .pio
 .cache
 .vscode
+
+# Reports written by tools/inject_real_data.py, one set per machine
+tools/reports/

@@ -6,6 +6,7 @@
 namespace {
 
 constexpr char kMagic[] = "ICESUSB\n";
+constexpr char kNew[] = "ICESNEW\n";
 constexpr int kMaxChunk = 250;
 
 enum class Phase { Magic, Op, Count, Body };
@@ -24,6 +25,7 @@ float gGy = 0;
 float gGz = 0;
 bool gHave = false;
 volatile uint32_t gRxAt = 0;
+int gNew = 0;
 
 icesense::Sample decode(const uint8_t* raw) {
   auto i16 = [](const uint8_t* bytes) {
@@ -158,3 +160,26 @@ void usbWriteReport(const char* json) {
   Serial.print(json);
   Serial.print("\nEND\n");
 }
+
+bool usbCommand() {
+  int budget = 256;
+  while (Serial.available() > 0 && budget-- > 0) {
+    const int byte = Serial.read();
+    if (byte < 0) {
+      break;
+    }
+    const auto ch = static_cast<uint8_t>(byte);
+    if (ch == static_cast<uint8_t>(kNew[gNew])) {
+      ++gNew;
+      if (kNew[gNew] == '\0') {
+        gNew = 0;
+        return true;
+      }
+    } else {
+      gNew = ch == static_cast<uint8_t>(kNew[0]) ? 1 : 0;
+    }
+  }
+  return false;
+}
+
+void usbAckTraining() { Serial.print("TRAINING\n"); }

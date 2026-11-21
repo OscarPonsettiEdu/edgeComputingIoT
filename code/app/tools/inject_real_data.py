@@ -2,7 +2,8 @@
 """Send logs to the Portenta, or flash it.
 
 With no arguments it asks for a folder under log/, then a file.
-0 sends every file in that folder, in order.
+0 sends every file in that folder, in order. Each file starts its own
+training on the board over USB, so the page is not needed.
 
   python3 tools/inject_real_data.py
   python3 tools/inject_real_data.py flash usb
@@ -142,6 +143,35 @@ def write_all(port, payload: bytes) -> None:
         sent += wrote
 
 
+def request_training(port, timeout: float = 2.0) -> bool:
+    port.reset_input_buffer()
+    write_all(port, b"ICESNEW\n")
+    text = ""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        chunk = port.read(port.in_waiting or 1)
+        if chunk:
+            text += chunk.decode("utf-8", "replace")
+            if "TRAINING\n" in text:
+                return True
+    return False
+
+
+def start_training(port) -> None:
+    """Starts a new training on the board, the same as the page buttons."""
+    if request_training(port):
+        return
+    # No answer: the board is still inside a training, for example after a
+    # send stopped with Ctrl-C or Start pressed on the page. The zeros finish
+    # any half block (at most 250 samples of 12 bytes), ICESUSB covers a stream
+    # that never began, and E closes it. Then ask again.
+    print("La scheda era ancora in training. La chiudo e riparto.", flush=True)
+    write_all(port, bytes(3100) + b"ICESUSB\nE")
+    read_report(port, 5)
+    if not request_training(port):
+        raise SystemExit("La scheda non ha confermato lo start training sulla USB.")
+
+
 def send_samples(port, samples: list[tuple[int, ...]], label: str) -> None:
     port.reset_input_buffer()
     write_all(port, b"ICESUSB\n")
@@ -243,13 +273,12 @@ def command_send() -> None:
     files = ask_files(rows)
     name = port_name()
     print(f"\nPorta {name}.")
-    print("Prima del primo file la pagina deve essere su training.")
+    print("Lo start training parte da qui, la pagina non serve.")
     print("In attesa il LED respira verde. Mentre arrivano i dati lampeggia rosso.\n")
     with open_port(name) as port:
         count = len(files)
         for index, path in enumerate(files, start=1):
-            if index > 1:
-                input("Sulla pagina premi New training session, poi Invio. ")
+            start_training(port)
             print(f"Mando {path.name}")
             send_samples(port, load_bin(path), f"[{index}/{count}] {path.name}")
             show_report(read_report(port, 20), path)
