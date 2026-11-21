@@ -1,11 +1,12 @@
 {
-"1-2":{"active_s":72.00,"still_s":16.00,"pushes":6,"spins":[],"jumps":[]},
-"3-4-5":{"active_s":94.00,"still_s":12.00,"pushes":26,"spins":[],"jumps":[]},
-"6":{"active_s":134.00,"still_s":0.00,"pushes":24,"spins":[{"t":19.81,"dur":4.21,"turns":5.32},{"t":35.27,"dur":3.77,"turns":4.56},{"t":79.81,"dur":1.86,"turns":1.89},{"t":104.61,"dur":4.44,"turns":5.76}],"jumps":[{"t":51.06,"case":"A","turns":0.58,"height_ok":true},{"t":54.42,"case":"B","turns":1.05,"height_ok":false},{"t":56.05,"case":"B","turns":0.44,"height_ok":false},{"t":88.09,"case":"A","turns":0.12,"height_ok":true},{"t":110.71,"case":"B","turns":1.19,"height_ok":false}]},
-"7":{"active_s":54.00,"still_s":10.00,"pushes":9,"spins":[],"jumps":[{"t":29.28,"case":"A","turns":0.44,"height_ok":true},{"t":38.26,"case":"A","turns":0.68,"height_ok":true},{"t":48.55,"case":"A","turns":0.90,"height_ok":true},{"t":57.83,"case":"A","turns":0.78,"height_ok":true}]},
-"8":{"active_s":50.00,"still_s":0.00,"pushes":12,"spins":[],"jumps":[{"t":23.17,"case":"A","turns":0.75,"height_ok":true},{"t":32.05,"case":"A","turns":0.70,"height_ok":true},{"t":41.77,"case":"B","turns":0.95,"height_ok":false},{"t":50.55,"case":"B","turns":0.97,"height_ok":false}]},
-"9":{"active_s":36.00,"still_s":0.00,"pushes":3,"spins":[],"jumps":[{"t":12.70,"case":"A","turns":0.68,"height_ok":true},{"t":14.80,"case":"A","turns":0.71,"height_ok":true},{"t":16.83,"case":"A","turns":0.75,"height_ok":true},{"t":18.92,"case":"A","turns":0.67,"height_ok":true},{"t":21.21,"case":"A","turns":0.69,"height_ok":true},{"t":23.33,"case":"A","turns":0.74,"height_ok":true}]},
-"10":{"active_s":106.00,"still_s":0.00,"pushes":9,"spins":[],"jumps":[{"t":71.04,"case":"A","turns":0.48,"height_ok":true},{"t":78.66,"case":"A","turns":0.08,"height_ok":true},{"t":88.78,"case":"B","turns":0.77,"height_ok":false},{"t":97.60,"case":"B","turns":0.85,"height_ok":false}]},
-"11":{"active_s":68.00,"still_s":0.00,"pushes":13,"spins":[{"t":15.13,"dur":4.41,"turns":5.82},{"t":32.04,"dur":4.38,"turns":5.31},{"t":47.59,"dur":4.46,"turns":5.11},{"t":59.96,"dur":3.74,"turns":5.66}],"jumps":[{"t":32.23,"case":"A","turns":0.58,"height_ok":true},{"t":47.84,"case":"A","turns":0.68,"height_ok":true}]},
-"12":{"active_s":60.00,"still_s":0.00,"pushes":10,"spins":[{"t":18.30,"dur":3.89,"turns":4.56},{"t":35.26,"dur":7.38,"turns":8.86},{"t":53.47,"dur":4.00,"turns":5.50}],"jumps":[{"t":25.24,"case":"B","turns":1.34,"height_ok":false}]}
+"_note": "What happened in each session 3 log, from the videos in log/firstRealLog/videoPattinaggio and the script in session3/sequenza.txt. Times are log seconds. inject_real_data.py checks the case of every jump, the number of spins and the number of falls.",
+"1-2":{"spins":[],"jumps":[],"falls":[]},
+"3-4-5":{"spins":[],"jumps":[],"falls":[],"_note":"toe stops and toe picks, not jumps"},
+"6":{"spins":[{"t":19.8,"what":"upright"},{"t":35.3,"what":"upright"},{"t":50.8,"what":"sit spin, ends with a hand on the ice"},{"t":79.8,"what":"camel attempt"},{"t":104.6,"what":"sit spin"}],"jumps":[],"falls":[{"t":88.1}]},
+"7":{"spins":[],"jumps":[{"t":29.28,"case":"A","what":"loop"},{"t":37.98,"case":"A","what":"loop","_note":"flight 0.29-0.30 s on video"},{"t":48.55,"case":"A","what":"toe loop"},{"t":57.83,"case":"A","what":"toe loop"}],"falls":[]},
+"8":{"spins":[],"jumps":[{"t":23.17,"case":"B","what":"waltz"},{"t":32.05,"case":"B","what":"waltz"},{"t":41.77,"case":"B","what":"salchow"},{"t":50.55,"case":"B","what":"salchow"}],"falls":[]},
+"9":{"spins":[],"jumps":[{"t":12.70,"case":"B","what":"waltz"},{"t":14.80,"case":"B","what":"waltz"},{"t":16.83,"case":"B","what":"waltz"},{"t":18.92,"case":"B","what":"waltz"},{"t":21.21,"case":"B","what":"waltz"},{"t":23.33,"case":"B","what":"waltz"}],"falls":[]},
+"10":{"spins":[],"jumps":[{"t":71.04,"case":"A","what":"loop"},{"t":78.40,"case":"A","what":"loop"},{"t":88.78,"case":"B","what":"salchow"},{"t":97.60,"case":"B","what":"salchow"}],"falls":[]},
+"11":{"spins":[{"t":15.1,"what":"upright"},{"t":32.0,"what":"upright"},{"t":47.6,"what":"upright"},{"t":60.0,"what":"upright"}],"jumps":[],"falls":[]},
+"12":{"spins":[{"t":18.3,"what":"sit spin"},{"t":35.3,"what":"sit spin"},{"t":53.5,"what":"upright"}],"jumps":[],"falls":[]}
 }

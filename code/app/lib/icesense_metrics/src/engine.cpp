@@ -109,6 +109,10 @@ void Engine::reset() {
   prevBp_ = prev2Bp_ = prevA_ = prev2A_ = 0;
   winN_ = 0;
   aSum_ = aSq_ = wSum_ = gxSum_ = gySum_ = gzSum_ = 0;
+  gxSq_ = gySq_ = gzSq_ = 0;
+  lpX_ = lpY_ = lpZ_ = 0;
+  upX_ = upY_ = upZ_ = 0;
+  upN_ = 0;
   winIndex_ = 0;
   inactive_ = 0;
   pauseStart_ = 0;
@@ -157,8 +161,16 @@ void Engine::closeWindow() {
   const float meanW = static_cast<float>(wSum_ / kWindowN);
   const bool active = stdA > kActiveStdA || meanW > kActiveMeanW;
   // A steady spin keeps |a| flat, so the accelerometer alone must not
-  // pull the rotation into the bias.
-  if (stdA < kActiveStdA && meanW < kActiveMeanW) {
+  // pull the rotation into the bias. A slow glide or turn can pass both
+  // tests too, so every gyro axis must also be steady.
+  auto axisStd = [](double sum, double sq) {
+    const double mean = sum / kWindowN;
+    const double v = sq / kWindowN - mean * mean;
+    return static_cast<float>(v > 0 ? std::sqrt(v) : 0);
+  };
+  const bool steady = axisStd(gxSum_, gxSq_) < kBiasStdDps && axisStd(gySum_, gySq_) < kBiasStdDps &&
+                      axisStd(gzSum_, gzSq_) < kBiasStdDps;
+  if (stdA < kActiveStdA && meanW < kActiveMeanW && steady) {
     biasX_ = static_cast<float>(gxSum_ / kWindowN);
     biasY_ = static_cast<float>(gySum_ / kWindowN);
     biasZ_ = static_cast<float>(gzSum_ / kWindowN);
@@ -188,6 +200,7 @@ void Engine::closeWindow() {
   ++winIndex_;
   winN_ = 0;
   aSum_ = aSq_ = wSum_ = gxSum_ = gySum_ = gzSum_ = 0;
+  gxSq_ = gySq_ = gzSq_ = 0;
 }
 
 void Engine::onPush(int index) {
@@ -248,6 +261,30 @@ bool Engine::nearSpin(float t) const {
   return false;
 }
 
+// A rotation run that has not yet qualified may still become a spin. A jump
+// it covers waits: in session 3 the spin entries qualified up to 2.2 s after
+// their jump was due, and the jump escaped the spin.
+bool Engine::heldBySpinRun(float t) const {
+  return inSpin_ && spinOn_ < kSpinOnN && t >= spinStart_ / kFsF - kSpinExcludePre;
+}
+
+bool Engine::isFall(int impact) const {
+  int seen = 0;
+  int tilted = 0;
+  const auto limit = static_cast<uint8_t>(kFallTiltCos * 255.f);
+  for (int i = impact + kFallFrom; i < impact + kFallTo; ++i) {
+    Hist hist;
+    if (!recall(i, hist)) {
+      continue;
+    }
+    ++seen;
+    if (hist.up < limit) {
+      ++tilted;
+    }
+  }
+  return seen > 0 && tilted >= kFallFraction * (kFallTo - kFallFrom);
+}
+
 float Engine::smoothW(int index) const {
   double sum = 0;
   int used = 0;
@@ -277,13 +314,12 @@ float Engine::envelope(int index) const {
   return used == 0 ? 0 : static_cast<float>(sum / used);
 }
 
-void Engine::describeJump(int impact, Jump& jump) const {
-  std::memset(&jump, 0, sizeof(jump));
-  jump.t = impact / kFsF;
-  jump.caseAb = 'B';
-  jump.heightOk = false;
+// Samples the instrumented skate spent off the ice before the impact: back
+// from the landing (start of the run above kLandPeakG) until the blade last
+// rattled on the ice. The 30 ms before the landing hold the impact ramp.
+int Engine::airtime(int impact, int& land) const {
   const int landLo = impact - 6 * kFs / 5;
-  int land = landLo;
+  land = landLo;
   for (int i = landLo; i < impact; ++i) {
     Hist hist;
     if (!recall(i, hist)) {
@@ -293,88 +329,89 @@ void Engine::describeJump(int impact, Jump& jump) const {
       land = i + 1;
     }
   }
-  const int from = land - kTakeLook;
-  const int to = land - 15;
-  int peak = from;
-  float peakW = -1;
-  for (int i = from; i < to; ++i) {
-    const float speed = smoothW(i);
-    if (speed > peakW) {
-      peakW = speed;
-      peak = i;
-    }
+  int air = land - 15;
+  while (air > land - kAirLook && envelope(air) <= kTakeContactG) {
+    --air;
   }
-  int rotation = peak;
-  if (peakW > 0) {
-    for (int i = from; i <= peak; ++i) {
-      if (smoothW(i) > 0.5f * peakW) {
-        rotation = i;
-        break;
-      }
-    }
-  }
-  bool contact = false;
-  for (int i = rotation - 3 * kFs / 10; i < rotation; ++i) {
-    if (envelope(i) > kTakeContactG) {
-      contact = true;
-      break;
-    }
-  }
-  jump.caseAb = contact ? 'A' : 'B';
-  int take = -1;
-  if (contact) {
-    // The last blade contact can sit just before the rotation, outside the
-    // one-second window used to find the rotation peak.
-    const int scan = rotation - 3 * kFs / 10;
-    for (int i = scan; i < peak; ++i) {
-      if (envelope(i) > kTakeContactG) {
-        take = i;
-      }
-    }
-    // A push still rattles the blade. If that hit ended well before the
-    // rotation, the flight starts when the rotation does.
-    if (take >= 0 && rotation - take > kTakeGap) {
-      take = rotation;
-    }
+  return land - air - 1;
+}
+
+void Engine::describeJump(int impact, Jump& jump) const {
+  std::memset(&jump, 0, sizeof(jump));
+  jump.t = impact / kFsF;
+  jump.caseAb = 'B';
+  jump.heightOk = false;
+  int land = 0;
+  const int airN = airtime(impact, land);
+  const int air = land - airN - 1;
+  jump.skateAir = airN / kFsF;
+  // Waltz and salchow: the instrumented skate is the free leg at the takeoff,
+  // so it leaves the ice early and only its airtime is known. The takeoff
+  // happens on the other skate and cannot be timed from here.
+  if (airN > kAirMaxA) {
+    jump.caseAb = 'B';
   } else {
-    take = rotation;
-  }
-  if (take >= 0 && take < land) {
-    jump.flight = (land - take) / kFsF;
-    jump.heightCm = 100.f * kGravity * jump.flight * jump.flight / 8.f;
-    jump.heightOk = contact;
-    double sx = 0, sy = 0, sz = 0;
-    bool sat = false;
-    for (int i = take; i < land; ++i) {
-      Hist hist;
-      if (!recall(i, hist)) {
-        continue;
+    jump.caseAb = 'A';
+    // The takeoff is where the rotation of the jump starts: the run of
+    // smoothed |w| above half its peak that ends in the peak. Taking the first
+    // crossing in the window instead let the rotation of the approach start
+    // the flight up to 0.3 s early. Checked on video: loop of log 7 at
+    // 37.98 s, 0.29-0.30 s on screen, 0.29 s here.
+    const int from = land - kTakeLook;
+    const int to = land - 15;
+    int peak = from;
+    float peakW = -1;
+    for (int i = from; i < to; ++i) {
+      const float speed = smoothW(i);
+      if (speed > peakW) {
+        peakW = speed;
+        peak = i;
       }
-      sx += hist.gx;
-      sy += hist.gy;
-      sz += hist.gz;
-      sat = sat || hist.sat != 0;
     }
-    jump.turns = turnsFrom(sx, sy, sz, land - take);
-    jump.saturated = sat;
-  }
-  double px = 0, py = 0, pz = 0;
-  bool preSat = false;
-  if (take >= 0) {
-    // The 0.8 s on the ice before the blade leaves. The flight is not included.
-    const int pre = take - kJumpAngleN;
-    for (int i = pre; i < take; ++i) {
-      Hist hist;
-      if (!recall(i, hist)) {
-        continue;
+    int take = air + 1;
+    if (peakW > 0) {
+      int rotation = peak;
+      while (rotation > from && smoothW(rotation - 1) > 0.5f * peakW) {
+        --rotation;
       }
-      px += hist.gx;
-      py += hist.gy;
-      pz += hist.gz;
-      preSat = preSat || hist.sat != 0;
+      // The blade cannot be in the air before its last contact, give or take
+      // the envelope lag.
+      take = rotation > air + 1 - kTakeGap ? rotation : air + 1 - kTakeGap;
     }
-    jump.turnsPre = turnsFrom(px, py, pz, kJumpAngleN);
-    jump.saturated = jump.saturated || preSat;
+    if (take < land) {
+      jump.flight = (land - take) / kFsF;
+      jump.heightCm = 100.f * kGravity * jump.flight * jump.flight / 8.f;
+      jump.heightOk = jump.flight >= kFlightMinS && jump.flight <= kFlightMaxS;
+      double sx = 0, sy = 0, sz = 0;
+      bool sat = false;
+      for (int i = take; i < land; ++i) {
+        Hist hist;
+        if (!recall(i, hist)) {
+          continue;
+        }
+        sx += hist.gx;
+        sy += hist.gy;
+        sz += hist.gz;
+        sat = sat || hist.sat != 0;
+      }
+      jump.turns = turnsFrom(sx, sy, sz, land - take);
+      jump.saturated = sat;
+      // The 0.8 s on the ice before the blade leaves. The flight is not included.
+      double px = 0, py = 0, pz = 0;
+      bool preSat = false;
+      for (int i = take - kJumpAngleN; i < take; ++i) {
+        Hist hist;
+        if (!recall(i, hist)) {
+          continue;
+        }
+        px += hist.gx;
+        py += hist.gy;
+        pz += hist.gz;
+        preSat = preSat || hist.sat != 0;
+      }
+      jump.turnsPre = turnsFrom(px, py, pz, kJumpAngleN);
+      jump.saturated = jump.saturated || preSat;
+    }
   }
 
   const int a0 = impact + kLandStart;
@@ -432,13 +469,42 @@ void Engine::onImpact(int index) {
   if (angle < kJumpAngleMin || angle > kJumpAngleMax) {
     return;
   }
+  Hist at;
+  if (!recall(index, at)) {
+    return;
+  }
+  // Only a blade hitting the ice counts. The centripetal |a| of a spin
+  // crosses kJumpG with no high-frequency content.
+  float sharp = 0;
+  for (int i = index - kImpactSharpN; i <= index; ++i) {
+    Hist hist;
+    if (recall(i, hist) && std::fabs(hist.hp) > sharp) {
+      sharp = std::fabs(hist.hp);
+    }
+  }
+  if (sharp < kImpactSharpG) {
+    return;
+  }
+  // A landing ends a stretch with the skate off the ice. Takeoff hits and the
+  // run-out have the blade on the ice right before; they stay candidates only
+  // for the fall check.
+  int land = 0;
+  const bool landing = airtime(index, land) >= static_cast<int>(kAirMinS * kFsF);
   if (pendingN_ > 0) {
     Pending& prev = pending_[pendingN_ - 1];
     const int gap = index - prev.index;
     if (gap < kJumpCluster) {
-      if (gap > kJumpReplace && angle > prev.angle) {
+      // One jump. A landing beats a hit without airtime, whatever the peak.
+      // Between two of the same kind the stronger hit wins.
+      const bool better = landing != prev.landing ? landing : at.a > prev.peak;
+      if (!prev.described && better) {
         prev.index = index;
         prev.angle = angle;
+        prev.peak = at.a;
+        prev.landing = landing;
+        if (landing) {
+          suppressPush_ = index + 2 * kFs;
+        }
       }
       return;
     }
@@ -446,25 +512,53 @@ void Engine::onImpact(int index) {
   if (pendingN_ >= kMaxPending) {
     return;
   }
-  pending_[pendingN_].index = index;
-  pending_[pendingN_].angle = angle;
+  Pending& added = pending_[pendingN_];
+  added.index = index;
+  added.angle = angle;
+  added.peak = at.a;
+  added.landing = landing;
+  added.described = false;
   ++pendingN_;
-  suppressPush_ = index + 2 * kFs;
+  if (landing) {
+    suppressPush_ = index + 2 * kFs;
+  }
 }
 
 void Engine::finalizeDue(int index, bool force) {
   int kept = 0;
   for (int i = 0; i < pendingN_; ++i) {
-    const Pending pending = pending_[i];
+    Pending pending = pending_[i];
     if (!force && index - pending.index < kJumpDelay - 1) {
       pending_[kept++] = pending;
       continue;
     }
-    if (nearSpin(pending.index / kFsF) || report_.jumpCount >= kMaxJumps) {
+    const float t = pending.index / kFsF;
+    // A fall counts even next to a spin: falling out of one is common.
+    if (!pending.described && isFall(pending.index)) {
+      if (report_.fallCount < kMaxFalls) {
+        report_.falls[report_.fallCount++].t = t;
+      }
       continue;
     }
-    describeJump(pending.index, report_.jumps[report_.jumpCount]);
-    ++report_.jumpCount;
+    if (nearSpin(t)) {
+      continue;
+    }
+    if (!pending.described) {
+      // The landing window is complete: describe now, while the takeoff is
+      // still in the history ring.
+      if (!pending.landing) {
+        continue;
+      }
+      describeJump(pending.index, pending.jump);
+      pending.described = true;
+    }
+    if (!force && heldBySpinRun(t)) {
+      pending_[kept++] = pending;
+      continue;
+    }
+    if (report_.jumpCount < kMaxJumps) {
+      report_.jumps[report_.jumpCount++] = pending.jump;
+    }
   }
   pendingN_ = kept;
 }
@@ -490,7 +584,29 @@ void Engine::feed(const Sample& sample) {
   for (int i = 0; i < 4; ++i) {
     land = land_[i].step(land);
   }
-  Hist hist{a, w, gx, gy, gz, hp, land, static_cast<uint8_t>(sample.gyroSat ? 1 : 0)};
+  // Gravity in the skate frame, and the skate up direction learnt on calm
+  // samples. The mount moves between sessions, so up is not a constant.
+  lpX_ += kLpAlpha * (sample.ax - lpX_);
+  lpY_ += kLpAlpha * (sample.ay - lpY_);
+  lpZ_ += kLpAlpha * (sample.az - lpZ_);
+  if (a > kUpCalmLo && a < kUpCalmHi && w < kUpCalmW) {
+    const float k = upN_ < kUpWarmN ? 1.f / static_cast<float>(upN_ + 1) : kUpBeta;
+    upX_ += k * (sample.ax - upX_);
+    upY_ += k * (sample.ay - upY_);
+    upZ_ += k * (sample.az - upZ_);
+    if (upN_ < kUpWarmN) {
+      ++upN_;
+    }
+  }
+  uint8_t up = 255;
+  const float lpN = mag3(lpX_, lpY_, lpZ_);
+  const float upNorm = mag3(upX_, upY_, upZ_);
+  if (upN_ >= kUpWarmN && lpN > 0.3f && upNorm > 0.3f) {
+    float c = (lpX_ * upX_ + lpY_ * upY_ + lpZ_ * upZ_) / (lpN * upNorm);
+    c = c < 0 ? 0 : c > 1 ? 1 : c;
+    up = static_cast<uint8_t>(c * 255.f);
+  }
+  Hist hist{a, w, gx, gy, gz, hp, land, static_cast<uint8_t>(sample.gyroSat ? 1 : 0), up};
   remember(hist);
   const int index = n_;
   ++n_;
@@ -556,6 +672,9 @@ void Engine::feed(const Sample& sample) {
   gxSum_ += sample.gx;
   gySum_ += sample.gy;
   gzSum_ += sample.gz;
+  gxSq_ += static_cast<double>(sample.gx) * sample.gx;
+  gySq_ += static_cast<double>(sample.gy) * sample.gy;
+  gzSq_ += static_cast<double>(sample.gz) * sample.gz;
   if (winN_ == kWindowN) {
     closeWindow();
   }
@@ -726,12 +845,16 @@ int reportWriteJson(const Report& report, char* dest, int capacity) {
   for (int i = 0; i < report.jumpCount; ++i) {
     const Jump& jump = report.jumps[i];
     buf.add(
-        "%s{\"t\":%.2f,\"case\":\"%c\",\"flight_s\":%.3f,\"height_cm\":%.1f,\"height_ok\":%s,"
-        "\"turns\":%.2f,\"turns_pre\":%.2f,\"sat\":%s,\"land_std_w\":%.2f,\"land_energy\":%.4f,"
-        "\"land_peaks\":%.0f,\"land_index\":%.2f}",
-        i ? "," : "", jump.t, jump.caseAb, jump.flight, jump.heightCm, jump.heightOk ? "true" : "false",
-        jump.turns, jump.turnsPre, jump.saturated ? "true" : "false", jump.landStdW, jump.landEnergy,
-        jump.landPeaks, jump.landIndex);
+        "%s{\"t\":%.2f,\"case\":\"%c\",\"skate_air_s\":%.3f,\"flight_s\":%.3f,\"height_cm\":%.1f,"
+        "\"height_ok\":%s,\"turns\":%.2f,\"turns_pre\":%.2f,\"sat\":%s,\"land_std_w\":%.2f,"
+        "\"land_energy\":%.4f,\"land_peaks\":%.0f,\"land_index\":%.2f}",
+        i ? "," : "", jump.t, jump.caseAb, jump.skateAir, jump.flight, jump.heightCm,
+        jump.heightOk ? "true" : "false", jump.turns, jump.turnsPre, jump.saturated ? "true" : "false",
+        jump.landStdW, jump.landEnergy, jump.landPeaks, jump.landIndex);
+  }
+  buf.add("],\"falls\":[");
+  for (int i = 0; i < report.fallCount; ++i) {
+    buf.add("%s{\"t\":%.2f}", i ? "," : "", report.falls[i].t);
   }
   buf.add("],\"chatter\":{\"windows\":%d,\"median\":%.4f,\"p25\":%.4f,\"p75\":%.4f,\"hist\":[",
           report.chatterWindows, report.chatterMedian, report.chatterP25, report.chatterP75);

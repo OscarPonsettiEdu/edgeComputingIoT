@@ -240,13 +240,20 @@ def show_report(raw: str, path: Path) -> None:
     report = json.loads(raw)
     jumps = report.get("jumps", [])
     spins = report.get("spins", [])
-    print(f"Report: salti={len(jumps)} trottole={len(spins)} attivo={report.get('active_s')} s")
+    falls = report.get("falls", [])
+    print(
+        f"Report: salti={len(jumps)} trottole={len(spins)} cadute={len(falls)} "
+        f"attivo={report.get('active_s')} s"
+    )
     for jump in jumps:
-        height = f"{jump.get('height_cm', 0):.0f} cm" if jump.get("height_ok") else "altezza nascosta"
-        print(
-            f"  {jump.get('t', 0):5.1f} s  caso {jump.get('case', '?')}  "
-            f"volo {jump.get('flight_s', 0):.2f} s  {height}"
-        )
+        if jump.get("case") == "A":
+            height = f"{jump.get('height_cm', 0):.0f} cm" if jump.get("height_ok") else "altezza fuori scala"
+            what = f"volo {jump.get('flight_s', 0):.2f} s  {height}"
+        else:
+            what = f"pattino in aria {jump.get('skate_air_s', 0):.2f} s, volo non misurabile"
+        print(f"  {jump.get('t', 0):5.1f} s  caso {jump.get('case', '?')}  {what}")
+    for fall in falls:
+        print(f"  {fall.get('t', 0):5.1f} s  caduta")
     dest = report_path(path)
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -258,8 +265,21 @@ def show_report(raw: str, path: Path) -> None:
     if key is None:
         return
     expected = table[key]
-    same = len(jumps) == len(expected["jumps"]) and len(spins) == len(expected["spins"])
-    print("Coincide con session3.json." if same else "Non coincide con session3.json.")
+    cases = [jump.get("case") for jump in jumps]
+    same = (
+        cases == [jump["case"] for jump in expected["jumps"]]
+        and len(spins) == len(expected["spins"])
+        and len(falls) == len(expected.get("falls", []))
+    )
+    if same:
+        print("Coincide con session3.json.")
+    else:
+        want = "".join(jump["case"] for jump in expected["jumps"]) or "-"
+        print(
+            f"Non coincide con session3.json: salti {''.join(cases) or '-'} invece di {want}, "
+            f"trottole {len(spins)} invece di {len(expected['spins'])}, "
+            f"cadute {len(falls)} invece di {len(expected.get('falls', []))}."
+        )
 
 
 def command_send() -> None:

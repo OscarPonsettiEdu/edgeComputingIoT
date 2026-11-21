@@ -32,9 +32,13 @@ struct Spin {
   bool saturated;
 };
 
+// Case A: flight, height and turns come from the instrumented skate.
+// Case B: that skate was in the air before the takeoff, so flight, height
+// and turns are not measured and stay 0. skateAir is stored for both.
 struct Jump {
   float t;
   char caseAb;
+  float skateAir;
   float flight;
   float heightCm;
   bool heightOk;
@@ -45,6 +49,10 @@ struct Jump {
   float landEnergy;
   float landPeaks;
   float landIndex;
+};
+
+struct Fall {
+  float t;
 };
 
 struct Report {
@@ -59,6 +67,8 @@ struct Report {
   Spin spins[kMaxSpins];
   int jumpCount;
   Jump jumps[kMaxJumps];
+  int fallCount;
+  Fall falls[kMaxFalls];
   int chatterWindows;
   float chatterMedian;
   float chatterP25;
@@ -101,10 +111,17 @@ class Engine {
     float hp;
     float bp;
     uint8_t sat;
+    uint8_t up;  // cos of the tilt from the skate up direction, 0-255
   };
+  // An impact waits kJumpDelay for its landing window. Once described it can
+  // still wait while a rotation run that may become a spin covers it.
   struct Pending {
     int index;
     float angle;
+    float peak;
+    bool landing;
+    bool described;
+    Jump jump;
   };
 
   void remember(const Hist& hist);
@@ -115,6 +132,9 @@ class Engine {
   void finalizeDue(int index, bool force);
   void emitSpin(int start, int end);
   bool nearSpin(float t) const;
+  bool heldBySpinRun(float t) const;
+  bool isFall(int impact) const;
+  int airtime(int impact, int& land) const;
   void describeJump(int impact, Jump& jump) const;
   float envelope(int index) const;
   float smoothW(int index) const;
@@ -149,6 +169,17 @@ class Engine {
   double gxSum_;
   double gySum_;
   double gzSum_;
+  double gxSq_;
+  double gySq_;
+  double gzSq_;
+
+  float lpX_;
+  float lpY_;
+  float lpZ_;
+  float upX_;
+  float upY_;
+  float upZ_;
+  int upN_;
   int winIndex_;
   int inactive_;
   float pauseStart_;

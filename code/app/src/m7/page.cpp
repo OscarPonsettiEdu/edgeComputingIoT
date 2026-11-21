@@ -161,22 +161,30 @@ function spinBody(r) {
 }
 function jumpBody(r) {
   const jumps = r.jumps || [];
+  const falls = r.falls || [];
   const items = jumps.map((j, i) => {
     const caseA = j.case === "A";
+    const measured = caseA
+      ? field(num(j.flight_s, 3) + " s", "Flight") +
+        field(num(j.height_cm, 1) + " cm", j.height_ok ? "Height, case A" : "Height out of range, not reliable") +
+        field(num(j.turns, 2), "Turns in flight") +
+        field(num(j.turns_pre, 2), "Turns in the 0.8 s before takeoff")
+      : field("–", "Flight, height and turns: not measured in case B");
     return "<article class='event'><header><b>Jump " + (i + 1) + "</b><i class='pill " + (caseA ? "a" : "b") + "'>case " + (j.case || "?") + "</i></header>" +
       "<p class='when num'>Landing at " + num(j.t, 2) + " s</p><div class='fields'>" +
-      field(num(j.flight_s, 3) + " s", "Flight") +
-      field(num(j.height_cm, 1) + " cm", j.height_ok ? "Height, case A" : "Height stored, case B not reliable") +
-      field(num(j.turns, 2), "Turns in flight") +
-      field(num(j.turns_pre, 2), "Turns in the 0.8 s before takeoff") +
+      field(num(j.skate_air_s, 3) + " s", "Instrumented skate off the ice") +
+      measured +
       field(j.sat ? "yes, turns are a lower bound" : "no", "Gyro at full scale") +
       field(num(j.land_std_w, 2) + " dps", "Rotation in the first second, std") +
       field(num(j.land_energy, 4) + " g²", "Vibration in the first second, 5–20 Hz") +
       field(num(j.land_peaks, 0), "Extra impacts above 6 g") +
       "</div></article>";
   }).join("");
-  return "<p class='hint'>One box per jump, with every stored field. Case A means the instrumented blade left the ice last. Case B height is shown and marked not reliable.</p><div class='stats'>" +
-    stat(String(jumps.length), "Jumps") + "</div>" + (items || "<p class='empty'>No jumps.</p>");
+  const fallList = falls.length
+    ? "<p class='num'>Falls at " + falls.map(f => num(f.t, 2) + " s").join(", ") + ". A fall is not counted as a jump.</p>"
+    : "";
+  return "<p class='hint'>One box per jump. Case A: the instrumented skate left the ice last, so its time off the ice is the flight. Case B (waltz, salchow): that skate was already in the air at the takeoff, so flight, height and turns cannot be measured from it.</p><div class='stats'>" +
+    stat(String(jumps.length), "Jumps") + stat(String(falls.length), "Falls") + "</div>" + fallList + (items || "<p class='empty'>No jumps.</p>");
 }
 function chatterBody(r) {
   const c = r.chatter || {};
@@ -203,19 +211,22 @@ function chatterBody(r) {
 }
 function flightBody(r) {
   const jumps = r.jumps || [];
-  const maxFlight = jumps.reduce((m, j) => Math.max(m, Number(j.flight_s) || 0), 0);
+  const maxFlight = jumps.reduce((m, j) => j.case === "A" ? Math.max(m, Number(j.flight_s) || 0) : m, 0);
   const rows = jumps.map((j, i) => {
-    const flight = Number(j.flight_s) || 0;
-    const pct = maxFlight > 0 ? (100 * flight / maxFlight) : 0;
     const caseA = j.case === "A";
+    const flight = caseA ? Number(j.flight_s) || 0 : 0;
+    const pct = maxFlight > 0 ? (100 * flight / maxFlight) : 0;
+    const values = caseA
+      ? field(num(j.flight_s, 3) + " s", "Flight") +
+        field(num(j.height_cm, 1) + " cm", j.height_ok ? "Height, case A" : "Height out of range, not reliable")
+      : field("–", "Not measured: the instrumented skate did not take off");
     return "<article class='event'><header><b>Jump " + (i + 1) + "</b><span class='num'>" + num(j.t, 2) + " s</span></header>" +
       "<div class='track'><i class='" + (caseA ? "a" : "b") + "' style='width:" + pct.toFixed(1) + "%'></i></div><div class='fields'>" +
-      field(num(j.flight_s, 3) + " s", "Flight") +
-      field(num(j.height_cm, 1) + " cm", j.height_ok ? "Height, case A" : "Height stored, not reliable") +
+      values +
       field(caseA ? "A, blade left last" : "B, skate already in the air", "Takeoff") +
       "</div></article>";
   }).join("");
-  return "<p class='hint'>Flight time and height of every jump. Bar length is flight time compared with the longest jump in this session. Case B values stay visible.</p>" +
+  return "<p class='hint'>Flight time and height of every case A jump. Bar length is flight time compared with the longest case A jump in this session. Case B jumps are listed without a value.</p>" +
     (rows || "<p class='empty'>No jumps.</p>");
 }
 function draw() {
@@ -260,7 +271,7 @@ function draw() {
   const blocks = {
     1: (r.pushes || 0) + " pushes, " + num(r.push_per_min, 1) + " / min on active time, last 10 s " + num(r.push_last_per_min, 1),
     4: "Extra impacts above 6 g between 0.4 s and 1 s after the landing. Later strokes are not counted.",
-    7: "Turns in flight run from takeoff to landing. Turns before takeoff are the 0.8 s on the ice before the blade leaves, and they do not include the flight. Spin turns are on each spin row.",
+    7: "Turns in flight run from takeoff to landing, case A jumps only. Turns before takeoff are the 0.8 s on the ice before the blade leaves, and they do not include the flight. Spin turns are on each spin row.",
     8: trend("Height", k.height_n, k.height_mean, k.height_std, k.height_slope, "cm") + ". " + trend("Landing", k.quality_n, k.quality_mean, k.quality_std, k.quality_slope, "extra impacts")
   };
   const reliableBody = { 0: activeBody, 2: spinBody, 3: jumpBody, 5: chatterBody, 6: flightBody };

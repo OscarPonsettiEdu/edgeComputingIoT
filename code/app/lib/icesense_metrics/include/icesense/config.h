@@ -14,26 +14,40 @@ constexpr float kActiveStdA = 0.05f;
 constexpr float kActiveMeanW = 50.f;
 constexpr int kWindowN = 2 * kFs;
 constexpr int kStillWindows = 5;  // 10 s
+// A still window moves the gyro bias only if no axis moves more than this.
+// Standing on the ice stays at 2-6 dps. Slow glides and turns that pass the
+// |a| and |w| test reach 10-50 dps and dragged the bias by up to 24 dps.
+constexpr float kBiasStdDps = 6.f;
 
 constexpr float kPushProminence = 2.5f;
 constexpr int kPushDistance = kFs / 4;  // 250 ms
 
 constexpr float kSpinOffDps = 360.f;
-constexpr float kSpinOnDps = 500.f;
+// Sit spins turn slower than upright ones. 450 keeps the failed sit spin of
+// session 3 log 6 (400-640 dps), and no other log gains a spin.
+constexpr float kSpinOnDps = 450.f;
 constexpr int kSpinOnN = kFs;          // 1.0 s
 constexpr int kSpinOffN = 3 * kFs / 10;  // 0.3 s
 constexpr int kSpinSmoothN = kFs / 5;  // 0.2 s
 
 constexpr float kJumpG = 6.f;
+// A landing is an impact: the 50 Hz high-pass of |a| jumps by several g.
+// Real landings reach 2.4-18 g. The centripetal |a| of a spin also crosses
+// 6 g, but smoothly, at 0.01-0.03 g of high-pass.
+constexpr float kImpactSharpG = 1.f;
+constexpr int kImpactSharpN = 10;  // 20 ms before the peak
 constexpr int kJumpDistance = kFs / 20;  // 50 ms
 constexpr float kJumpAngleMin = 250.f;
 constexpr float kJumpAngleMax = 500.f;
 constexpr int kJumpAngleN = 4 * kFs / 5;  // 0.8 s
+// Impacts closer than this are one jump. The strongest one is the landing:
+// takeoff hits and the run-out stay below it.
 constexpr int kJumpCluster = 3 * kFs / 2;  // 1.5 s
-constexpr int kJumpReplace = kFs / 2;      // 0.5 s
 constexpr int kJumpDelay = 5 * kFs / 2;    // 2.5 s, landing window
 constexpr float kSpinExcludePre = 0.5f;
-constexpr float kSpinExcludePost = 1.5f;
+// After a spin the skater needs strokes before a jump. Putting the free foot
+// down while leaving a spin is not a jump; seen up to 3.1 s after the spin end.
+constexpr float kSpinExcludePost = 3.5f;
 
 constexpr int kLandStart = 2 * kFs / 5;  // 0.4 s, the landing shock is over
 constexpr int kLandEnd = kFs;            // 1.0 s, before the exit strokes
@@ -43,7 +57,32 @@ constexpr float kTakeContactG = 0.5f;
 constexpr int kTakeLook = kFs;  // 1.0 s before landing
 constexpr int kTakeGap = 3 * kFs / 25;  // 120 ms, a blade hit must reach the rotation
 constexpr int kTakeSmooth = kFs / 20;   // 50 ms, a short gyro spike is not the jump peak
+constexpr int kAirLook = 7 * kFs / 5;   // 1.4 s, longest skate airtime searched
+// Case A: the instrumented skate left the ice last, so its airtime is the
+// flight. Single jumps fly under 0.6 s. Longer airtime means the skate was
+// already in the air before the takeoff (waltz, salchow): case B, 0.8-1.4 s.
+constexpr int kAirMaxA = 13 * kFs / 20;  // 0.65 s
+// No airtime, no jump: the skate must leave the ice before it lands. The
+// shortest real jump of session 3 has 0.22 s; putting a foot down after a
+// spin or a turn has 0.03 s.
+constexpr float kAirMinS = 0.15f;
+constexpr float kFlightMinS = 0.1f;
+constexpr float kFlightMaxS = 0.65f;
 constexpr int kHist = 6 * kFs;  // 6 s, covers takeoff lookback plus the landing window
+
+// Falls: after the impact the skate lies on its side. The tilt is the angle
+// between gravity now (1 Hz low-pass) and the skate up direction, learnt on
+// calm samples. A landing keeps the skate on the blade.
+constexpr float kLpAlpha = 0.0125f;        // about 1 Hz at 500 Hz
+constexpr float kUpCalmLo = 0.8f;
+constexpr float kUpCalmHi = 1.2f;
+constexpr float kUpCalmW = 100.f;
+constexpr int kUpWarmN = 2 * kFs;          // 2 s of calm samples before the tilt counts
+constexpr float kUpBeta = 1.f / (15.f * kFsF);  // 15 s time constant
+constexpr float kFallTiltCos = 0.574f;     // 55 degrees
+constexpr int kFallFrom = kFs / 2;         // 0.5 s after the impact
+constexpr int kFallTo = 2 * kFs;           // 2.0 s after the impact
+constexpr float kFallFraction = 0.6f;
 
 constexpr float kChatterMaxW = 100.f;
 constexpr int kChatterN = kFs / 2;
@@ -56,6 +95,7 @@ constexpr float kGravity = 9.81f;
 constexpr int kMaxPauses = 16;
 constexpr int kMaxSpins = 16;
 constexpr int kMaxJumps = 32;
+constexpr int kMaxFalls = 16;
 constexpr int kMaxPending = 8;
 
 }  // namespace icesense
