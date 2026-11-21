@@ -60,7 +60,7 @@ struct Report {
   float stillS;
   int pauseCount;
   Pause pauses[kMaxPauses];
-  int pushes;
+  int pushes;  // pushes of the instrumented skate only, the other skate is not seen
   float pushPerMin;
   float pushLastPerMin;
   int spinCount;
@@ -69,11 +69,6 @@ struct Report {
   Jump jumps[kMaxJumps];
   int fallCount;
   Fall falls[kMaxFalls];
-  int chatterWindows;
-  float chatterMedian;
-  float chatterP25;
-  float chatterP75;
-  uint16_t chatterHist[kChatterBins];
   float heightMean;
   float heightStd;
   float heightSlope;
@@ -139,7 +134,6 @@ class Engine {
   float envelope(int index) const;
   float smoothW(int index) const;
   void score() ;
-  float percentile(float fraction) const;
 
   Report report_;
   bool finished_;
@@ -185,8 +179,6 @@ class Engine {
   float pauseStart_;
   bool heldActive_;
   int lastPush_;
-  int pushAt_[8];
-  int pushAtN_;
   int bucketN_;
   int bucketPushes_;
   int suppressPush_;
@@ -207,9 +199,6 @@ class Engine {
   int pendingN_;
   int lastImpact_;
 
-  int chatN_;
-  double chatSq_;
-  float chatWMax_;
 };
 
 int reportWriteJson(const Report& report, char* dest, int capacity);

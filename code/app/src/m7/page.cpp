@@ -52,18 +52,11 @@ h2 { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0 0 8px; 
 .track { height:8px; margin-top:10px; border-radius:99px; background:rgba(232,241,246,.08); }
 .track i { display:block; height:100%; border-radius:99px; background:var(--ice); }
 .track i.b { background:#ffe0b0; }
-.bins { display:grid; grid-template-columns:repeat(auto-fill,minmax(76px,1fr)); gap:6px; margin:10px 0 0; padding:0; list-style:none; }
-.bins li { min-width:0; padding:6px 7px; border-radius:10px; background:rgba(143,212,255,.06); border:1px solid var(--line); }
-.bins b { display:block; font-size:13px; }
-.bins span { display:block; color:var(--muted); font-size:10px; line-height:1.25; }
-.scale { display:flex; justify-content:space-between; gap:8px; margin-top:4px; color:var(--muted); font-size:11px; }
 .actions { display:grid; gap:10px; margin-top:18px; }
 #start, #newer { background:var(--ice); color:#08202c; border-color:var(--ice); font-weight:650; }
 .banner { margin-top:14px; padding:12px 14px; border-radius:12px; background:rgba(143,212,255,.12); color:var(--ice-2); }
 .axis { display:grid; grid-template-columns:18px 1fr; gap:8px; margin-top:6px; }
 .axis b { font-variant-numeric:tabular-nums; }
-.hist { display:flex; align-items:flex-end; gap:2px; height:72px; margin-top:12px; padding-top:4px; border-bottom:1px solid var(--line); }
-.hist i { flex:1 1 0; min-width:0; display:block; background:linear-gradient(#d8f3ff,#8fd4ff); border-radius:2px 2px 0 0; }
 a { color:var(--ice); }
 .group { margin:22px 4px 0; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
 </style>
@@ -106,12 +99,11 @@ const specs = [
   [0, "1 Active and still", "ok"],
   [2, "3 Spins", "ok"],
   [3, "4 Jumps", "ok"],
-  [5, "6 Chatter", "ok"],
-  [6, "7 Flight and height", "ok"],
-  [1, "2 Push cadence", "try"],
+  [6, "6 Flight and height", "ok"],
+  [1, "2 Push cadence, instrumented skate", "try"],
   [4, "5 Landing", "try"],
-  [7, "8 Turns and rpm", "try"],
-  [8, "9 Consistency", "try"]
+  [7, "7 Turns and rpm", "try"],
+  [8, "8 Consistency", "try"]
 ];
 let snap = {};
 let report = null;
@@ -186,29 +178,6 @@ function jumpBody(r) {
   return "<p class='hint'>One box per jump. Case A: the instrumented skate left the ice last, so its time off the ice is the flight. Case B (waltz, salchow): that skate was already in the air at the takeoff, so flight, height and turns cannot be measured from it.</p><div class='stats'>" +
     stat(String(jumps.length), "Jumps") + stat(String(falls.length), "Falls") + "</div>" + fallList + (items || "<p class='empty'>No jumps.</p>");
 }
-function chatterBody(r) {
-  const c = r.chatter || {};
-  const hist = c.hist || [];
-  const peak = hist.reduce((m, v) => Math.max(m, Number(v) || 0), 0);
-  const bars = hist.map(v => {
-    const h = peak > 0 ? Math.round(64 * (Number(v) || 0) / peak) : 0;
-    return "<i style='height:" + h + "px'></i>";
-  }).join("");
-  const bins = hist.map((v, i) => {
-    const lo = (i * 0.05).toFixed(2);
-    const label = i === hist.length - 1 ? "≥ " + lo + " g" : lo + "–" + ((i + 1) * 0.05).toFixed(2) + " g";
-    return "<li><b class='num'>" + (Number(v) || 0) + "</b><span>" + label + "</span></li>";
-  }).join("");
-  const chart = hist.length
-    ? "<div class='hist'>" + bars + "</div><div class='scale'><span>0 g</span><span>0.80 g</span><span>≥ 1.55 g</span></div><ul class='bins'>" + bins + "</ul>"
-    : "<p class='empty'>No glide windows.</p>";
-  return "<p class='hint'>Blade chatter on glides. Median and quartiles, then every 0.05 g bin of high-pass RMS. The last bin collects 1.55 g and above. The count is the number of 0.5 s windows.</p><div class='stats'>" +
-    stat(String(c.windows || 0), "Glide windows") +
-    stat(num(c.median, 4) + " g", "Median RMS") +
-    stat(num(c.p25, 4) + " g", "25th percentile") +
-    stat(num(c.p75, 4) + " g", "75th percentile") +
-    "</div>" + chart;
-}
 function flightBody(r) {
   const jumps = r.jumps || [];
   const maxFlight = jumps.reduce((m, j) => j.case === "A" ? Math.max(m, Number(j.flight_s) || 0) : m, 0);
@@ -269,12 +238,12 @@ function draw() {
     return head + ", slope " + line;
   }
   const blocks = {
-    1: (r.pushes || 0) + " pushes, " + num(r.push_per_min, 1) + " / min on active time, last 10 s " + num(r.push_last_per_min, 1),
+    1: (r.pushes || 0) + " pushes by the instrumented skate, " + num(r.push_per_min, 1) + " / min on active time, last 10 s " + num(r.push_last_per_min, 1) + ". The other skate is not counted: with alternating feet the real total is about twice as many.",
     4: "Extra impacts above 6 g between 0.4 s and 1 s after the landing. Later strokes are not counted.",
     7: "Turns in flight run from takeoff to landing, case A jumps only. Turns before takeoff are the 0.8 s on the ice before the blade leaves, and they do not include the flight. Spin turns are on each spin row.",
     8: trend("Height", k.height_n, k.height_mean, k.height_std, k.height_slope, "cm") + ". " + trend("Landing", k.quality_n, k.quality_mean, k.quality_std, k.quality_slope, "extra impacts")
   };
-  const reliableBody = { 0: activeBody, 2: spinBody, 3: jumpBody, 5: chatterBody, 6: flightBody };
+  const reliableBody = { 0: activeBody, 2: spinBody, 3: jumpBody, 6: flightBody };
   function textCard(spec) {
     return card(spec[1], spec[2], "<p class='num'>" + blocks[spec[0]] + "</p>");
   }

@@ -18,7 +18,7 @@
 
 Il pattino del piede di atterraggio porta l'IMU, sempre nella stessa posizione e con lo stesso orientamento: destro per chi ruota in senso antiorario, sinistro per chi ruota in senso orario. Gli atleti di riferimento sono di livello club, con salti singoli e doppi e trottole sotto i $333\text{ rpm}$.
 
-Durante l'allenamento si calcolano le nove misure sotto. Le soglie si confrontano sui quadrati ($|\omega|^2$, $|a|^2$); la radice si calcola solo sugli eventi. I valori di soglia sono iniziali e si tarano sul dataset. Il campionamento di riferimento è $500\text{ Hz}$.
+Durante l'allenamento si calcolano le otto misure sotto. Le soglie si confrontano sui quadrati ($|\omega|^2$, $|a|^2$); la radice si calcola solo sugli eventi. I valori di soglia sono iniziali e si tarano sul dataset. Il campionamento di riferimento è $500\text{ Hz}$.
 
 In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{--}10\text{ cm}$): a 5 giri/s il pattino subisce circa $5g$ di accelerazione centripeta. L'accelerometro non satura, ma non scende mai a $0g$, quindi l'altezza non si ricava dalla caduta libera. Lo stacco avviene sul pattino strumentato solo in loop, toe loop, flip e lutz. In Axel e Salchow quel pattino è già in aria.
 
@@ -32,10 +32,9 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
         3               & Rilevamento e durata delle trottole       & Affidabile            & --                  \\
         4               & Conteggio dei salti                       & Affidabile            & 3                   \\
         5               & Qualità dell'atterraggio                  & Approssimata          & 4                   \\
-        6               & Indice di chatter della lama              & Approssimata          & 2                   \\
-        7               & Tempo di volo e altezza del salto         & Approssimata          & 4                   \\
-        8               & Giri per salto, giri e rpm delle trottole & Approssimata          & 3, 7                \\
-        9               & Indice di costanza e affaticamento        & Approssimata          & 5, 7                \\
+        6               & Tempo di volo e altezza del salto         & Approssimata          & 4                   \\
+        7               & Giri per salto, giri e rpm delle trottole & Approssimata          & 3, 6                \\
+        8               & Indice di costanza e affaticamento        & Approssimata          & 5, 6                \\
         \bottomrule
     \end{tabularx}
 \end{center}
@@ -82,14 +81,7 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
               \item \textbf{Verifica:} l'indice separa gli atterraggi puliti da step-out e cadute annotati nel dataset.
           \end{itemize}
 
-    \item \textbf{6. Indice di chatter della lama.}
-          \begin{itemize}
-              \item Si considerano solo le scivolate: finestra attiva, nessun picco di spinta da almeno $1\text{ s}$ e $|\omega| < 100\text{ dps}$. Si applica un passa-alto a $50\text{ Hz}$ e si calcola l'RMS su $0.5\text{ s}$. La banda utile è circa $50\text{--}218\text{ Hz}$.
-              \item \textbf{Output:} RMS medio e distribuzione per sessione.
-              \item È un confronto tra sessioni dello stesso atleta e dello stesso montaggio, non una misura assoluta del filo.
-          \end{itemize}
-
-    \item \textbf{7. Tempo di volo e altezza del salto.}
+    \item \textbf{6. Tempo di volo e altezza del salto.}
           \begin{itemize}
               \item \textbf{Atterraggio ($t_L$):} primo campione in cui $|a|$ supera $3g$ subito prima del picco di urto. Risoluzione $1/500\text{ Hz} = 2.0\text{ ms}$.
               \item \textbf{Stacco ($t_T$), caso A (loop, toe loop, flip, lutz):} il pattino strumentato lascia il ghiaccio per ultimo. $t_T$ è l'ultimo campione con energia sopra $50\text{ Hz}$ (contatto della lama) prima del picco di rotazione.
@@ -101,7 +93,7 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
               \item \textbf{Verifica:} almeno dieci salti per caso, confrontati con il video; errore medio e deviazione standard separati per A e B.
           \end{itemize}
 
-    \item \textbf{8. Giri per salto, giri e rpm delle trottole.}
+    \item \textbf{7. Giri per salto, giri e rpm delle trottole.}
           \begin{itemize}
               \item Si stima l'asse di rotazione come direzione media $\hat{u}$ di $\vec{\omega}$ durante il volo e si integra la componente lungo quell'asse:
                     \[N = \frac{1}{360}\sum_{k} (\vec{\omega}_k \cdot \hat{u})\,\Delta t\]
@@ -111,11 +103,11 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
               \item \textbf{Verifica:} conteggio dei giri sul video.
           \end{itemize}
 
-    \item \textbf{9. Indice di costanza e affaticamento.}
+    \item \textbf{8. Indice di costanza e affaticamento.}
           \begin{itemize}
               \item A ogni salto si aggiornano, in tempo costante, media e varianza di altezza e qualità dell'atterraggio, insieme a una regressione lineare rispetto all'ordine del salto nella sessione.
               \item \textbf{Output:} media, deviazione standard e pendenza del trend per sessione.
-              \item Eredita l'errore delle misure 5 e 7. Ha senso come confronto tra sessioni, non sul singolo salto.
+              \item Eredita l'errore delle misure 5 e 6. Ha senso come confronto tra sessioni, non sul singolo salto.
           \end{itemize}
 \end{itemize}
 
@@ -123,7 +115,7 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
 \begin{itemize}[leftmargin=*]
     \item \textbf{Potenza di stacco.} Il pattino strumentato stacca solo in parte dei salti e il picco di spinta può superare i $16g$.
     \item \textbf{Cadute dall'orientamento del pattino.} Entrano solo come qualità bassa nella misura 5.
-    \item \textbf{Giri dal magnetometro.} I giri si integrano dal giroscopio, misura 8.
+    \item \textbf{Giri dal magnetometro.} I giri si integrano dal giroscopio, misura 7.
 \end{itemize}
 
 \end{document}

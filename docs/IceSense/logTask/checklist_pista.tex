@@ -28,7 +28,7 @@ rispetto a \texttt{piano\_progetto\_portenta\_h7}}
 
 Questa sessione serve al dataset. Il firmware attuale scrive solo \texttt{session.bin}: non calcola statistiche e i tre colpi di punta non chiudono il log. Lo stop si fa dalla pagina, finché il Wi-Fi resta raggiungibile. Il video, a log già affidabile, è la verità su cui si tarano gli step 2--10.
 
-Questa prova si fa a \(1000\,\mathrm{Hz}\), per vedere il file e la FIFO a quella frequenza. Un log vuoto copre circa 21 minuti. Si tiene la sessione sotto i 18: se manca tempo si tagliano serie, step-out e filo rumoroso, non il fermo, lo scorrimento e le spinte.
+Questa prova si fa a \(1000\,\mathrm{Hz}\), per vedere il file e la FIFO a quella frequenza. Un log vuoto copre circa 21 minuti. Si tiene la sessione sotto i 18: se manca tempo si tagliano serie e step-out, non il fermo, lo scorrimento e le spinte.
 
 \section*{Prima di entrare}
 
@@ -129,13 +129,6 @@ Nessuna caduta cercata. Se ne è già uscito uno prima, questa riga si salta e s
 
 \begin{itemize}
   \boxitem «Step-out. Un atterraggio aperto, su un salto facile.»
-\end{itemize}
-
-\subsection*{11. Filo rumoroso}
-Stessa velocità del filo pulito.
-
-\begin{itemize}
-  \boxitem «Filo rumoroso. Un rettilineo dove gratti. Nell'ultimo secondo niente spinte e niente giro.»
 \end{itemize}
 
 \section*{Chiusura}

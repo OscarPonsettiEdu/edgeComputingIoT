@@ -58,7 +58,7 @@ Two PlatformIO environments. `portenta_h7_m7` is Wi-Fi and the phone page. `port
 | `synthetic_test/` | Sample `session.bin` and `session.csv` |
 | `firstRealLog/` | First on-ice recordings and the analysis notebook |
 
-`firstRealLog/` is the real dataset. Sessions 1 and 2 are the first captures (`session.bin`, the CSV, and a plot). Session 3 is the one that works through the on-ice checklist in `docs/IceSense/logTask/checklist_pista.pdf`: still, slow and clean edge, strokes, toe stops and toe picks that are not jumps, the mid-session stop, upright and low spins, loop, toe loop, waltz, salchow, the repeated series, and the noisy edge. The nine logs are named in `session3/sequenza.txt`; the last two are extra spins. `Analysis/analysis.ipynb` is the measure-by-measure analysis of that session, checked against the matching videos. The videos stay in `videoPattinaggio/` on the machine that filmed them and are not in git.
+`firstRealLog/` is the real dataset. Sessions 1 and 2 are the first captures (`session.bin`, the CSV, and a plot). Session 3 is the one that works through the on-ice checklist in `docs/IceSense/logTask/checklist_pista.pdf`: still, slow and clean edge, strokes, toe stops and toe picks that are not jumps, the mid-session stop, upright and low spins, loop, toe loop, waltz, salchow, and the repeated series. The nine logs are named in `session3/sequenza.txt`; the last two are extra spins. `Analysis/analysis.ipynb` is the measure-by-measure analysis of that session, checked against the matching videos. The videos stay in `videoPattinaggio/` on the machine that filmed them and are not in git.
 
 ## Portenta H7
 

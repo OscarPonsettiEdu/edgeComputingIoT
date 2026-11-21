@@ -57,29 +57,32 @@ The page reuses the logo, the style and the status bar of the logger page.
 
 **Removed:** everything about the log file: the log minutes, the rate, stop, download and delete of `session.bin`.
 
-The metrics are the nine in `docs/IceSense/piano_progetto_portenta_h7.tex`:
+The metrics are the eight in `docs/IceSense/piano_progetto_portenta_h7.tex`:
 
 | # | Metric |
 | --- | --- |
 | 1 | Active and still time |
-| 2 | Push cadence |
+| 2 | Push cadence of the instrumented skate |
 | 3 | Spin detection and duration |
 | 4 | Jump count |
 | 5 | Landing quality |
-| 6 | Blade chatter index |
-| 7 | Flight time and jump height |
-| 8 | Turns per jump, spin turns and rpm |
-| 9 | Consistency and fatigue index |
+| 6 | Flight time and jump height |
+| 7 | Turns per jump, spin turns and rpm |
+| 8 | Consistency and fatigue index |
 
 ## Sampling
 
-The app samples at 500 Hz. At that rate the gyroscope bandwidth is 176 Hz, the same setting used at 1000 Hz, and the accelerometer bandwidth is 218 Hz. Every metric fits in that band. The 50 Hz high-pass used for blade chatter and for the case-A takeoff still has room up to 218 Hz.
+The app samples at 500 Hz. At that rate the gyroscope bandwidth is 176 Hz, the same setting used at 1000 Hz, and the accelerometer bandwidth is 218 Hz. Every metric fits in that band. The 50 Hz high-pass that finds blade contact (impact sharpness, skate airtime) still has room up to 218 Hz.
 
 250 Hz is the lowest rate that still leaves a band above 50 Hz (accelerometer bandwidth 99 Hz). At 100 Hz the accelerometer filter stops at 45 Hz, so that high-pass has nothing left to measure.
 
 ## The report
 
 The M7 updates the report while the training runs. It keeps running totals and one record per event (spin, jump, fall), not the samples. The report survives a power loss, and the page reads it after the three taps. A new training session deletes it.
+
+### Pushes
+
+The sensor sees only the pushes of the skate it is mounted on. In session 3 (log 3-4-5) it counts 5-6, 6 and 9 pushes where the notes count about 10, 10 and 14 with both feet. The report keeps the measured count of the instrumented skate. Doubling it is not reliable: feet do not always alternate (crossovers, two pushes on the same foot), and even on the session 3 stretches it is 20-30% off.
 
 ### Jumps and falls
 
@@ -93,6 +96,7 @@ The rules are checked against the session 3 videos (`tools/session3.json`) and t
 - No jump is counted from 0.5 s before a spin to 4 s after it. A jump that falls inside a rotation still building up waits until that rotation either becomes a spin or stops.
 - **Case A** (loop, toe loop): the skate is off the ice for 0.65 s at most, so it took off last. The flight starts where the jump rotation starts. On video, a loop of 0.29–0.30 s comes out at 0.29–0.32 s. The height is shown only for flights between 0.1 and 0.65 s.
 - **Case B** (waltz, salchow): the skate is off the ice for 0.8–1.4 s, because it was already in the air before the takeoff. The takeoff happens on the other skate, so flight, height and turns are not measured. The report keeps the skate airtime.
+- **Spins** start above 360 dps and need 1 s above 415 dps. Once a run is a spin it lasts until the rotation drops below 290 dps, because sit spins slow down to 280-350 dps before the exit. On 21 spins from the three recaps the duration error is 0.45 s.
 - **Spin turns** add up the rotation in 1 s blocks, about one turn each, because the spin axis drifts in the skate frame. On ten spins with counted turns the mean error is 0.55 turns.
 - **Fall**: after the impact the skate lies on its side, more than 55° from its usual up direction, for most of the next 1.5 s. A fall is stored apart and is not a jump.
 

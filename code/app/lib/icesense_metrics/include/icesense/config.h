@@ -23,7 +23,10 @@ constexpr float kPushProminence = 2.5f;
 constexpr int kPushDistance = kFs / 4;  // 250 ms
 
 constexpr float kSpinOffDps = 360.f;
-// A run that already qualified as a spin ends below this lower rate.
+// A run that already qualified as a spin ends below this lower rate. Sit spins
+// slow down to 280-350 dps before the exit. On 21 spins from the recaps the
+// duration error drops from 0.72 to 0.45 s; the spin count stays right from
+// 240 to 360 and 290 is the middle of the 280-300 optimum.
 constexpr float kSpinStayDps = 290.f;
 // Sit spins and slow, travelling upright spins turn at 400-500 dps: the failed
 // sit spin of session 3 log 6, the 3-turn spin at 0:39 of session 1 (about
@@ -102,12 +105,6 @@ constexpr float kFallTiltCos = 0.574f;     // 55 degrees
 constexpr int kFallFrom = kFs / 2;         // 0.5 s after the impact
 constexpr int kFallTo = 2 * kFs;           // 2.0 s after the impact
 constexpr float kFallFraction = 0.6f;
-
-constexpr float kChatterMaxW = 100.f;
-constexpr int kChatterN = kFs / 2;
-constexpr int kChatterGap = kFs;  // no push in the previous 1 s
-constexpr int kChatterBins = 32;
-constexpr float kChatterBinWidth = 0.05f;  // 0 to 1.6 g
 
 constexpr float kGravity = 9.81f;
 

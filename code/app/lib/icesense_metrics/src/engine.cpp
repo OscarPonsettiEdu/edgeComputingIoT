@@ -118,8 +118,6 @@ void Engine::reset() {
   pauseStart_ = 0;
   heldActive_ = false;
   lastPush_ = -100000;
-  std::memset(pushAt_, 0, sizeof(pushAt_));
-  pushAtN_ = 0;
   bucketN_ = 0;
   bucketPushes_ = 0;
   suppressPush_ = 0;
@@ -132,9 +130,6 @@ void Engine::reset() {
   spinSat_ = false;
   pendingN_ = 0;
   lastImpact_ = -100000;
-  chatN_ = 0;
-  chatSq_ = 0;
-  chatWMax_ = 0;
 }
 
 void Engine::feed(const Sample* samples, int count) {
@@ -213,8 +208,6 @@ void Engine::onPush(int index) {
     return;
   }
   lastPush_ = index;
-  pushAt_[pushAtN_ % 8] = index;
-  ++pushAtN_;
   ++report_.pushes;
   ++bucketPushes_;
 }
@@ -707,39 +700,6 @@ void Engine::feed(const Sample& sample) {
     bucketPushes_ = 0;
   }
 
-  ++chatN_;
-  chatSq_ += static_cast<double>(hp) * hp;
-  if (w > chatWMax_) {
-    chatWMax_ = w;
-  }
-  if (chatN_ == kChatterN) {
-    bool pushed = false;
-    const int blockEnd = index + 1;
-    const int blockStart = blockEnd - kChatterN;
-    const int look = pushAtN_ < 8 ? pushAtN_ : 8;
-    for (int i = 0; i < look; ++i) {
-      const int at = pushAt_[(pushAtN_ - 1 - i) % 8];
-      if (at > blockStart - kChatterGap && at < blockEnd) {
-        pushed = true;
-      }
-    }
-    if (heldActive_ && !pushed && chatWMax_ < kChatterMaxW && !inSpin_) {
-      const float rms = static_cast<float>(std::sqrt(chatSq_ / kChatterN));
-      int bin = static_cast<int>(rms / kChatterBinWidth);
-      if (bin >= kChatterBins) {
-        bin = kChatterBins - 1;
-      }
-      if (bin < 0) {
-        bin = 0;
-      }
-      ++report_.chatterHist[bin];
-      ++report_.chatterWindows;
-    }
-    chatN_ = 0;
-    chatSq_ = 0;
-    chatWMax_ = 0;
-  }
-
   finalizeDue(index, false);
 }
 
@@ -796,24 +756,6 @@ void Engine::score() {
   }
 }
 
-float Engine::percentile(float fraction) const {
-  if (report_.chatterWindows <= 0) {
-    return 0;
-  }
-  int need = static_cast<int>(std::ceil(fraction * report_.chatterWindows));
-  if (need < 1) {
-    need = 1;
-  }
-  int cum = 0;
-  for (int i = 0; i < kChatterBins; ++i) {
-    cum += report_.chatterHist[i];
-    if (cum >= need) {
-      return (static_cast<float>(i) + 0.5f) * kChatterBinWidth;
-    }
-  }
-  return kChatterBins * kChatterBinWidth;
-}
-
 void Engine::finish() {
   if (finished_) {
     return;
@@ -836,9 +778,6 @@ void Engine::finish() {
   if (report_.activeS > 1.f && report_.pushes > 0) {
     report_.pushPerMin = report_.pushes * 60.f / report_.activeS;
   }
-  report_.chatterMedian = percentile(0.5f);
-  report_.chatterP25 = percentile(0.25f);
-  report_.chatterP75 = percentile(0.75f);
   score();
   report_.closed = true;
   finished_ = true;
@@ -877,12 +816,7 @@ int reportWriteJson(const Report& report, char* dest, int capacity) {
   for (int i = 0; i < report.fallCount; ++i) {
     buf.add("%s{\"t\":%.2f}", i ? "," : "", report.falls[i].t);
   }
-  buf.add("],\"chatter\":{\"windows\":%d,\"median\":%.4f,\"p25\":%.4f,\"p75\":%.4f,\"hist\":[",
-          report.chatterWindows, report.chatterMedian, report.chatterP25, report.chatterP75);
-  for (int i = 0; i < kChatterBins; ++i) {
-    buf.add("%s%u", i ? "," : "", static_cast<unsigned>(report.chatterHist[i]));
-  }
-  buf.add("]},");
+  buf.add("],");
   buf.add(
       "\"consistency\":{\"height_mean\":%.2f,\"height_std\":%.2f,\"height_slope\":%.3f,"
       "\"quality_mean\":%.2f,\"quality_std\":%.2f,\"quality_slope\":%.3f,\"height_n\":%d,\"quality_n\":%d}}",
