@@ -466,7 +466,7 @@ void Engine::onImpact(int index) {
     return;
   }
   const float angle = static_cast<float>(sum / kFsF);
-  if (angle < kJumpAngleMin || angle > kJumpAngleMax) {
+  if (angle < kJumpAngleMinB || angle > kJumpAngleMax) {
     return;
   }
   Hist at;
@@ -489,7 +489,12 @@ void Engine::onImpact(int index) {
   // run-out have the blade on the ice right before; they stay candidates only
   // for the fall check.
   int land = 0;
-  const bool landing = airtime(index, land) >= static_cast<int>(kAirMinS * kFsF);
+  const int air = airtime(index, land);
+  const bool landing = air >= static_cast<int>(kAirMinS * kFsF);
+  // The lower floor holds only for a case B landing: long airtime before it.
+  if (angle < kJumpAngleMin && !(landing && air > kAirMaxA)) {
+    return;
+  }
   if (pendingN_ > 0) {
     Pending& prev = pending_[pendingN_ - 1];
     const int gap = index - prev.index;

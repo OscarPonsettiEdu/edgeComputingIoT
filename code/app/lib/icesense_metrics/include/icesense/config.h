@@ -23,9 +23,10 @@ constexpr float kPushProminence = 2.5f;
 constexpr int kPushDistance = kFs / 4;  // 250 ms
 
 constexpr float kSpinOffDps = 360.f;
-// Sit spins turn slower than upright ones. 450 keeps the failed sit spin of
-// session 3 log 6 (400-640 dps), and no other log gains a spin.
-constexpr float kSpinOnDps = 450.f;
+// Sit spins and slow, travelling upright spins turn at 400-500 dps: the failed
+// sit spin of session 3 log 6, the 3-turn spin at 0:39 of session 1 (about
+// 430 dps). Sessions 1 and 3 stay right from 390 to 445; 415 is the middle.
+constexpr float kSpinOnDps = 415.f;
 constexpr int kSpinOnN = kFs;          // 1.0 s
 constexpr int kSpinOffN = 3 * kFs / 10;  // 0.3 s
 constexpr int kSpinSmoothN = kFs / 5;  // 0.2 s
@@ -37,7 +38,14 @@ constexpr float kJumpG = 6.f;
 constexpr float kImpactSharpG = 1.f;
 constexpr int kImpactSharpN = 10;  // 20 ms before the peak
 constexpr int kJumpDistance = kFs / 20;  // 50 ms
-constexpr float kJumpAngleMin = 250.f;
+// Rotation in the 0.8 s before the landing. A single (loop, toe loop) turns
+// at least 370 deg there; a waltz is half a turn and a bad takeoff loses more
+// (229 deg, session 1 at 0:18). Strokes, where the free foot is lifted and set
+// down, reach 248 deg with a short airtime but stay under 175 deg when the
+// foot is up as long as in a case B jump. So case B landings get a lower floor.
+// Both floors sit in the middle of the gap: 248-371 for A, 172-229 for B.
+constexpr float kJumpAngleMin = 300.f;
+constexpr float kJumpAngleMinB = 200.f;
 constexpr float kJumpAngleMax = 500.f;
 constexpr int kJumpAngleN = 4 * kFs / 5;  // 0.8 s
 // Impacts closer than this are one jump. The strongest one is the landing:
@@ -47,7 +55,7 @@ constexpr int kJumpDelay = 5 * kFs / 2;    // 2.5 s, landing window
 constexpr float kSpinExcludePre = 0.5f;
 // After a spin the skater needs strokes before a jump. Putting the free foot
 // down while leaving a spin is not a jump; seen up to 3.1 s after the spin end.
-constexpr float kSpinExcludePost = 3.5f;
+constexpr float kSpinExcludePost = 4.f;
 
 constexpr int kLandStart = 2 * kFs / 5;  // 0.4 s, the landing shock is over
 constexpr int kLandEnd = kFs;            // 1.0 s, before the exit strokes
