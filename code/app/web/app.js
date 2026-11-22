@@ -6,7 +6,7 @@ let C = {}, G = "12,40,70";
 function readTheme() {
   const cs = getComputedStyle(document.documentElement);
   const v = name => cs.getPropertyValue(name).trim();
-  C = { A:v("--c-a"), B:v("--c-b"), pre:v("--c-pre"), push:v("--c-push"), spin:v("--c-spin"), move:v("--c-push"), fall:v("--ink"), ink:v("--ink"), surface:v("--c-surface") };
+  C = { A:v("--c-a"), B:v("--c-b"), pre:v("--c-pre"), stride:v("--c-stride"), spin:v("--c-spin"), move:v("--c-stride"), fall:v("--ink"), ink:v("--ink"), surface:v("--c-surface") };
   G = v("--grid-rgb") || G;
 }
 readTheme();
@@ -42,7 +42,7 @@ const ICON = {
   jump:'<path d="M3 18C6 7 15 5 19 15" stroke-dasharray="2.5 3"/><path d="M15 15l4 1 1-4"/><path d="M15 20h7"/>',
   spin:'<path d="M12 12a1.5 1.5 0 1 1 1.5 1.5A3.5 3.5 0 1 1 15.5 9a6 6 0 1 1-8.2 8.2A8.5 8.5 0 1 1 20.4 10"/>',
   height:'<path d="M12 19V5M7 10l5-5 5 5"/><path d="M5 21h14"/>',
-  push:'<path d="M5 17l5-7M11 19l5-7M17 21l3-4"/>',
+  stride:'<path d="M5 17l5-7M11 19l5-7M17 21l3-4"/>',
   fall:'<path d="M7 7l10 10M17 7L7 17"/>',
   clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
   move:'<path d="M3 12h4l3-6 4 12 3-6h4"/>',
@@ -110,7 +110,7 @@ function heroBody(state, r, elapsed) {
   }
   if (state === "training") {
     return "<section class='score'>" + skater("spiral") + "<p class='kicker'>Training live</p><p class='big num'>" + mmss(elapsed) + "</p>" +
-      "<div class='stats'>" + stat("jump", N(c.jumps), "Jumps") + stat("spin", N(c.spins), "Spins") + stat("push", N(r.pushes), "Pushes") + "</div>" +
+      "<div class='stats'>" + stat("jump", N(c.jumps), "Jumps") + stat("spin", N(c.spins), "Spins") + stat("stride", N(r.strides), "Strides") + "</div>" +
       (N(c.falls) ? "<div class='minis'>" + mini("fall", N(c.falls), "Falls") + "</div>" : "") +
       (live ? "<button class='primary stop' id='stop' type='button'>Stop training</button>" : "") + "</section>";
   }
@@ -123,7 +123,7 @@ function heroBody(state, r, elapsed) {
     "<p class='big num'>" + mmss(r.dur_s) + "</p>" +
     "<div class='stats'>" + stat("jump", N(c.jumps), "Jumps") + stat("spin", N(c.spins), "Spins") +
     stat("height", tall ? num(tall, 1) : "–", "Best jump", tall ? "cm" : "") + "</div>" +
-    "<div class='minis'>" + mini("push", N(r.pushes), "Pushes") + mini("fall", N(c.falls), "Falls") + mini("move", movePct + "%", "Moving") + "</div>" +
+    "<div class='minis'>" + mini("stride", N(r.strides), "Strides") + mini("fall", N(c.falls), "Falls") + mini("move", movePct + "%", "Moving") + "</div>" +
     "<button class='secondary' id='newer' type='button'>New training</button></section>";
 }
 function stat(ic, value, label, unit) {
@@ -381,13 +381,13 @@ function turnsBody(jumps) {
     readout("turn", tips, "Tap a jump for its turns."), { beta: 1 });
 }
 
-function pushBody(r) {
+function strideBody(r) {
   const c = r.cadence || {};
   const n = c.n || [];
   const step = N(c.s) || 10;
   const dur = Math.max(N(r.dur_s) || n.length * step, 1);
-  const head = `<div class="pair num"><span><b>${N(r.pushes)}</b>pushes</span><span><b>${num(r.push_per_min, 1)}</b>per minute</span></div>`;
-  if (!n.length) return card("push", "Pushes", head, { beta: 1, aside: "sensor skate" });
+  const head = `<div class="pair num"><span><b>${N(r.strides)}</b>strides</span><span><b>${num(r.strides_per_min, 1)}</b>per minute</span></div>`;
+  if (!n.length) return card("stride", "Strides", head, { beta: 1, aside: "sensor skate" });
   const W = chartW(true), L = 28, R = 6, T = 8, PH = 96, H = T + PH + 20;
   const x = t => L + (W - L - R) * Math.min(t, dur) / dur;
   const len = i => i < n.length - 1 ? step : Math.max(dur - i * step, 1);
@@ -404,15 +404,15 @@ function pushBody(r) {
   const tips = [];
   n.forEach((v, i) => {
     const x0 = x(i * step), x1 = x(i * step + len(i));
-    s += vbar(x0 + 1, y(rate[i]), Math.max(x1 - x0 - 2, 1), T + PH - y(rate[i]), C.push);
+    s += vbar(x0 + 1, y(rate[i]), Math.max(x1 - x0 - 2, 1), T + PH - y(rate[i]), C.stride);
     s += `<rect data-k="cad" data-i="${i}" x="${x0}" y="${T}" width="${x1 - x0}" height="${PH}" fill="transparent"/>`;
-    tips.push(`<b>${mmss(i * step)}–${mmss(i * step + len(i))}</b>: ${pl(v, "push", "pushes")}, ${num(rate[i], 0)} per minute.`);
+    tips.push(`<b>${mmss(i * step)}–${mmss(i * step + len(i))}</b>: ${pl(v, "stride", "strides")}, ${num(rate[i], 0)} per minute.`);
   });
   s += `<text x="${L}" y="${H - 4}">0:00</text><text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle">${mmss(dur / 2)}</text><text x="${W - R}" y="${H - 4}" text-anchor="end">${mmss(dur)}</text>`;
-  return card("push", "Pushes", head + svg(W, H, "Pushes per minute over the training", s) +
-    "<p class='legend'><span><i style='background:" + C.push + "'></i>per minute, " + step + " s steps</span>" +
+  return card("stride", "Strides", head + svg(W, H, "Strides per minute over the training", s) +
+    "<p class='legend'><span><i style='background:" + C.stride + "'></i>per minute, " + step + " s steps</span>" +
     ((r.pauses || []).length ? "<span><i style='background:rgba(" + G + ",.18)'></i>pause</span>" : "") + "</p>" +
-    readout("cad", tips, "Tap a bar for its pushes."), { beta: 1, aside: "sensor skate" });
+    readout("cad", tips, "Tap a bar for its strides."), { beta: 1, aside: "sensor skate" });
 }
 
 function movingBody(r) {
@@ -446,7 +446,7 @@ function draw() {
   $("best").innerHTML = has ? bestBody(r) : "";
   $("metrics").innerHTML = has
     ? section("Overview") + "<div class='grid2'>" + jumpTypesBody(r) + spinsBody(r) + "</div>" + timelineBody(r) +
-      section("Details") + "<div class='grid2'>" + trendBody(r) + turnsBody(r.jumps || []) + pushBody(r) + movingBody(r) + "</div>" + everyJumpBody(r)
+      section("Details") + "<div class='grid2'>" + trendBody(r) + turnsBody(r.jumps || []) + strideBody(r) + movingBody(r) + "</div>" + everyJumpBody(r)
     : "";
   if ($("start")) $("start").onclick = () => { unlockVoice(); post("/start"); };
   if ($("stop")) $("stop").onclick = () => { if (confirm(snap.waiting === "1" ? "Cancel the training?" : "Stop the training?")) post("/stop"); };

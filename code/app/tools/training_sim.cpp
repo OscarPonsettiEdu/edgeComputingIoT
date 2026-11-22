@@ -87,9 +87,9 @@ int main(int argc, char** argv) {
     gEngine.feed(sample);
     drain(gEngine);
     if (tapEnd && taps.feed(tap)) {
-      // Same cut as the firmware: the pushes from the first tap on go.
+      // Same cut as the firmware: the strides confirmed from the first tap on go.
       const int first = gEngine.sampleCount() - 1 - taps.sinceFirst();
-      gEngine.dropPushesFrom(first - icesense::TapDetector::kCutMargin);
+      gEngine.dropStridesFrom(first - icesense::TapDetector::kCutMargin);
       std::printf("END %ld\n", index + 1);
       ended = true;
     }
@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
   gEngine.finish();
   drain(gEngine);
   const icesense::Report& r = gEngine.report();
-  std::printf("COUNTS jumps=%d spins=%d falls=%d pauses=%d pushes=%d dur=%.2f\n", r.jumpCount, r.spinCount,
-              r.fallCount, r.pauseCount, r.pushes, r.durationS);
+  std::printf("COUNTS jumps=%d spins=%d falls=%d pauses=%d strides=%d dur=%.2f\n", r.jumpCount, r.spinCount,
+              r.fallCount, r.pauseCount, r.strides, r.durationS);
   return 0;
 }

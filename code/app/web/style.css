@@ -4,15 +4,15 @@
   --ice:#1769c4; --ice-2:#d9f2ff; --ok:#0f8a5f; --warn:#8a5600; --danger:#c2412f;
   --chip-bg:rgba(246,250,253,.8); --banner-bg:#cbe2f6; --banner-ink:#0e4f94; --bad-bg:#f8dcd6; --tag-bg:#fbe7c2; --pill-bg:#f1d8e8; --pill-ink:#8d2a6a;
   --best-ic:linear-gradient(160deg,#e0eefa,#c7ddf2); --figure:#0c2236; --figure-op:.09;
-  --grid-rgb:12,40,70; --c-a:#0f9d6e; --c-b:#c8711d; --c-spin:#b83f8f; --c-push:#2a78d6; --c-pre:#a7b6c5; --c-surface:#f4f8fb;
-  --a:var(--c-a); --b:var(--c-b); --spin:var(--c-spin); --push:var(--c-push); }
+  --grid-rgb:12,40,70; --c-a:#0f9d6e; --c-b:#c8711d; --c-spin:#b83f8f; --c-stride:#2a78d6; --c-pre:#a7b6c5; --c-surface:#f4f8fb;
+  --a:var(--c-a); --b:var(--c-b); --spin:var(--c-spin); --stride:var(--c-stride); }
 @media (prefers-color-scheme:dark) {
   :root { --bg:#07111c; --bg-hi:#0e2134; --bg-lo:#050c15; --card:rgba(17,31,46,.8); --sunk:rgba(226,240,250,.05); --track:rgba(226,240,250,.08);
     --ink:#e4eef6; --title:#f2f8fc; --muted:#94a9bb; --faint:#6a8093; --line:rgba(226,240,250,.09); --shadow:rgba(0,0,0,.6);
     --ice:#7cc4ff; --ok:#6fd8a8; --warn:#ffd08a; --danger:#ff9b8e;
     --chip-bg:rgba(17,31,46,.8); --banner-bg:rgba(124,196,255,.14); --banner-ink:#cfe9ff; --bad-bg:rgba(255,155,142,.14); --tag-bg:rgba(255,208,138,.14); --pill-bg:rgba(213,81,129,.2); --pill-ink:#f3a9c6;
     --best-ic:linear-gradient(160deg,rgba(124,196,255,.18),rgba(124,196,255,.08)); --figure:#bfe3ff; --figure-op:.08;
-    --grid-rgb:226,240,250; --c-a:#199e70; --c-b:#c98500; --c-spin:#d55181; --c-push:#3987e5; --c-pre:#5d6f80; --c-surface:#13202e; }
+    --grid-rgb:226,240,250; --c-a:#199e70; --c-b:#c98500; --c-spin:#d55181; --c-stride:#3987e5; --c-pre:#5d6f80; --c-surface:#13202e; }
 }
 * { box-sizing:border-box; }
 body { margin:0; min-height:100vh; color:var(--ink); background-color:var(--bg); background-image:radial-gradient(110% 45% at 50% -8%,var(--bg-hi) 0%,transparent 70%),linear-gradient(180deg,var(--bg) 0%,var(--bg-lo) 100%); background-attachment:fixed; background-repeat:no-repeat; font:15px/1.45 -apple-system,"SF Pro Text","Avenir Next","Segoe UI",Roboto,sans-serif; -webkit-tap-highlight-color:transparent; }

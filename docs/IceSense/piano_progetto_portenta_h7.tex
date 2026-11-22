@@ -28,7 +28,7 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
         \textbf{Misura} & \textbf{Contenuto}                        & \textbf{Affidabilità} & \textbf{Dipende da} \\
         \midrule
         1               & Tempo attivo e tempo fermo                & Affidabile            & --                  \\
-        2               & Cadenza delle spinte                      & Affidabile            & 1                   \\
+        2               & Cadenza delle falcate (strides)           & Affidabile            & 1                   \\
         3               & Trottole: numero, durata, giri e rpm      & Affidabile            & --                  \\
         4               & Conteggio dei salti                       & Affidabile            & 3                   \\
         5               & Tempo di volo e altezza del salto         & Approssimata          & 4                   \\
@@ -49,10 +49,11 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
               \item \textbf{Verifica:} errore sul tempo attivo sotto il $5\%$ rispetto al video. Non ancora fatta: i recap non segnano le pause.
           \end{itemize}
 
-    \item \textbf{2. Cadenza delle spinte.}
+    \item \textbf{2. Cadenza delle falcate (strides).}
           \begin{itemize}
-              \item Filtro passa-banda $0.5\text{--}5\text{ Hz}$ su $|a|$, poi ricerca dei picchi sopra $2.5g$ con distanza minima di $250\text{ ms}$, solo nelle finestre attive. Le finestre di trottole e salti, misure 3 e 4, si escludono.
-              \item \textbf{Output:} spinte al minuto e numero totale di spinte del piede strumentato, più le spinte in blocchi di $10\text{ s}$ per il grafico della cadenza. Il sensore vede solo le spinte del suo pattino. Raddoppiarle non è affidabile: i piedi non alternano sempre, e sul log 3-4-5 l'errore è del $20\text{--}30\%$.
+              \item Appoggio della lama: $|a|$ sopra $50\text{ Hz}$ vibra a $0.5\text{--}3.5g$ mentre la lama scivola e resta vicino a $0$ col pattino in aria. Una falcata è un ciclo del pattino strumentato: appoggio, spinta, stacco e nuovo appoggio. Si conta quando un appoggio di almeno $0.5\text{ s}$ che finisce col pattino alzato, è seguito da un nuovo appoggio entro $2.5\text{ s}$, con il pattino che in aria ruota almeno a $120\text{ dps}$. Non conta se in mezzo atterra un salto o gira una trottola, solo nelle finestre attive.
+              \item Il vecchio passa-banda $0.5\text{--}5\text{ Hz}$ su $|a|$ contava due volte certi appoggi, ne saltava altri, e dipendeva dalla vibrazione: col filtro a $218\text{ Hz}$ della scheda la session 2 scendeva da $62$ a $34$ spinte. Le falcate restano $58$.
+              \item \textbf{Output:} falcate al minuto e numero totale di falcate (\texttt{strides}, \texttt{strides\_per\_min}), più le falcate in blocchi di $10\text{ s}$ per il grafico della cadenza. Non è il numero di spinte dei due piedi: il sensore vede solo il suo pattino e l'altro pattino non lascia una traccia propria. Raddoppiarle non è affidabile: i piedi non alternano sempre. Sul tratto rapido del log 3-4-5 escono $7$ falcate, $14$ spinte con i due piedi come negli appunti.
               \item \textbf{Verifica:} errore sotto il $10\%$ rispetto al conteggio sul video in almeno cinque sequenze.
           \end{itemize}
 
@@ -122,7 +123,7 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
 \begin{itemize}[leftmargin=*]
     \item Start sulla pagina arma la scheda. L'M4 campiona l'IMU ma non passa niente alle misure finché non sente tre colpi di punta: ciascuno sopra $12g$ (saturano i $16g$), a $0.3\text{--}0.9\text{ s}$ l'uno dall'altro con ritmo regolare. Prima del primo il pattino è calmo per $0.5\text{ s}$, tra un colpo e l'altro ruota poco, dopo il terzo resta calmo per $0.5\text{ s}$. L'allenamento parte $0.56\text{ s}$ dopo il terzo colpo, e il telefono lo annuncia a voce e con una vibrazione.
     \item La calma prima del primo colpo scarta i tre stop di punta della checklist, che arrivano da una scivolata. Sugli 11 log reali il rilevatore trova le tre sequenze vere (sessioni 1, 2 e l'inizio del log 1-2 della sessione 3) e nient'altro.
-    \item Altri tre colpi di punta chiudono l'allenamento, e il telefono lo annuncia. Le spinte che i colpi finali sembrano si tolgono dal report. Con ognuna delle tre sequenze vere aggiunta in coda a ciascuno degli 11 log, la fine scatta sui colpi e il report non cambia.
+    \item Altri tre colpi di punta chiudono l'allenamento, e il telefono lo annuncia. La falcata che il primo colpo finale può confermare si toglie dal report. Con ognuna delle tre sequenze vere aggiunta in coda a ciascuno degli 11 log, la fine scatta sui colpi e il report non cambia.
     \item Nella versione in uso il Wi-Fi resta acceso e anche Stop sulla pagina chiude l'allenamento. Nella versione prodotto il Wi-Fi si spegne sul ghiaccio e i colpi di punta sono l'unico modo per chiuderlo.
 \end{itemize}
 

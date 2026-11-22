@@ -29,9 +29,25 @@ constexpr int kStillWindows = 5;  // 10 s
 // |a| and |w| test reach 10-50 dps and dragged the bias by up to 24 dps.
 constexpr float kBiasStdDps = 6.f;
 
-constexpr float kPushProminence = 2.5f;
-constexpr int kPushDistance = kFs / 4;  // 250 ms
-// Pushes per bucket over the training, for the cadence chart. 180 buckets of
+// Strides from the blade contact. A stride is one cycle of the instrumented
+// skate: on the ice, push, lifted, set down again. The other skate is not
+// seen. |a| above 50 Hz rattles while the blade slides on the ice and stays
+// near 0 with the skate in the air or standing.
+constexpr float kContactAlpha = 0.05f;  // one-pole on |hp|, about 4 Hz
+constexpr float kContactOnG = 0.35f;
+constexpr float kContactOffG = 0.11f;
+constexpr int kContactLiftN = kFs / 5;  // 200 ms under kContactOffG: lifted
+// Shorter contacts are steps, toe stops and taps.
+constexpr int kStrokeMinContact = kFs / 2;  // 500 ms
+// Longer airs are a spin on the other foot, or standing still.
+constexpr int kStrokeMaxAir = 5 * kFs / 2;  // 2.5 s
+// The skate swings in the air between two strides: peak |w| 141-785 dps in log
+// 3-4-5. Standing still after a glide also silences the blade, at 93 dps.
+constexpr float kStrokeAirW = 120.f;
+// The set-down waits this long for a jump landing before the stride counts.
+constexpr int kStrokeConfirm = kFs / 4;  // 250 ms
+constexpr int kStrideDistance = kFs / 4;  // 250 ms
+// Strides per bucket over the training, for the cadence chart. 180 buckets of
 // 10 s hold 30 min; then pairs merge and the bucket doubles, so a longer
 // training still fits at a coarser step.
 constexpr int kCadenceN = 10 * kFs;

@@ -18,16 +18,6 @@ float turnsFrom(double sx, double sy, double sz, int samples) {
   return static_cast<float>(length / kFsF / 360.0);
 }
 
-void setPush(Biquad& b, int which) {
-  // butter(2, [0.5, 5], bandpass, fs=500), scipy sos
-  if (which == 0) {
-    b.set(7.6851165467e-04f, 1.5370233093e-03f, 7.6851165467e-04f, -1.9277693004e+00f,
-          9.3098913282e-01f);
-  } else {
-    b.set(1.f, -2.f, 1.f, -1.9915249935e+00f, 9.9157152241e-01f);
-  }
-}
-
 void setHp(Biquad& b, int which) {
   // butter(4, 50, highpass, fs=500)
   if (which == 0) {
@@ -80,12 +70,22 @@ void Engine::reset() {
   maCount_ = 0;
   maSum_ = 0;
   for (int i = 0; i < 2; ++i) {
-    setPush(push_[i], i);
-    push_[i].reset();
     setHp(hp_[i], i);
     hp_[i].reset();
   }
-  prevBp_ = prev2Bp_ = prevA_ = prev2A_ = 0;
+  prevA_ = prev2A_ = 0;
+  contactEnv_ = 0;
+  onIce_ = false;
+  lowN_ = 0;
+  contactStart_ = 0;
+  liftAt_ = -100000;
+  strokeOk_ = false;
+  strokeSpin_ = false;
+  strokeAt_ = 0;
+  strokeDown_ = 0;
+  confirmAt_ = -1;
+  lastLanding_ = -100000;
+  airWMax_ = 0;
   winN_ = 0;
   aSum_ = aSq_ = wSum_ = gxSum_ = gySum_ = gzSum_ = 0;
   gxSq_ = gySq_ = gzSq_ = 0;
@@ -96,13 +96,13 @@ void Engine::reset() {
   inactive_ = 0;
   pauseStart_ = 0;
   heldActive_ = false;
-  lastPush_ = -100000;
-  recentPushN_ = 0;
+  lastStride_ = -100000;
+  recentStrideN_ = 0;
   bucketN_ = 0;
   bucketLen_ = kCadenceN;
-  bucketPushes_ = 0;
+  bucketStrides_ = 0;
   report_.cadenceS = kCadenceN / kFsF;
-  suppressPush_ = 0;
+  suppressStride_ = 0;
   inSpin_ = false;
   spinStart_ = spinOn_ = spinBelow_ = 0;
   spinWMax_ = 0;
@@ -185,7 +185,7 @@ void Engine::closeWindow() {
   }
   if (active) {
     report_.activeS += 2.f;
-    report_.pushPerMin = report_.pushes * 60.f / report_.activeS;
+    report_.stridesPerMin = report_.strides * 60.f / report_.activeS;
     if (inactive_ >= kStillWindows) {
       const float duration = inactive_ * 2.f;
       report_.stillS += duration;
@@ -211,42 +211,85 @@ void Engine::closeWindow() {
   gxSq_ = gySq_ = gzSq_ = 0;
 }
 
-void Engine::onPush(int index) {
-  if (!heldActive_ || index < suppressPush_ || index - lastPush_ < kPushDistance) {
+void Engine::onStride(int index, int setDown) {
+  if (!heldActive_ || index < suppressStride_ || index - lastStride_ < kStrideDistance) {
     return;
   }
   if (inSpin_ && spinOn_ >= kSpinOnN) {
     return;
   }
-  lastPush_ = index;
-  ++report_.pushes;
-  ++bucketPushes_;
-  recentPush_[recentPushN_ % kRecentPushes] = index;
-  ++recentPushN_;
+  lastStride_ = index;
+  ++report_.strides;
+  ++bucketStrides_;
+  // dropStridesFrom() goes by the set-down: the first toe tap is the set-down
+  // that would confirm the lift-off before the taps.
+  recentStride_[recentStrideN_ % kRecentStrides] = setDown;
+  ++recentStrideN_;
 }
 
-void Engine::dropPushesFrom(int index) {
+// The skate is on the ice while the blade rattles. A stride is a contact of
+// at least kStrokeMinContact that ends with the push and the skate lifted,
+// followed by a set-down within kStrokeMaxAir. It counts kStrokeConfirm after the set-down,
+// at the lift-off sample, unless a jump landed in between or a spin ran.
+void Engine::trackContact(int index, float hp, float w) {
+  contactEnv_ += kContactAlpha * (std::fabs(hp) - contactEnv_);
+  if (inSpin_ && spinOn_ >= kSpinOnN) {
+    strokeSpin_ = true;
+  }
+  if (onIce_) {
+    if (contactEnv_ >= kContactOffG) {
+      lowN_ = 0;
+    } else if (++lowN_ == kContactLiftN) {
+      onIce_ = false;
+      liftAt_ = index - kContactLiftN + 1;
+      strokeOk_ = liftAt_ - contactStart_ >= kStrokeMinContact;
+      airWMax_ = 0;
+    }
+  } else if (w > airWMax_) {
+    airWMax_ = w;
+  }
+  if (!onIce_ && contactEnv_ > kContactOnG) {
+    onIce_ = true;
+    lowN_ = 0;
+    contactStart_ = index;
+    if (strokeOk_ && !strokeSpin_ && index - liftAt_ <= kStrokeMaxAir && airWMax_ >= kStrokeAirW) {
+      strokeAt_ = liftAt_;
+      strokeDown_ = index;
+      confirmAt_ = index + kStrokeConfirm;
+    }
+    strokeOk_ = false;
+    strokeSpin_ = false;
+  }
+  if (confirmAt_ >= 0 && index >= confirmAt_) {
+    confirmAt_ = -1;
+    if (lastLanding_ < strokeAt_) {
+      onStride(strokeAt_, strokeDown_);
+    }
+  }
+}
+
+void Engine::dropStridesFrom(int index) {
   const int open = n_ - bucketN_;  // first sample of the bucket still open
-  const int kept = recentPushN_ < kRecentPushes ? recentPushN_ : kRecentPushes;
+  const int kept = recentStrideN_ < kRecentStrides ? recentStrideN_ : kRecentStrides;
   for (int k = 0; k < kept; ++k) {
-    const int at = recentPush_[(recentPushN_ - 1 - k) % kRecentPushes];
+    const int at = recentStride_[(recentStrideN_ - 1 - k) % kRecentStrides];
     if (at < index) {
       break;
     }
-    --report_.pushes;
-    if (at >= open && bucketPushes_ > 0) {
-      --bucketPushes_;
+    --report_.strides;
+    if (at >= open && bucketStrides_ > 0) {
+      --bucketStrides_;
     } else if (report_.cadenceN > 0 && report_.cadence[report_.cadenceN - 1] > 0) {
       --report_.cadence[report_.cadenceN - 1];
     }
   }
-  recentPushN_ = 0;
+  recentStrideN_ = 0;
 }
 
 void Engine::closeBucket() {
-  report_.cadence[report_.cadenceN++] = static_cast<uint16_t>(bucketPushes_);
+  report_.cadence[report_.cadenceN++] = static_cast<uint16_t>(bucketStrides_);
   bucketN_ = 0;
-  bucketPushes_ = 0;
+  bucketStrides_ = 0;
   if (report_.cadenceN == kMaxCadence) {
     for (int i = 0; i < kMaxCadence / 2; ++i) {
       report_.cadence[i] = static_cast<uint16_t>(report_.cadence[2 * i] + report_.cadence[2 * i + 1]);
@@ -561,7 +604,8 @@ void Engine::onImpact(int index) {
         prev.peak = at.a;
         prev.landing = landing;
         if (landing) {
-          suppressPush_ = index + 2 * kFs;
+          suppressStride_ = index + 2 * kFs;
+          lastLanding_ = index;
         }
       }
       return;
@@ -578,7 +622,8 @@ void Engine::onImpact(int index) {
   added.described = false;
   ++pendingN_;
   if (landing) {
-    suppressPush_ = index + 2 * kFs;
+    suppressStride_ = index + 2 * kFs;
+    lastLanding_ = index;
   }
 }
 
@@ -637,10 +682,6 @@ void Engine::feed(const Sample& sample) {
   const float gz = sample.gz - biasZ_;
   const float a = mag3(sample.ax, sample.ay, sample.az);
   const float w = mag3(gx, gy, gz);
-  float bp = a;
-  for (int i = 0; i < 2; ++i) {
-    bp = push_[i].step(bp);
-  }
   float hp = a;
   for (int i = 0; i < 2; ++i) {
     hp = hp_[i].step(hp);
@@ -727,10 +768,6 @@ void Engine::feed(const Sample& sample) {
     }
   }
 
-  const bool pushPeak = prevBp_ > prev2Bp_ && prevBp_ >= bp && prevBp_ >= kPushProminence;
-  prev2Bp_ = prevBp_;
-  prevBp_ = bp;
-
   const bool impact = prevA_ > prev2A_ && prevA_ >= a && prevA_ > kJumpG &&
                       index - 1 - lastImpact_ >= kJumpDistance;
   prev2A_ = prevA_;
@@ -738,9 +775,7 @@ void Engine::feed(const Sample& sample) {
   if (impact) {
     onImpact(index - 1);
   }
-  if (pushPeak) {
-    onPush(index - 1);
-  }
+  trackContact(index, hp, w);
 
   ++winN_;
   aSum_ += a;
@@ -787,8 +822,8 @@ void Engine::finish() {
     closeBucket();
   }
   report_.durationS = n_ / kFsF;
-  if (report_.activeS > 1.f && report_.pushes > 0) {
-    report_.pushPerMin = report_.pushes * 60.f / report_.activeS;
+  if (report_.activeS > 1.f && report_.strides > 0) {
+    report_.stridesPerMin = report_.strides * 60.f / report_.activeS;
   }
   report_.closed = true;
   finished_ = true;
@@ -799,8 +834,8 @@ int reportWriteJson(const Report& report, uint32_t sid, int events, char* dest, 
   buf.add("{\"sid\":%lu,\"closed\":%s,\"dur_s\":%.2f,\"active_s\":%.2f,\"still_s\":%.2f,",
           static_cast<unsigned long>(sid), report.closed ? "true" : "false", report.durationS,
           report.activeS, report.stillS);
-  buf.add("\"pushes\":%d,\"push_per_min\":%.1f,\"cadence\":{\"s\":%.0f,\"n\":[", report.pushes,
-          report.pushPerMin, report.cadenceS);
+  buf.add("\"strides\":%d,\"strides_per_min\":%.1f,\"cadence\":{\"s\":%.0f,\"n\":[", report.strides,
+          report.stridesPerMin, report.cadenceS);
   for (int i = 0; i < report.cadenceN; ++i) {
     buf.add("%s%u", i ? "," : "", static_cast<unsigned>(report.cadence[i]));
   }

@@ -85,7 +85,7 @@ class Board:
             out.update(dur_s=round(now, 2), closed=self.phase() == "results",
                        active_s=round(float(self.full.get("active_s", 0)) * share, 2),
                        still_s=round(float(self.full.get("still_s", 0)) * share, 2),
-                       pushes=int(int(self.full.get("pushes", 0)) * share))
+                       strides=int(int(self.full.get("strides", 0)) * share))
             step = float(self.full.get("cadence", {}).get("s", 10)) or 10
             n = self.full.get("cadence", {}).get("n", [])
             out["cadence"] = {"s": step, "n": n[:int(now // step) + 1]}

@@ -72,9 +72,11 @@ struct Report {
   float durationS;
   float activeS;
   float stillS;
-  int pushes;  // pushes of the instrumented skate only, the other skate is not seen
-  float pushPerMin;
-  // Pushes in each bucket of cadenceS seconds from the start. The last bucket
+  // Cycles of the instrumented skate: on the ice, push, lifted, set down
+  // again. The other skate is not seen.
+  int strides;
+  float stridesPerMin;
+  // Strides in each bucket of cadenceS seconds from the start. The last bucket
   // may be shorter: it ends at durationS. Pairs merge when the array is full,
   // so any length fits.
   uint16_t cadence[kMaxCadence];
@@ -97,10 +99,11 @@ class Engine {
   void feed(const Sample& sample);
   void feed(const Sample* samples, int count);
   void finish();
-  // Three toe taps that end a training also pass the push filter. Call
-  // before finish() with the sample of the first tap: the pushes from there
-  // on are taken out of the total and of the cadence.
-  void dropPushesFrom(int index);
+  // Three toe taps that end a training: the first tap is a set-down, so it
+  // can confirm the lift-off before the taps as a stride. Call before
+  // finish() with the sample of the first tap: the strides confirmed from
+  // there on are taken out of the total and of the cadence.
+  void dropStridesFrom(int index);
   const Report& report() const { return report_; }
   // The next finished event, oldest first. Call after every feed and after
   // finish(): the outbox holds kOutbox events.
@@ -132,7 +135,8 @@ class Engine {
   void remember(const Hist& hist);
   bool recall(int index, Hist& hist) const;
   void closeWindow();
-  void onPush(int index);
+  void onStride(int index, int setDown);
+  void trackContact(int index, float hp, float w);
   void closeBucket();
   void onImpact(int index);
   void finalizeDue(int index, bool force);
@@ -159,10 +163,20 @@ class Engine {
   int maCount_;
   float maSum_;
 
-  Biquad push_[2];
   Biquad hp_[2];
-  float prevBp_;
-  float prev2Bp_;
+  // Blade contact of the instrumented skate, for the strides.
+  float contactEnv_;
+  bool onIce_;
+  int lowN_;
+  int contactStart_;
+  int liftAt_;
+  bool strokeOk_;    // the last contact may be a stride: long enough, no spin
+  bool strokeSpin_;  // a spin since the last set-down
+  int strokeAt_;     // lift-off of the stride waiting for its confirmation
+  int strokeDown_;   // the set-down that confirms it
+  int confirmAt_;
+  int lastLanding_;
+  float airWMax_;
   float prevA_;
   float prev2A_;
 
@@ -188,15 +202,15 @@ class Engine {
   int inactive_;
   float pauseStart_;
   bool heldActive_;
-  int lastPush_;
-  // The last pushes, for dropPushesFrom(). Three taps last about 1.5 s.
-  static constexpr int kRecentPushes = 8;
-  int recentPush_[kRecentPushes];
-  int recentPushN_;
+  int lastStride_;
+  // The last strides, for dropStridesFrom(). Three taps last about 1.5 s.
+  static constexpr int kRecentStrides = 8;
+  int recentStride_[kRecentStrides];
+  int recentStrideN_;
   int bucketN_;
   int bucketLen_;
-  int bucketPushes_;
-  int suppressPush_;
+  int bucketStrides_;
+  int suppressStride_;
 
   bool inSpin_;
   int spinStart_;

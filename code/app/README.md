@@ -74,9 +74,9 @@ Cancel before the three taps goes back to Ready, without a report. In the USB bu
 
 ### No limit on the training
 
-The report has no fixed lists. The engine keeps the totals (pauses, spins, jumps, falls, pushes, times) and hands out every finished event once. The firmware appends each event to `report.log` on the flash, 44 bytes each: the partition holds about 340 000. The summary (`report.evt`: totals, times, cadence) is a few hundred bytes, rewritten every 10 s and on every new spin or jump. After a power loss the totals are counted again from `report.log`, which is always ahead of the summary. The cadence keeps 180 buckets and merges pairs when full, so it fits any length too.
+The report has no fixed lists. The engine keeps the totals (pauses, spins, jumps, falls, strides, times) and hands out every finished event once. The firmware appends each event to `report.log` on the flash, 44 bytes each: the partition holds about 340 000. The summary (`report.evt`: totals, times, cadence) is a few hundred bytes, rewritten every 10 s and on every new spin or jump. After a power loss the totals are counted again from `report.log`, which is always ahead of the summary. The cadence keeps 180 buckets and merges pairs when full, so it fits any length too.
 
-The page reads the summary from `/report` every second and only the new events from `/events?from=N`, so neither the board nor the page grows with the training. On the computer, session 2 repeated ten times (72 min) gives exactly ten times its totals: 200 jumps, 50 spins, 10 pauses, 620 pushes. The 11 logs give the same events as before the change.
+The page reads the summary from `/report` every second and only the new events from `/events?from=N`, so neither the board nor the page grows with the training. On the computer, session 2 repeated ten times (72 min) gives exactly ten times its totals: 200 jumps, 50 spins, 10 pauses, 580 strides. The 11 logs give the same events as before the change.
 
 The report keeps only what the page uses. The landing quality, the old consistency index, the gyro bias and the peak rotation of a spin (it is the peak rpm times 6) are gone.
 
@@ -84,7 +84,7 @@ The report keeps only what the page uses. The landing quality, the old consisten
 
 | Record | Size | Written |
 | --- | --- | --- |
-| Summary (`report.evt`): times, pushes, cadence, totals | 408 bytes | rewritten every 10 s and on every new spin or jump |
+| Summary (`report.evt`): times, strides, cadence, totals | 408 bytes | rewritten every 10 s and on every new spin or jump |
 | Header (`report.sum`): open/closed, training id | 32 bytes | with the summary |
 | Event (`report.log`): one pause, spin, jump or fall | 44 bytes | appended once, when the event ends |
 
@@ -101,7 +101,7 @@ The fixed sizes left in the engine hold only what is in flight, never the number
 | --- | --- | --- | --- |
 | `kOutbox` | 16 | finished events waiting for flash | no: emptied after every sample, 1-2 at most arrive at once |
 | `kRecentSpins` | 4 | last spins, to drop the jumps next to a spin | no: a jump waits a few seconds, only the last spins matter |
-| `kMaxCadence` | 180 | push cadence buckets | no: when full, pairs merge |
+| `kMaxCadence` | 180 | stride cadence buckets | no: when full, pairs merge |
 | `kHist` | 6 s | sample history, for takeoff and landing | no: the window a jump needs |
 | `kMaxPending` | 32 | impacts waiting for their 2.5 s landing window | not on the logs: a few at a time. It was 8; 32 leaves room for many separate jumps inside one long rotation |
 
@@ -111,10 +111,10 @@ The board ran the USB build at 500 Hz, the sensor rate, and the computer ran the
 
 | Test | Board | Computer |
 | --- | --- | --- |
-| `session 1-2` (taps) + session 2 twice, 16.1 min, started by the three taps | start at 37.69 s of the log; 929.42 s of training; 40 jumps, 10 spins, 3 pauses, 0 falls, 127 pushes, 53 events | same, field by field: times, pushes, cadence, totals and every event |
+| `session 1-2` (taps) + session 2 twice, 16.1 min, started by the three taps | start at 37.69 s of the log; 929.42 s of training; 40 jumps, 10 spins, 3 pauses, 0 falls, 121 strides, 53 events. With the strides it ran again from the same sample, started by `ICESNEW` | same, field by field: times, strides, cadence, totals and every event |
 | Same log, 340 s sent without closing, then reboot | report open (page: interrupted), summary at 302 s of 302.3 s sent; totals counted again from `report.log`: 1 pause, 5 spins, 6 jumps, 12 events | the 12 events are the first 12 of the full run, unchanged |
 | Session 3 log 7, 67 s | 4 case A jumps, flights 0.32, 0.32, 0.29, 0.30 s | same as `tools/session3.json` |
-| Session 2 repeated ten times, 72 min | not run at 500 Hz (72 min) | 200 jumps, 50 spins, 10 pauses, 620 pushes: exactly ten times session 2 |
+| Session 2 repeated ten times, 72 min | not run at 500 Hz (72 min) | 200 jumps, 50 spins, 10 pauses, 580 strides: exactly ten times session 2 |
 
 The old caps were 32 jumps and 16 spins: the 16 min test passes the jump cap, the 72 min run passes both. After a power loss only the last moments of the summary are lost, at most 10 s; the events are written as they end, so none is lost.
 
@@ -136,7 +136,7 @@ python3 tools/web_preview.py --board 192.168.4.1  # local page, data from the re
 
 Open `http://localhost:8000`, edit a file in `web/`, reload. `web/sample_report.json` is a real report from the board (session 2 + session 3 logs 6 and 12, 10 min).
 
-**Layout.** The simple numbers come first: the scoreboard (time, jumps, spins, best jump, pushes, falls, time moving), then the best of the training, then the overview (jumps by type, spins, session timeline), then the details (height over time, turns per jump, pushes, moving and still, every jump). On a phone it is one column. From 960 px the scoreboard, the bests and the board sit on the left and the rest on the right; from 1200 px the cards pair up. Charts are drawn at the width of their card, so their text stays 12 px on any screen, and they redraw when the window changes size. The session timeline draws only the lanes with data and grows with them: loops and toe loops in one band, waltzes and salchows in another, two rows each at most; dots up to 40 jumps, thin ticks above.
+**Layout.** The simple numbers come first: the scoreboard (time, jumps, spins, best jump, strides, falls, time moving), then the best of the training, then the overview (jumps by type, spins, session timeline), then the details (height over time, turns per jump, strides, moving and still, every jump). On a phone it is one column. From 960 px the scoreboard, the bests and the board sit on the left and the rest on the right; from 1200 px the cards pair up. Charts are drawn at the width of their card, so their text stays 12 px on any screen, and they redraw when the window changes size. The session timeline draws only the lanes with data and grows with them: loops and toe loops in one band, waltzes and salchows in another, two rows each at most; dots up to 40 jumps, thin ticks above.
 
 **Look.** Two themes, light and dark, chosen by the phone or computer setting (`prefers-color-scheme`) and switched live when the setting changes; the chart colors are read from the theme. Light is rink ice, a pale blue-grey; dark is night blue. Cards are translucent over two large skater figures in the background, and the night-rink scoreboard carries one skater per state: arms up when ready, a glide while waiting for the taps, a spiral while training, a Biellmann spin with the results. The four silhouettes are SVG paths traced from reference images with OpenCV, in `web/index.html`. Chart colors: light blue, rose, teal, orange (palette check passed on the light card); dark the dark steps of the same hues, where rose and teal are close for color-blind eyes but never share a lane, and loops are full marks and waltzes rings.
 
@@ -153,7 +153,7 @@ The metrics are the seven in `docs/IceSense/piano_progetto_portenta_h7.tex`:
 | # | Metric |
 | --- | --- |
 | 1 | Active and still time |
-| 2 | Push cadence of the instrumented skate |
+| 2 | Stride cadence of the instrumented skate |
 | 3 | Spin detection, duration, turns, rpm, upright or sit |
 | 4 | Jump count and type: loop, toe loop, waltz, salchow |
 | 5 | Flight time and jump height |
@@ -198,11 +198,21 @@ The page counts the jumps per type, with the mean and best height of loops and t
 
 Metric 7, the fatigue index, now uses only the height of loops and toe loops, which is measured. The landing quality it used before is gone. The page computes it from the events, so it costs nothing on the board. It needs at least 6 of those jumps. It compares the mean height of the first third of them with the last third and draws a straight trend line (cm per 10 min). It also shows how much one jump differs from the next (the standard deviation of the heights), and calls a change smaller than half of that "about the same". On session 2: 12.6 cm on the first two, 12.3 cm on the last two, spread 1.7 cm, about the same. It stays experimental until a training with a real drop is recorded.
 
-### Pushes
+### Strides
 
-The sensor sees only the pushes of the skate it is mounted on. In session 3 (log 3-4-5) it counts 5-6, 6 and 9 pushes where the notes count about 10, 10 and 14 with both feet. The report keeps the measured count of the instrumented skate. Doubling it is not reliable: feet do not always alternate (crossovers, two pushes on the same foot), and even on the session 3 stretches it is 20-30% off.
+The report counts strides: one stride is one cycle of the instrumented skate, on the ice, push, lifted, set down again (`strides`, `strides_per_min`). The sensor sees only the skate it is mounted on, so this is not the number of pushes of both feet. Doubling it is not reliable: feet do not always alternate (crossovers, two pushes on the same foot). The other skate leaves no mark of its own either. The skate on the ice does dip about 0.8 g sideways after each set-down, but the same dip shows up in the middle of 82% of the contacts, often more than once.
 
-The report also keeps the pushes in 10 s buckets from the start (`cadence`), for the chart on the page. 180 buckets hold 30 min; after that, pairs merge and the bucket grows to 20 s, then 40 s, so any training fits. The last bucket ends at `dur_s`. This replaces the pushes of the last 10 s, which in a closed report only described the stop at the end of the training.
+A stride is found from the blade contact. While the blade slides, |a| above 50 Hz rattles at 0.5-3.5 g; with the skate in the air it stays near 0. The engine follows that envelope (one-pole on |hp|, about 4 Hz, on at 0.35 g, off at 0.11 g). After 200 ms under the off level the skate is lifted. A stride is a contact of at least 0.5 s that ends with the skate lifted, followed by a set-down within 2.5 s. It counts 250 ms after the set-down, at the lift-off sample, unless a jump landed in between or a spin ran.
+
+- Shorter contacts are steps, toe stops and taps.
+- Longer airs are a spin on the other foot: the left skate is in the air for 4-6 s in every spin of the logs.
+- In the air between two strides the skate swings: peak |w| 141-785 dps in log 3-4-5. Standing still after a glide also silences the blade, at 93 dps. So the air must reach 120 dps.
+
+In log 3-4-5 the fast stretch gives 7 strides 1.8-2.4 s apart, so 14 pushes with both feet, as in the notes (about 14). The other two stretches give 6 and 6 where the notes say about 10 pushes with both feet, but the 3-4-5 video is not aligned and the notes are rough counts.
+
+The old detector counted pushes as peaks of |a| band-passed at 0.5-5 Hz. It counted some contacts twice and missed others, 12 of its 62 pushes in session 2 fell within 1.5 s of a jump, and it counted pushes during the glide before a spin. It also depended on the vibration: with the board's 218 Hz accelerometer filter applied to the logs (recorded at 1 kHz with 420 Hz), session 2 went from 62 to 34. The stride count stays at 58, and 26-28 on log 3-4-5. Known limits: walking on the toe picks counts as strides, and a push that never lifts the skate is not seen. The 120 dps threshold rests on one stop, so session 2 moves between 58 and 71 strides from 120 down to 0 dps; a timed stretch of counted pushes on the ice would settle it.
+
+The report also keeps the strides in 10 s buckets from the start (`cadence`), for the chart on the page. 180 buckets hold 30 min; after that, pairs merge and the bucket grows to 20 s, then 40 s, so any training fits. The last bucket ends at `dur_s`. This replaces the pushes of the last 10 s, which in a closed report only described the stop at the end of the training.
 
 ### Turns per jump
 
@@ -255,7 +265,7 @@ The rule:
 - After the third tap the skate stays calm for 0.5 s, under the same 6 g and 200 dps. A fourth impact in that half second cancels the sequence.
 - The training starts at the end of that half second, 0.56 s after the third tap.
 
-The taps that end a training reach the metrics before the detector confirms them, half a second after the third. They pass the push filter, so the report would gain up to three pushes. When the taps end a training, the engine takes out the pushes from 0.1 s before the first tap on (`Engine::dropPushesFrom`). The M4 passes that sample to the M7 in `tapCut`. The taps never looked like a jump, a spin, a fall or a pause.
+The taps that end a training reach the metrics before the detector confirms them, half a second after the third. The first tap is a set-down, so it can confirm the lift-off before the taps as a stride. When the taps end a training, the engine takes out the strides confirmed by a set-down from 0.1 s before the first tap on (`Engine::dropStridesFrom`). It goes by the set-down, not by the lift-off, which comes before the taps. The M4 passes that sample to the M7 in `tapCut`. The taps never looked like a jump, a spin, a fall or a pause.
 
 The calm window before the first tap matters. The on-ice checklist has "three toe stops without turning" in the middle of the session. Those come out of a glide, so the skate turns and hits before them, and they do not pass. On the 11 real logs the detector finds the three sequences above and nothing else: no push, jump, spin, fall or toe stop.
 

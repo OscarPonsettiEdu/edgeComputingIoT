@@ -1,6 +1,6 @@
 # edgeComputingIoT
 
-Group project 2026-2027 IoT. IceSense measures a figure skating training with an MPU-6886 on the skate and a Portenta H7. The training app (`code/app`) computes jumps, spins, falls, pushes and pauses on the board, and serves the results to the phone over the board's own Wi-Fi. Three toe taps on the ice start the training, and three more end it. `code/logger` is the earlier firmware that only recorded the raw samples. It was used to capture the logs in `log/`.
+Group project 2026-2027 IoT. IceSense measures a figure skating training with an MPU-6886 on the skate and a Portenta H7. The training app (`code/app`) computes jumps, spins, falls, strides and pauses on the board, and serves the results to the phone over the board's own Wi-Fi. Three toe taps on the ice start the training, and three more end it. `code/logger` is the earlier firmware that only recorded the raw samples. It was used to capture the logs in `log/`.
 
 ## Layout
 
@@ -36,7 +36,7 @@ Four PlatformIO environments: `portenta_h7_m4` and `portenta_h7_m7` with the sen
 | `src/m4/` | M4: MPU-6886 at 500 Hz, toe taps, sample ring to the M7 |
 | `src/m7/` | M7: Wi-Fi and page, metrics, report on the QSPI flash, USB input |
 | `src/common/shared.h` | Memory the two cores share |
-| `lib/icesense_metrics/` | The metrics engine: pauses, pushes, spins, jumps, falls |
+| `lib/icesense_metrics/` | The metrics engine: pauses, strides, spins, jumps, falls |
 | `lib/icesense_tap/` | The three toe taps detector |
 | `tools/inject_real_data.py` | Flashes the board. Replays logs over USB and checks the reports. |
 | `tools/stream_imu.py` | Plays a log as the sensor, for the test with the phone |
@@ -167,7 +167,7 @@ On the phone the page shows **Waiting for taps** until then. When the taps are r
 - The page must stay open, with the screen on. A locked phone or a page in the background stops the JavaScript, and nothing plays.
 - iPhones cannot vibrate from a web page, so they only beep and speak. A phone in silent mode may not speak.
 
-To finish, the skater stands still and taps three times again. Half a second after the third tap the board closes the report, and the phone beeps, says *"Stop training signal received"* and vibrates. **Stop training** on the page still works too. The taps that end a training are not counted in it: the pushes they look like are taken out of the report. Only a training that started with the taps ends with them. A replay started by `inject_real_data.py` ends only at the end of the file.
+To finish, the skater stands still and taps three times again. Half a second after the third tap the board closes the report, and the phone beeps, says *"Stop training signal received"* and vibrates. **Stop training** on the page still works too. The taps that end a training are not counted in it: the stride the first tap can confirm is taken out of the report. Only a training that started with the taps ends with them. A replay started by `inject_real_data.py` ends only at the end of the file.
 
 The detector is in `code/app/lib/icesense_tap`. The rules it uses are in `code/app/README.md` (section *Toe taps*).
 
@@ -293,7 +293,7 @@ The script compiles `lib/icesense_tap` and `lib/icesense_metrics` on the compute
 1. **Detector.** The reference is the start of `session3/"session 1-2.bin"`, third tap at 37.14 s. The detector must also find the taps at 11.60 s of session 1 and at 34.86 s of session 2, and nothing in the other logs: no jump, spin, push, fall or toe stop may pass as three taps.
 2. **End with the taps.**
    - **A.** Every real log is played as one training with the end by taps on. For the three logs that open with taps, the training starts after them. The end must never fire.
-   - **B.** The same 11 trainings, each with one of the three real tap sequences appended (33 cases). The end must fire on the appended taps, and the report must be the same as without them: no extra jump, spin, fall, pause or push.
+   - **B.** The same 11 trainings, each with one of the three real tap sequences appended (33 cases). The end must fire on the appended taps, and the report must be the same as without them: no extra jump, spin, fall, pause or stride.
 
 ```text
 1. Rilevatore: ogni sequenza di 3 tap in ogni log

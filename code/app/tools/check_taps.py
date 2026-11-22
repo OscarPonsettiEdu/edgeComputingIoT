@@ -14,7 +14,7 @@
    B. The same trainings with one of the three real tap sequences appended.
       The end must fire on it, 0.56 s after its third tap, and the report must
       be the same as without it: the taps must not add jumps, spins, falls,
-      pauses or pushes.
+      pauses or strides.
 
 Exit code 1 when a check fails.
 
@@ -51,7 +51,7 @@ CLIPS = {
     "session2": ("firstRealLog/session2/session2.bin", 33.0, 35.6, 34.86),
     "session 1-2": (REFERENCE, 35.5, 37.9, 37.14),
 }
-COUNTS = ("jumps", "spins", "falls", "pauses", "pushes")
+COUNTS = ("jumps", "spins", "falls", "pauses", "strides")
 
 
 def compiler() -> str:

@@ -4,8 +4,8 @@
  "dur_s": 597.92,
  "active_s": 562.0,
  "still_s": 16.0,
- "pushes": 91,
- "push_per_min": 9.7,
+ "strides": 91,
+ "strides_per_min": 9.7,
  "cadence": {
   "s": 10,
   "n": [

@@ -286,10 +286,10 @@ void trainMain() {
     const bool ended = feedSource() || gStopAsk;
     storeEvents();
     if (ended) {
-      // The taps that end a training also pass the push filter.
+      // The first tap that ends a training can confirm a stride.
       const int cut = endTapCut();
       if (cut >= 0) {
-        gEngine.dropPushesFrom(cut);
+        gEngine.dropStridesFrom(cut);
         gEndedByTaps = true;
       }
       gEngine.finish();
