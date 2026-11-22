@@ -122,11 +122,27 @@ Do not replay a log faster than real time to save time. The training thread has 
 
 ## Page
 
-The page reuses the logo, the style and the status bar of the logger page.
+The page is a normal web page in `web/`: `index.html`, `style.css` and `app.js`. `tools/build_page.py` inlines the stylesheet and the script into the HTML and writes `src/m7/page_data.h`, which the M7 serves at `/` in one request. PlatformIO runs it before every build (`extra_scripts` in `platformio.ini`), so the firmware always carries the current `web/` files. Do not edit `page_data.h`.
+
+To work on the page without flashing, `tools/web_preview.py` serves `web/` as it is and answers the board's requests:
+
+```
+python3 tools/web_preview.py                      # sample report, results
+python3 tools/web_preview.py <report.json>        # any full report, e.g. tools/reports/...
+python3 tools/web_preview.py --state waiting      # ready, waiting, training, results, interrupted
+python3 tools/web_preview.py --play 20            # replays the training 20x faster, as live
+python3 tools/web_preview.py --board 192.168.4.1  # local page, data from the real board
+```
+
+Open `http://localhost:8000`, edit a file in `web/`, reload. `web/sample_report.json` is a real report from the board (session 2 + session 3 logs 6 and 12, 10 min).
+
+**Layout.** The simple numbers come first: the scoreboard (time, jumps, spins, best jump, pushes, falls, time moving), then the best of the training, then the overview (jumps by type, spins, session timeline), then the details (height over time, turns per jump, pushes, moving and still, every jump). On a phone it is one column. From 960 px the scoreboard, the bests and the board sit on the left and the rest on the right; from 1200 px the cards pair up. Charts are drawn at the width of their card, so their text stays 12 px on any screen, and they redraw when the window changes size. The session timeline draws only the lanes with data and grows with them: loops and toe loops in one band, waltzes and salchows in another, two rows each at most; dots up to 40 jumps, thin ticks above.
+
+**Look.** Two themes, light and dark, chosen by the phone or computer setting (`prefers-color-scheme`) and switched live when the setting changes; the chart colors are read from the theme. Light is rink ice, a pale blue-grey; dark is night blue. Cards are translucent over two large skater figures in the background, and the night-rink scoreboard carries one skater per state: arms up when ready, a glide while waiting for the taps, a spiral while training, a Biellmann spin with the results. The four silhouettes are SVG paths traced from reference images with OpenCV, in `web/index.html`. Chart colors: light blue, rose, teal, orange (palette check passed on the light card); dark the dark steps of the same hues, where rose and teal are close for color-blind eyes but never share a lane, and loops are full marks and waltzes rings.
 
 **Kept:** the board info (M4 and M7 on/off, current activity), the reboot button and the small gyroscope feed.
 
-**Added:** the training metrics, a Start training button, a New training session button, and a power-off button.
+**Added:** the training metrics, a Start training button, a New training button, and a power-off button.
 
 **Start and end by toe taps:** after Start training the page shows *Waiting for taps*, and in the live build a Cancel button. When the board sees the three taps, the page beeps twice, says "Start training signal received" with a voice installed on the phone (the board has no internet) and vibrates. When three taps end the training it says "Stop training signal received" (the status field `tap_end`), not when Stop or the sender end it. The touch on Start training unlocks the sound, because browsers play none before the page is touched. The page must stay open with the screen on. iPhones do not vibrate from a web page. The page checks `/status` every second, so the announcement comes 1-1.5 s after the third tap.
 
