@@ -181,6 +181,16 @@ def main() -> None:
             close_open_training(port)
         wait_for_start(port)
         heard = stream(port, samples, path.name)
+        if not heard:
+            # Taps in the last block close the training just after it was sent.
+            deadline = time.time() + 1.5
+            while time.time() < deadline and "REPORT\n" not in heard:
+                heard += port.read(port.in_waiting or 1).decode("utf-8", "replace")
+            if "REPORT\n" in heard:
+                heard = heard[heard.index("REPORT\n") :]
+                print("\nTre tap di fine alla fine dello stream: la scheda ha chiuso l'allenamento.", flush=True)
+            else:
+                heard = ""
         if heard:
             report = wait_report(port, None, heard)
         else:
