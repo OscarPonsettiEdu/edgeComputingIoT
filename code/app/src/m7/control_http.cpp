@@ -107,12 +107,12 @@ bool readRequestLine(WiFiClient& client, char* line, size_t length) {
 void statusText(const HttpSnapshot& snapshot, char* dest, size_t length) {
   snprintf(dest, length,
            "state=%s\nm4=%d\nm7=1\nsensor=%d\nusb=%d\nlive=%d\nflash=%d\nwhoami=%u\noverflow=%lu\nfed=%lu\nerror=%s\n"
-           "raw=%d\nraw_bytes=%lu\nwaiting=%d\n",
+           "raw=%d\nraw_bytes=%lu\nwaiting=%d\ntap_end=%d\n",
            snapshot.state != nullptr ? snapshot.state : "ready", snapshot.m4 ? 1 : 0,
            snapshot.sensor ? 1 : 0, snapshot.usb ? 1 : 0, snapshot.live ? 1 : 0, snapshot.flash ? 1 : 0, snapshot.whoami,
            static_cast<unsigned long>(snapshot.overflow), static_cast<unsigned long>(snapshot.fed),
            snapshot.error != nullptr ? snapshot.error : "", snapshot.raw ? 1 : 0,
-           static_cast<unsigned long>(snapshot.rawBytes), snapshot.waiting ? 1 : 0);
+           static_cast<unsigned long>(snapshot.rawBytes), snapshot.waiting ? 1 : 0, snapshot.tapEnd ? 1 : 0);
 }
 
 void previewText(const HttpSnapshot& snapshot, char* dest, size_t length) {

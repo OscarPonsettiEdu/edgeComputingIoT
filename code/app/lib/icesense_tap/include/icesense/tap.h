@@ -30,6 +30,10 @@ class TapDetector {
   bool feed(const TapSample& sample);
   // Samples fed since the third tap of the last sequence that fired.
   int sinceFire() const { return fired_ ? n_ - 1 - taps_[2] : -1; }
+  // Samples fed since the first tap of the last sequence that fired.
+  int sinceFirst() const { return fired_ ? n_ - 1 - taps_[0] : -1; }
+  // The pushes can peak a little before the impact of the first tap.
+  static constexpr int kCutMargin = 50;  // 0.1 s
 
   static constexpr int kRateHz = 500;
 

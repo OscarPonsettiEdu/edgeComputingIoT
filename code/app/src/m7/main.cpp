@@ -38,6 +38,8 @@ volatile bool gLedStop = false;
 volatile int gState = kReady;
 volatile bool gDone = false;
 volatile bool gStopAsk = false;
+// The last training ended with three toe taps, for the phone announcement.
+volatile bool gEndedByTaps = false;
 // USB build: the next training waits for the three taps in the log, like the
 // sensor build. Only ICESNEW from the sender starts at once, for old logs.
 bool gWaitTaps = true;
@@ -237,12 +239,16 @@ void rememberRead(uint32_t index) {
 }
 
 // Feeds what arrived since the last wake. True when the source ended the
-// training: 'E' from the USB sender, or the toe taps in the product build.
+// training: 'E' from the USB sender, or three toe taps.
 bool feedSource() {
   if (kSourceUsb) {
     return usbPoll(gEngine, gTaps);
   }
   shareInvalidate(shareState(), 160);
+  // Read before the ring: the M4 raises it after its last sample, so the
+  // drain below still gets every sample up to the taps.
+  const bool taps = shareState()->taps != 0;
+  __DMB();
   const uint32_t write = shareState()->writeIndex;
   uint32_t read = shareCmd()->readIndex;
   if (read != write) {
@@ -256,11 +262,17 @@ bool feedSource() {
     }
     rememberRead(read);
   }
-  if (kLive) {
-    return false;
+  return taps;
+}
+
+// First sample of the toe taps that ended the training, minus a margin, or -1
+// when 'E' or Stop ended it.
+int endTapCut() {
+  if (kSourceUsb) {
+    return usbTapCut();
   }
   shareInvalidate(shareState(), 160);
-  return shareState()->taps != 0;
+  return shareState()->taps != 0 ? shareState()->tapCut : -1;
 }
 
 // Both sources run the same training: the report goes to flash every 10 s and
@@ -274,6 +286,12 @@ void trainMain() {
     const bool ended = feedSource() || gStopAsk;
     storeEvents();
     if (ended) {
+      // The taps that end a training also pass the push filter.
+      const int cut = endTapCut();
+      if (cut >= 0) {
+        gEngine.dropPushesFrom(cut);
+        gEndedByTaps = true;
+      }
       gEngine.finish();
       storeEvents();
       gReport = gEngine.report();
@@ -322,6 +340,7 @@ void beginTraining() {
   gStart = false;
   gDone = false;
   gStopAsk = false;
+  gEndedByTaps = false;
   gEngine.reset();
   gTaps.reset();
   std::memset(&gReport, 0, sizeof(gReport));
@@ -512,6 +531,7 @@ HttpSnapshot makeSnapshot() {
   snapshot.live = kLive;
   snapshot.flash = reportMounted();
   snapshot.waiting = gState == kTraining && (kSourceUsb ? usbWaiting() : gM4 && state->waiting != 0);
+  snapshot.tapEnd = gEndedByTaps;
   snapshot.whoami = gM4 ? static_cast<uint8_t>(state->whoami) : 0;
   snapshot.overflow = gM4 ? state->overflow : 0;
   snapshot.error = gError;

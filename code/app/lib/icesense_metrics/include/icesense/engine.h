@@ -45,9 +45,6 @@ struct Jump {
   float turns;
   float turnsPre;
   bool saturated;
-  // Spread of the rotation 0.4-1 s after the landing, in dps. Lower is cleaner.
-  float landIndex;
-  float landWinS;  // length of the landing window, shorter when a combination cuts it
 };
 
 struct Fall {
@@ -90,8 +87,7 @@ struct Report {
 };
 
 // Streaming metrics. The object is about 100 KB; keep it in static storage,
-// not on a thread stack. feed() is causal. finish() closes open events,
-// the landing impact count and the consistency lines.
+// not on a thread stack. feed() is causal. finish() closes the open events.
 class Engine {
  public:
   Engine();
@@ -99,6 +95,10 @@ class Engine {
   void feed(const Sample& sample);
   void feed(const Sample* samples, int count);
   void finish();
+  // Three toe taps that end a training also pass the push filter. Call
+  // before finish() with the sample of the first tap: the pushes from there
+  // on are taken out of the total and of the cadence.
+  void dropPushesFrom(int index);
   const Report& report() const { return report_; }
   // The next finished event, oldest first. Call after every feed and after
   // finish(): the outbox holds kOutbox events.
@@ -123,7 +123,6 @@ class Engine {
     float angle;
     float peak;
     bool landing;
-    int takeoff;  // sample where the instrumented skate left the ice
     bool described;
     Jump jump;
   };
@@ -141,7 +140,7 @@ class Engine {
   bool heldBySpinRun(float t) const;
   bool isFall(int impact) const;
   int airtime(int impact, int& land) const;
-  void describeJump(int impact, int landLimit, Jump& jump) const;
+  void describeJump(int impact, Jump& jump) const;
   float envelope(int index) const;
   float smoothW(int index) const;
 
@@ -188,6 +187,10 @@ class Engine {
   float pauseStart_;
   bool heldActive_;
   int lastPush_;
+  // The last pushes, for dropPushesFrom(). Three taps last about 1.5 s.
+  static constexpr int kRecentPushes = 8;
+  int recentPush_[kRecentPushes];
+  int recentPushN_;
   int bucketN_;
   int bucketLen_;
   int bucketPushes_;

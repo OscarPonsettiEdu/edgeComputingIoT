@@ -12,8 +12,11 @@
 void usbReset(bool waitTaps);
 // True while a training started with ICESTAP waits for its taps.
 bool usbWaiting();
-// True when the host closed the stream. Taps alone do not print the report.
+// True when the training ended: 'E' from the host, or three toe taps in a
+// training that started with the taps (or any training in the product build).
 bool usbPoll(icesense::Engine& engine, icesense::TapDetector& taps);
+// First sample of the toe taps that ended the training, minus a margin, or -1.
+int usbTapCut();
 // Latest sample in g and dps. False until the first block arrives.
 bool usbPreview(float& ax, float& ay, float& az, float& gx, float& gy, float& gz);
 // True while sample bytes have arrived in the last moment.

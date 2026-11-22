@@ -165,14 +165,7 @@ a { color:var(--ice); }
 <script>
 // Chart colors pass the palette check on the card surface. Case A and B also
 // carry their letter, so color is never the only cue.
-const C = { A:"#2a9d74", B:"#c97d33", pre:"#5d6f80", push:"#3987e5", spin:"#9085e9", move:"#3987e5", fall:"#eaf3f8", band:"rgba(232,241,246,.09)" };
-// Landing index of clean landings in sessions 1-3, in dps: single jumps,
-// outside combinations, without the two annotated bad landings (200 and 328 dps).
-// Case B settles about twice as high as case A, so each case has its own range.
-const cleanBand = { A:[30, 74], B:[36, 139] };
-// A combination cuts the window before the next takeoff. Under this it is not
-// comparable with a full 0.6 s window.
-const fullWindowS = 0.55;
+const C = { A:"#2a9d74", B:"#c97d33", pre:"#5d6f80", push:"#3987e5", spin:"#9085e9", move:"#3987e5", fall:"#eaf3f8" };
 let snap = {}, report = {}, reportText = "", pick = {}, drawn = "", linkOk = true;
 // The board sends the report without its events, and the events apart, from
 // flash, a page at a time. Only the new ones are fetched, so any length works.
@@ -221,14 +214,14 @@ function heroBody(state, r, elapsed) {
   if (state === "ready") {
     const taps = ["Three toe taps to start", "On the ice, stand still and tap the toe pick three times. The training starts after the third tap."];
     const steps = usb
-      ? [["Tap Start training", "The board measures the log the computer sends. The sender can also start and stop it."],
-         ["Skate", "Jumps, spins and pushes appear here as they happen, read from the skate with the sensor."],
-         ["Tap Stop training", "The report is closed and stays on the board until the next training."]]
+      ? [["Tap Start training", "The board waits for the three toe taps in the log the computer sends, as on the ice. The sender can also start a training at once."],
+         ["Skate", "Jumps, spins and pushes appear here as they happen, read from the log."],
+         ["Three toe taps to finish", "Three more taps in the log, or Stop training here. The report stays on the board until the next training."]]
       : live
       ? [["Tap Start training", "The board waits for the skater. The Wi-Fi stays on, so this page follows the training live."],
          taps,
          ["Skate", "Jumps, spins and pushes appear here as they happen, read from the skate with the sensor."],
-         ["Tap Stop training", "The report is closed and stays on the board until the next training."]]
+         ["Three toe taps to finish", "Stand still and tap three times, or tap Stop training here. The report stays on the board until the next training."]]
       : [["Tap Start training", "The Wi-Fi turns off and the board waits for the skater."],
          taps,
          ["Skate", "Jumps, spins and pushes are read from the skate with the sensor."],
@@ -250,7 +243,7 @@ function heroBody(state, r, elapsed) {
   }
   if (state === "training") {
     return "<section class='hero'><h1>Training</h1><p class='big num'>" + mmss(elapsed) + "</p>" +
-      "<p class='sub'>" + (!elapsed ? "Waiting for the first samples." : live ? "Measuring live. The report is saved to the board as it grows." : "Measuring. Three toe taps end the training.") + "</p>" + tiles +
+      "<p class='sub'>" + (!elapsed ? "Waiting for the first samples." : live ? "Measuring live. Three toe taps or Stop training end it." : "Measuring. Three toe taps end the training.") + "</p>" + tiles +
       (live ? "<button class='primary stop' id='stop' type='button'>Stop training</button>" : "") + "</section>";
   }
   const best = [];
@@ -331,13 +324,10 @@ function jumpsSection(r) {
     let out = `<button class="jrow${on ? " on" : ""}" type="button" data-k="jump" data-i="${i}" aria-expanded="${on}"><span class="n">${i + 1}</span><span class="num">${mmss(j.t)}</span><i class="pill ${c}">${c}</i>${bar}<span class="v num">${val}</span></button>`;
     if (on) {
       const f = (v, label, beta, wide) => `<p${wide ? " class='wide'" : ""}><span>${label}${beta ? " <em>exp.</em>" : ""}</span><b class="num">${v}</b></p>`;
-      const band = cleanBand[c];
-      const li = N(j.land_index);
       out += "<div class='detail'>" +
         f((j.air_cap ? "≥ " : "") + num(j.skate_air_s, 2) + " s", "Sensor skate off the ice") +
         (c === "A" ? f(num(j.flight_s, 3) + " s", "Flight") + f(j.height_ok ? num(j.height_cm, 1) + " cm" : "–", "Height") +
           f(num(j.turns, 2), "Turns in flight", 1) + f(num(j.turns_pre, 2), "Turns before takeoff", 1) : "") +
-        f(num(li, 0) + " dps" + (li > band[1] ? " ↑" : ""), "Landing index, clean " + c + ": " + band[0] + "–" + band[1], 1, c === "B") +
         (j.sat ? f("yes", "Gyro at full scale, turns are a lower bound", 0, 1) : "") + "</div>";
     }
     return out;
@@ -346,39 +336,7 @@ function jumpsSection(r) {
   const list = card("Every jump", "<p class='hint'>Bar: height against the highest jump. Tap a jump for its details.</p>" + intro +
     (rows ? "<div style='margin-top:12px'>" + rows + "</div>" : "<p class='empty'>No jumps.</p>") + fallNote);
   const note = jumps.length ? pl(jumps.length, "jump", "jumps") + (falls.length ? " · " + pl(falls.length, "fall", "falls") : "") : "none yet";
-  return section("Jumps", note, list + (jumps.length ? landBody(jumps) + turnsBody(jumps) : ""));
-}
-
-function landBody(jumps) {
-  const head = "<p class='hint'>How much the body still swings 0.4–1 s after the landing, in dps. Lower is cleaner. Compare a jump only with its own case: the grey band is the range of clean landings of that case.</p>";
-  const W = 340, L = 82, R = 44, RH = 24, T = 4;
-  const H = T + jumps.length * RH + 18;
-  const top = niceMax(Math.max(200, ...jumps.map(j => N(j.land_index))), 50);
-  const x = v => L + (W - L - R) * Math.min(v, top) / top;
-  let s = "";
-  for (let v = 0; v <= top; v += top > 300 ? 100 : 50) {
-    s += `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - 16}" stroke="rgba(232,241,246,${v ? .06 : .25})"/><text x="${x(v)}" y="${H - 3}" text-anchor="middle">${v}</text>`;
-  }
-  const tips = [];
-  jumps.forEach((j, i) => {
-    const c = caseOf(j), band = cleanBand[c], v = N(j.land_index);
-    const win = j.land_win_s == null ? 0.6 : N(j.land_win_s);
-    const short = win < fullWindowS;
-    const yy = T + i * RH;
-    s += `<rect x="${x(band[0])}" y="${yy + 4}" width="${x(band[1]) - x(band[0])}" height="${RH - 8}" rx="3" fill="${C.band}"/>`;
-    s += hbar(L, yy + 8, x(v) - L, RH - 16, C[c], short ? "fill-opacity='.4'" : "");
-    s += `<text x="4" y="${yy + RH / 2 + 4}" class="ink">${i + 1}</text><text x="22" y="${yy + RH / 2 + 4}">${c} · ${mmss(j.t)}</text>`;
-    s += `<text x="${W - 2}" y="${yy + RH / 2 + 4}" text-anchor="end" class="ink">${num(v, 0)}${v > band[1] ? " ↑" : ""}${short ? "*" : ""}</text>`;
-    s += `<rect data-k="land" data-i="${i}" x="0" y="${yy}" width="${W}" height="${RH}" fill="transparent"/>`;
-    tips.push(`<b>Jump ${i + 1}</b>, case ${c}, at ${mmss(j.t)}: ${num(v, 0)} dps. Clean case ${c} landings: ${band[0]}–${band[1]} dps.` +
-      (v > band[1] ? " Above that range." : "") +
-      (short ? ` Window ${num(win, 2)} s, cut by the next jump of a combination: not comparable.` : ""));
-  });
-  const anyShort = jumps.some(j => j.land_win_s != null && N(j.land_win_s) < fullWindowS);
-  return card("Landing", head + svg(W, H, "Landing index per jump", s) +
-    "<p class='legend'><span><i style='background:" + C.band.replace(".09", ".2") + "'></i>clean range of the case</span><span>↑ above it</span>" +
-    (anyShort ? "<span>* faded: cut by a combination</span>" : "") + "</p>" +
-    readout("land", tips, "Tap a jump for its landing."), 1);
+  return section("Jumps", note, list + (jumps.length ? turnsBody(jumps) : ""));
 }
 
 function turnsBody(jumps) {
@@ -509,7 +467,7 @@ function draw() {
   if ($("stop")) $("stop").onclick = () => { if (confirm("Stop the training and close the report?")) post("/stop"); };
   if ($("newer")) $("newer").onclick = () => { unlockVoice(); if (confirm("Start a new training session? This report is deleted.")) post("/new"); };
 }
-// When the three toe taps start the training the phone beeps, says it and
+// When three toe taps start or end the training the phone beeps, says it and
 // vibrates. Browsers play sound only after a touch on the page, so Start and
 // New training session unlock it, and the page must stay open with the screen
 // on. iPhones do not vibrate from a web page. The board has no internet, so
@@ -541,21 +499,27 @@ function beep() {
     });
   } catch (err) {}
 }
-function announceStart() {
+function announce(text) {
   if (navigator.vibrate) navigator.vibrate([300, 120, 300]);
   beep();
   if (!("speechSynthesis" in window)) return;
   const voices = speechSynthesis.getVoices();
-  const u = new SpeechSynthesisUtterance("Start training signal received");
+  const u = new SpeechSynthesisUtterance(text);
   u.lang = "en-US";
   u.voice = voices.find(v => v.localService && /^en/i.test(v.lang)) || voices.find(v => v.localService) || null;
   speechSynthesis.cancel();
   setTimeout(() => speechSynthesis.speak(u), 450);
 }
+// Start: the board stops waiting. End: a training seen here closes and the
+// board says the toe taps closed it, not Stop on the page or the sender.
+let wasTraining = false;
 function watchTaps() {
   const waiting = snap.state === "training" && snap.waiting === "1";
-  if (wasWaiting && !waiting && snap.state === "training") announceStart();
+  const training = snap.state === "training" && !waiting;
+  if (wasWaiting && training) announce("Start training signal received");
+  if (wasTraining && snap.state === "results" && snap.tap_end === "1") announce("Stop training signal received");
   wasWaiting = waiting;
+  wasTraining = training;
 }
 async function post(path) {
   const banner = $("banner");

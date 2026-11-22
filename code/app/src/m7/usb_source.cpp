@@ -34,6 +34,8 @@ int gGet = 0;
 int gTapCmd = 0;
 // ICESTAP: the samples only feed the tap detector until the three taps.
 volatile bool gWait = false;
+bool gTapEnd = false;
+int gCut = -1;
 
 icesense::Sample decode(const uint8_t* raw) {
   auto i16 = [](const uint8_t* bytes) {
@@ -79,8 +81,9 @@ void consume(icesense::Engine& engine, icesense::TapDetector& taps) {
     }
     if (!gTaps) {
       engine.feed(sample);
-      if (!kLive && taps.feed(tap)) {
+      if (gTapEnd && taps.feed(tap)) {
         gTaps = true;
+        gCut = engine.sampleCount() - 1 - taps.sinceFirst() - icesense::TapDetector::kCutMargin;
       }
     }
   }
@@ -90,6 +93,10 @@ void consume(icesense::Engine& engine, icesense::TapDetector& taps) {
 
 void usbReset(bool waitTaps) {
   gWait = waitTaps;
+  // A training started by the taps ends with three more, like the sensor
+  // build. ICESNEW replays logs from the first sample and ends only on 'E'.
+  gTapEnd = waitTaps || !kLive;
+  gCut = -1;
   gPhase = Phase::Magic;
   gMagic = 0;
   gCount = 0;
@@ -100,6 +107,8 @@ void usbReset(bool waitTaps) {
 }
 
 bool usbWaiting() { return gWait; }
+
+int usbTapCut() { return gTaps ? gCut : -1; }
 
 bool usbReceiving(uint32_t nowMs) {
   const uint32_t at = gRxAt;
@@ -170,6 +179,9 @@ bool usbPoll(icesense::Engine& engine, icesense::TapDetector& taps) {
       consume(engine, taps);
       gPhase = Phase::Op;
       gGot = 0;
+      if (gTaps) {
+        return true;
+      }
     }
   }
   return false;

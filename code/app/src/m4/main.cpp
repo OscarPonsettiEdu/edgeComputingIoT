@@ -99,7 +99,12 @@ void onSample(const int16_t sample[6], void*) {
     return;
   }
   pushRaw(sample);
-  if (!kLive && gTaps.feed(tap)) {
+  // A training started by three taps ends with three more, in every build.
+  // The M7 takes the pushes of those taps out of the report from tapCut on.
+  if (gTaps.feed(tap)) {
+    const int32_t delivered = static_cast<int32_t>(shareState()->writeIndex);
+    shareState()->tapCut = delivered - 1 - gTaps.sinceFirst() - icesense::TapDetector::kCutMargin;
+    __DMB();
     shareState()->taps = 1;
     gTraining = false;
   }
@@ -139,6 +144,7 @@ bool startTraining() {
   gTaps.reset();
   gWaiting = false;
   shareState()->taps = 0;
+  shareState()->tapCut = -1;
   shareState()->waiting = 0;
   shareState()->overflow = 0;
   shareState()->writeIndex = 0;

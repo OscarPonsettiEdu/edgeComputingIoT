@@ -86,8 +86,6 @@ constexpr float kSpinExcludePre = 0.5f;
 // down while leaving a spin is not a jump; seen up to 3.1 s after the spin end.
 constexpr float kSpinExcludePost = 4.f;
 
-constexpr int kLandStart = 2 * kFs / 5;  // 0.4 s, the landing shock is over
-constexpr int kLandEnd = kFs;            // 1.0 s, before the exit strokes
 constexpr float kLandPeakG = 3.f;
 constexpr float kTakeContactG = 0.5f;
 constexpr int kTakeLook = kFs;  // 1.0 s before landing

@@ -10,6 +10,7 @@ struct HttpSnapshot {
   bool live;
   bool flash;
   bool waiting;  // started, waiting for the three toe taps
+  bool tapEnd;   // the last training ended with three toe taps
   uint8_t whoami;
   uint32_t overflow;
   uint32_t fed;

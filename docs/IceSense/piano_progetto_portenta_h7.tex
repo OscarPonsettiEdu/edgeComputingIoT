@@ -18,7 +18,7 @@
 
 Il pattino del piede di atterraggio porta l'IMU, sempre nella stessa posizione e con lo stesso orientamento: destro per chi ruota in senso antiorario, sinistro per chi ruota in senso orario. Gli atleti di riferimento sono di livello club, con salti singoli e doppi e trottole sotto i $333\text{ rpm}$.
 
-L'allenamento parte con tre colpi di punta sul ghiaccio, dopo Start sulla pagina del telefono (sezione in fondo). Durante l'allenamento si calcolano le otto misure sotto. Le soglie si confrontano sui quadrati ($|\omega|^2$, $|a|^2$); la radice si calcola solo sugli eventi. I valori di soglia sono iniziali e si tarano sul dataset. Il campionamento di riferimento è $500\text{ Hz}$.
+L'allenamento parte con tre colpi di punta sul ghiaccio, dopo Start sulla pagina del telefono (sezione in fondo). Durante l'allenamento si calcolano le sette misure sotto. Le soglie si confrontano sui quadrati ($|\omega|^2$, $|a|^2$); la radice si calcola solo sugli eventi. I valori di soglia sono iniziali e si tarano sul dataset. Il campionamento di riferimento è $500\text{ Hz}$.
 
 In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{--}10\text{ cm}$): a 5 giri/s il pattino subisce circa $5g$ di accelerazione centripeta. L'accelerometro non satura, ma non scende mai a $0g$, quindi l'altezza non si ricava dalla caduta libera. Lo stacco avviene sul pattino strumentato solo in loop, toe loop, flip e lutz. In Axel e Salchow quel pattino è già in aria.
 
@@ -31,10 +31,9 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
         2               & Cadenza delle spinte                      & Affidabile            & 1                   \\
         3               & Trottole: numero, durata, giri e rpm      & Affidabile            & --                  \\
         4               & Conteggio dei salti                       & Affidabile            & 3                   \\
-        5               & Qualità dell'atterraggio                  & Approssimata          & 4                   \\
-        6               & Tempo di volo e altezza del salto         & Approssimata          & 4                   \\
-        7               & Giri per salto                            & Approssimata          & 6                   \\
-        8               & Indice di costanza e affaticamento        & Sospesa               & 5, 6                \\
+        5               & Tempo di volo e altezza del salto         & Approssimata          & 4                   \\
+        6               & Giri per salto                            & Approssimata          & 5                   \\
+        7               & Indice di costanza e affaticamento        & Sospesa               & 5                   \\
         \bottomrule
     \end{tabularx}
 \end{center}
@@ -60,7 +59,7 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
     \item \textbf{3. Rilevamento e durata delle trottole.}
           \begin{itemize}
               \item Si usa il modulo $|\omega|$ dei tre assi, mediato su $0.2\text{ s}$, e non un asse solo: nella trottola ad angelo il piede è orizzontale e gli assi del pattino non sono allineati con l'asse di rotazione. Una rotazione inizia sopra $360\text{ dps}$ e diventa trottola se resta sopra $415\text{ dps}$ per $1\text{ s}$: le trottole seduta e quelle lente che viaggiano girano a $400\text{--}500\text{ dps}$. Una volta trottola, dura finché $|\omega|$ scende sotto $290\text{ dps}$ per $0.3\text{ s}$, perché le seduta rallentano a $280\text{--}350\text{ dps}$ prima dell'uscita. La durata minima la separa dai salti. La durata è $T_{\text{spin}} = N / 500\text{ Hz}$ e resta valida anche se il picco satura.
-              \item \textbf{Output:} numero di trottole, durata, giri e rpm di ciascuna (misura 7).
+              \item \textbf{Output:} numero di trottole, durata, giri e rpm di ciascuna (misura 6).
               \item \textbf{Verifica:} sulle 21 trottole dei recap delle tre sessioni l'errore medio sulla durata è $0.45\text{ s}$, e il numero di trottole è giusto.
           \end{itemize}
 
@@ -68,7 +67,7 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
           \begin{itemize}
               \item Un salto è un urto di atterraggio: $|a|$ sopra $6g$ con un salto netto del passa-alto a $50\text{ Hz}$. L'accelerazione centripeta di una trottola supera anch'essa $6g$, ma senza contenuto ad alta frequenza.
               \item Il pattino strumentato deve restare in aria almeno $0.15\text{ s}$ prima dell'urto. Appoggiare il piede dopo una trottola o una curva non è un salto.
-              \item Nei $0.8\text{ s}$ prima dell'atterraggio il corpo deve ruotare almeno $320^\circ$ nel caso A e almeno $200^\circ$ nel caso B (misura 6). Un waltz è mezzo giro, e le spinte col piede libero alzato restano sotto $175^\circ$. Il requisito sulla rotazione scarta gli urti senza salto, come gli stop di punta.
+              \item Nei $0.8\text{ s}$ prima dell'atterraggio il corpo deve ruotare almeno $320^\circ$ nel caso A e almeno $200^\circ$ nel caso B (misura 5). Un waltz è mezzo giro, e le spinte col piede libero alzato restano sotto $175^\circ$. Il requisito sulla rotazione scarta gli urti senza salto, come gli stop di punta.
               \item Urti a meno di $1.5\text{ s}$ sono un salto solo, salvo nelle combinazioni: un atterraggio il cui volo parte almeno $0.3\text{ s}$ dopo l'atterraggio precedente è un salto nuovo. Nessun salto da $0.5\text{ s}$ prima di una trottola a $4\text{ s}$ dopo.
               \item \textbf{Cadute:} dopo l'urto il pattino resta sul fianco, oltre $55^\circ$ dalla sua verticale abituale, per gran parte dei $1.5\text{ s}$ successivi. La caduta si conta a parte e non è un salto.
               \item \textbf{Output:} numero di salti con istante di atterraggio e caso, numero di cadute.
@@ -79,15 +78,7 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
 \section*{Misure approssimate}
 
 \begin{itemize}[leftmargin=*]
-    \item \textbf{5. Qualità dell'atterraggio.}
-          \begin{itemize}
-              \item \textbf{Indice attuale:} dispersione di $|\omega|$ da $0.4$ a $1\text{ s}$ dopo l'urto, fermata prima dello stacco successivo nelle combinazioni. Nei recap delle sessioni 1 e 2 il waltz atterrato a due piedi e il flip sbagliato hanno i due valori più alti su 40 salti; il conteggio dei picchi d'urto li metteva tra i più puliti. Nessuna soglia finché c'è un solo atterraggio brutto annotato.
-              \item Ogni caso ha la sua scala. Sui salti singoli fuori combinazione gli atterraggi puliti di caso A restano a $30\text{--}74\text{ dps}$ e quelli di caso B a $36\text{--}139\text{ dps}$; i due atterraggi brutti annotati, entrambi di caso B, valgono $200$ e $328\text{ dps}$. In combinazione la finestra si accorcia e il valore non è confrontabile.
-              \item I vecchi indicatori (conteggio dei picchi d'urto, energia nella banda $5\text{--}20\text{ Hz}$) sono stati tolti. Il piede libero non è strumentato, quindi un appoggio a due piedi può non essere visto.
-              \item \textbf{Verifica:} l'indice separa gli atterraggi puliti da step-out e cadute annotati nel dataset.
-          \end{itemize}
-
-    \item \textbf{6. Tempo di volo e altezza del salto.}
+    \item \textbf{5. Tempo di volo e altezza del salto.}
           \begin{itemize}
               \item \textbf{Atterraggio ($t_L$):} primo campione in cui $|a|$ supera $3g$ subito prima del picco di urto. Risoluzione $1/500\text{ Hz} = 2.0\text{ ms}$.
               \item \textbf{Classificazione A/B:} conta quanto il pattino strumentato resta in aria. Fino a $0.65\text{ s}$ ha lasciato il ghiaccio per ultimo: caso A (loop, toe loop, flip, lutz). Da $0.8$ a $1.4\text{ s}$ era già in aria prima dello stacco: caso B (waltz, salchow, Axel).
@@ -100,7 +91,7 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
               \item \textbf{Verifica:} almeno dieci salti di caso A confrontati con il video, errore medio e deviazione standard. Un loop di $0.29\text{--}0.30\text{ s}$ al video esce a $0.29\text{--}0.32\text{ s}$.
           \end{itemize}
 
-    \item \textbf{7. Giri per salto, giri e rpm delle trottole.}
+    \item \textbf{6. Giri per salto, giri e rpm delle trottole.}
           \begin{itemize}
               \item Per i salti, solo caso A, si stima l'asse di rotazione come direzione media $\hat{u}$ di $\vec{\omega}$ durante il volo e si integra la componente lungo quell'asse da $t_T$ a $t_L$:
                     \[N = \frac{1}{360}\sum_{k} (\vec{\omega}_k \cdot \hat{u})\,\Delta t\]
@@ -111,26 +102,28 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
               \item \textbf{Verifica:} conteggio dei giri sul video.
           \end{itemize}
 
-    \item \textbf{8. Indice di costanza e affaticamento.}
+    \item \textbf{7. Indice di costanza e affaticamento.}
           \begin{itemize}
-              \item \textbf{Sospesa} finché la qualità dell'atterraggio (misura 5) non ha una soglia verificata.
-              \item A ogni salto si aggiornano, in tempo costante, media e varianza di altezza e qualità dell'atterraggio, insieme a una regressione lineare rispetto all'ordine del salto nella sessione.
+              \item \textbf{Sospesa:} non si calcola e il report non la tiene. Si può ricavare dalle altezze salvate in \texttt{report.log}.
+              \item A ogni salto si aggiornerebbero, in tempo costante, media e varianza dell'altezza, insieme a una regressione lineare rispetto all'ordine del salto nella sessione.
               \item \textbf{Output:} media, deviazione standard e pendenza del trend per sessione.
-              \item Eredita l'errore delle misure 5 e 6. Ha senso come confronto tra sessioni, non sul singolo salto.
+              \item Eredita l'errore della misura 5. Ha senso come confronto tra sessioni, non sul singolo salto.
           \end{itemize}
 \end{itemize}
 
 \section*{Non si calcola}
 \begin{itemize}[leftmargin=*]
     \item \textbf{Potenza di stacco.} Il pattino strumentato stacca solo in parte dei salti e il picco di spinta può superare i $16g$.
-    \item \textbf{Giri dal magnetometro.} I giri si integrano dal giroscopio, misura 7.
+    \item \textbf{Giri dal magnetometro.} I giri si integrano dal giroscopio, misura 6.
+    \item \textbf{Qualità dell'atterraggio.} La dispersione di $|\omega|$ dopo l'urto metteva in cima i due atterraggi brutti annotati, ma con un solo atterraggio brutto sicuro al video non c'era una soglia, e il numero si capiva poco. È stata tolta dal calcolo, dal report e dalla pagina. Il piede libero non è strumentato, quindi un appoggio a due piedi può comunque non essere visto.
 \end{itemize}
 
 \section*{Inizio e fine dell'allenamento}
 \begin{itemize}[leftmargin=*]
     \item Start sulla pagina arma la scheda. L'M4 campiona l'IMU ma non passa niente alle misure finché non sente tre colpi di punta: ciascuno sopra $12g$ (saturano i $16g$), a $0.3\text{--}0.9\text{ s}$ l'uno dall'altro con ritmo regolare. Prima del primo il pattino è calmo per $0.5\text{ s}$, tra un colpo e l'altro ruota poco, dopo il terzo resta calmo per $0.5\text{ s}$. L'allenamento parte $0.56\text{ s}$ dopo il terzo colpo, e il telefono lo annuncia a voce e con una vibrazione.
     \item La calma prima del primo colpo scarta i tre stop di punta della checklist, che arrivano da una scivolata. Sugli 11 log reali il rilevatore trova le tre sequenze vere (sessioni 1, 2 e l'inizio del log 1-2 della sessione 3) e nient'altro.
-    \item Nella versione in uso il Wi-Fi resta acceso e l'allenamento finisce con Stop sulla pagina. Nella versione prodotto il Wi-Fi si spegne sul ghiaccio e altri tre colpi di punta chiudono l'allenamento.
+    \item Altri tre colpi di punta chiudono l'allenamento, e il telefono lo annuncia. Le spinte che i colpi finali sembrano si tolgono dal report. Con ognuna delle tre sequenze vere aggiunta in coda a ciascuno degli 11 log, la fine scatta sui colpi e il report non cambia.
+    \item Nella versione in uso il Wi-Fi resta acceso e anche Stop sulla pagina chiude l'allenamento. Nella versione prodotto il Wi-Fi si spegne sul ghiaccio e i colpi di punta sono l'unico modo per chiuderlo.
 \end{itemize}
 
 \end{document}

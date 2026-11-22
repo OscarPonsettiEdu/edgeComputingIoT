@@ -21,11 +21,11 @@ constexpr int kBlockSamples = 250;  // the M4 wakes the M7 every 0.5 s
 #define ICESENSE_RAW_LOG 0
 #endif
 // With the sensor, Start arms the board and three toe taps on the ice start
-// the training: nothing before the third tap reaches the metrics.
+// the training: nothing before the third tap reaches the metrics. Three more
+// toe taps end it, in both builds.
 // Live build: the Wi-Fi stays on during a training, the page follows the
-// metrics as they come, and Stop on the page ends it. The report still goes to
-// flash as in the product. 0 is the product: Wi-Fi off on the ice, three more
-// toe taps end the training.
+// metrics as they come, and Stop on the page ends it too. The report still
+// goes to flash as in the product. 0 is the product: Wi-Fi off on the ice.
 #ifndef ICESENSE_LIVE
 #define ICESENSE_LIVE 1
 #endif
@@ -59,8 +59,9 @@ struct ShareState {
   uint32_t result;
   uint32_t alive;
   uint32_t training;
-  uint32_t taps;     // the taps that end the training (product build)
+  uint32_t taps;     // 1 once three toe taps have ended the training
   uint32_t waiting;  // 1 from Start until the three taps that start it
+  int32_t tapCut;    // sample of the first tap that ended it, minus a margin; -1 if none
   uint32_t overflow;
   uint32_t writeIndex;
   uint32_t sampleCount;

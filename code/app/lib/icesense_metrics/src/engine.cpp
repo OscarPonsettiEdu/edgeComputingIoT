@@ -97,6 +97,7 @@ void Engine::reset() {
   pauseStart_ = 0;
   heldActive_ = false;
   lastPush_ = -100000;
+  recentPushN_ = 0;
   bucketN_ = 0;
   bucketLen_ = kCadenceN;
   bucketPushes_ = 0;
@@ -218,6 +219,26 @@ void Engine::onPush(int index) {
   lastPush_ = index;
   ++report_.pushes;
   ++bucketPushes_;
+  recentPush_[recentPushN_ % kRecentPushes] = index;
+  ++recentPushN_;
+}
+
+void Engine::dropPushesFrom(int index) {
+  const int open = n_ - bucketN_;  // first sample of the bucket still open
+  const int kept = recentPushN_ < kRecentPushes ? recentPushN_ : kRecentPushes;
+  for (int k = 0; k < kept; ++k) {
+    const int at = recentPush_[(recentPushN_ - 1 - k) % kRecentPushes];
+    if (at < index) {
+      break;
+    }
+    --report_.pushes;
+    if (at >= open && bucketPushes_ > 0) {
+      --bucketPushes_;
+    } else if (report_.cadenceN > 0 && report_.cadence[report_.cadenceN - 1] > 0) {
+      --report_.cadence[report_.cadenceN - 1];
+    }
+  }
+  recentPushN_ = 0;
 }
 
 void Engine::closeBucket() {
@@ -364,7 +385,7 @@ int Engine::airtime(int impact, int& land) const {
   return land - air - 1;
 }
 
-void Engine::describeJump(int impact, int landLimit, Jump& jump) const {
+void Engine::describeJump(int impact, Jump& jump) const {
   std::memset(&jump, 0, sizeof(jump));
   jump.t = impact / kFsF;
   jump.caseAb = 'B';
@@ -470,35 +491,6 @@ void Engine::describeJump(int impact, int landLimit, Jump& jump) const {
       jump.saturated = jump.saturated || preSat;
     }
   }
-
-  // The landing window stops before the next takeoff of a combination, or
-  // the next jump would count as a bad landing of this one.
-  const int a1 = landLimit < impact + kLandEnd ? landLimit : impact + kLandEnd;
-  const int a0 = a1 - (impact + kLandStart) >= kFs / 10 ? impact + kLandStart : impact + kFs / 5;
-  jump.landWinS = a1 > a0 ? (a1 - a0) / kFsF : 0;
-  // Landing quality: how much the rotation still swings after the landing.
-  // A clean landing checks the rotation and glides out on one edge. In the
-  // session 1 and 2 notes the two-footed waltz and the bad flip have the two
-  // highest values of 40 jumps; impact counts ranked them among the best.
-  double sum = 0, sumSq = 0;
-  int used = 0;
-  for (int i = a0; i < a1; ++i) {
-    Hist hist;
-    if (!recall(i, hist)) {
-      continue;
-    }
-    sum += hist.w;
-    sumSq += static_cast<double>(hist.w) * hist.w;
-    ++used;
-  }
-  if (used > 1) {
-    const double mean = sum / used;
-    double var = sumSq / used - mean * mean;
-    if (var < 0) {
-      var = 0;
-    }
-    jump.landIndex = static_cast<float>(std::sqrt(var));
-  }
 }
 
 void Engine::onImpact(int index) {
@@ -562,7 +554,6 @@ void Engine::onImpact(int index) {
         prev.angle = angle;
         prev.peak = at.a;
         prev.landing = landing;
-        prev.takeoff = land - air;
         if (landing) {
           suppressPush_ = index + 2 * kFs;
         }
@@ -578,7 +569,6 @@ void Engine::onImpact(int index) {
   added.angle = angle;
   added.peak = at.a;
   added.landing = landing;
-  added.takeoff = land - air;
   added.described = false;
   ++pendingN_;
   if (landing) {
@@ -608,21 +598,12 @@ void Engine::finalizeDue(int index, bool force) {
       continue;
     }
     if (!pending.described) {
-      // The landing window is complete: describe now, while the takeoff is
+      // The jump window is complete: describe now, while the takeoff is
       // still in the history ring.
       if (!pending.landing) {
         continue;
       }
-      int limit = pending.index + kLandEnd;
-      for (int k = 0; k < pendingN_; ++k) {
-        const Pending& next = pending_[k];
-        if (next.landing && next.index > pending.index) {
-          int stop = next.takeoff - kFs / 20;
-          stop = stop > pending.index + 3 * kFs / 10 ? stop : pending.index + 3 * kFs / 10;
-          limit = stop < limit ? stop : limit;
-        }
-      }
-      describeJump(pending.index, limit, pending.jump);
+      describeJump(pending.index, pending.jump);
       pending.described = true;
     }
     if (!force && heldBySpinRun(t)) {
@@ -834,11 +815,9 @@ int eventWriteJson(const Event& event, bool withKind, char* dest, int capacity) 
       const Jump& jump = event.jump;
       buf.add(
           "{%s\"t\":%.2f,\"case\":\"%c\",\"skate_air_s\":%.3f,\"air_cap\":%s,\"flight_s\":%.3f,"
-          "\"height_cm\":%.1f,\"height_ok\":%s,\"turns\":%.2f,\"turns_pre\":%.2f,\"sat\":%s,"
-          "\"land_index\":%.2f,\"land_win_s\":%.2f}",
+          "\"height_cm\":%.1f,\"height_ok\":%s,\"turns\":%.2f,\"turns_pre\":%.2f,\"sat\":%s}",
           withKind ? "\"k\":\"j\"," : "", jump.t, jump.caseAb, jump.skateAir, b[jump.skateAirCapped],
-          jump.flight, jump.heightCm, b[jump.heightOk], jump.turns, jump.turnsPre, b[jump.saturated],
-          jump.landIndex, jump.landWinS);
+          jump.flight, jump.heightCm, b[jump.heightOk], jump.turns, jump.turnsPre, b[jump.saturated]);
       break;
     }
     case EventKind::Fall:
