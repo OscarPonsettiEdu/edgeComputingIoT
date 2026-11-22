@@ -1,30 +1,37 @@
 # IceSense app
 
-The app is the training firmware for the Portenta H7. It replaces `code/logger`. The board stores a training report, not a raw log. The phone page runs on the M7, the same way the logger page does, and is online as soon as the board powers on. On the ice the Wi-Fi is off. Three toe taps end the training and bring the page back with the results.
+The app is the training firmware for the Portenta H7. It replaces `code/logger`. The board stores a training report, not a raw log. The phone page runs on the M7, the same way the logger page does, and is online as soon as the board powers on. Start training on the page arms the board, and three toe taps on the ice start the training. The build in use is the live one (below): the Wi-Fi stays on and Stop training on the page ends the training. The product build turns the Wi-Fi off on the ice, and three more toe taps end the training.
+
+How to flash the board and use the scripts in `tools/` (hardware in the loop, phone test, tap check) is in the README at the repo root, section *App test session*.
 
 ## Cycle
+
+This is the product cycle (`ICESENSE_LIVE=0`). The live build in use differs only in what the next section lists.
 
 ```mermaid
 stateDiagram-v2
   [*] --> Ready: power on
-  Ready --> Training: Start training
+  Ready --> Waiting: Start training
+  Waiting --> Training: three toe taps
   Training --> Results: three toe taps
-  Results --> Training: New training session
+  Results --> Waiting: New training session
   Ready --> [*]: power off
   Results --> [*]: power off
   Ready --> Ready: reboot
   Results --> Ready: reboot
 
   Ready: Wi-Fi and page on, metrics empty
+  Waiting: Wi-Fi off, M4 listens for the taps only
   Training: Wi-Fi off, M4 reads the IMU, M7 wakes to compute
   Results: Wi-Fi and page back on, report shown
 ```
 
 1. **Power on.** The M7 brings up the `IceSense` access point and serves the page at `http://192.168.4.1`. Every metric is shown empty.
-2. **Start training.** The page warns that the Wi-Fi is about to turn off and that the training has started. Then the M7 shuts the radio down.
-3. **Training.** The M4 samples the MPU-6886 at 500 Hz. The M7 sleeps and wakes only when the M4 has a stretch of data to process. It updates the metrics and writes the report to flash.
-4. **Three toe taps.** The M4 detects them and wakes the M7. The M7 closes the report and turns the Wi-Fi and the page back on. The page shows the results.
-5. **New training session.** The old report is deleted and the cycle restarts from step 2.
+2. **Start training.** The page warns that the Wi-Fi is about to turn off and that three toe taps on the ice start the training. Then the M7 shuts the radio down. The M4 starts sampling the IMU.
+3. **Three toe taps to start.** The M4 samples the IMU but passes nothing to the M7: it only listens for the taps. Half a second after the third tap the training starts, so walking to the ice is not in the report.
+4. **Training.** The M4 samples the MPU-6886 at 500 Hz. The M7 sleeps and wakes only when the M4 has a stretch of data to process. It updates the metrics and writes the report to flash.
+5. **Three toe taps to finish.** The M4 detects them and wakes the M7. The M7 closes the report and turns the Wi-Fi and the page back on. The page shows the results.
+6. **New training session.** The old report is deleted and the cycle restarts from step 2.
 
 ```mermaid
 sequenceDiagram
@@ -33,8 +40,11 @@ sequenceDiagram
   participant M4
   participant F as QSPI flash
   P->>M7: Start training
-  M7-->>P: "Wi-Fi turns off, training started"
+  M7-->>P: "Wi-Fi turns off, three toe taps on the ice start the training"
+  M7->>M4: start
   M7->>M7: Wi-Fi off, sleep
+  M4->>M4: listen for the taps only
+  M4->>M4: three toe taps, training starts
   loop training
     M4->>M4: sample IMU at 500 Hz
     M4->>M7: wake, data ready
@@ -47,6 +57,29 @@ sequenceDiagram
   M7-->>P: report
 ```
 
+## Live build (current)
+
+`ICESENSE_LIVE=1`, the default in every environment, differs from the cycle above in two things only:
+
+- The Wi-Fi stays on during the training, and the page shows the metrics as they come, every 0.4 s.
+- Stop training on the page ends the training. Toe taps do not end it, so a toe stop on the ice cannot close the report by mistake. Start training still waits for the three toe taps. While it waits the page shows *Waiting for taps* and a Cancel button. When the taps arrive the phone beeps, says "Start training signal received" and vibrates (see *Page*).
+
+Everything else is the product. The report goes to the QSPI flash when the training starts, every 10 s, and on every new spin or jump. It is closed when the training stops. After a power loss the board boots with the partial report and the page marks it as interrupted. `ICESENSE_LIVE=0` brings back the product: Wi-Fi off on the ice, three toe taps to start and three to finish.
+
+The USB build (hardware in the loop) runs the same training, with the samples from the computer instead of the sensor. Start on the page waits for the three toe taps in the stream, as on the ice. `tools/stream_imu.py` plays a log that way: it waits for Start on the phone and only sends samples. `tools/inject_real_data.py` starts each training itself with `ICESNEW`, which does not wait for taps, so it replays every log, also the ones without taps. It ends the training with `E` and reads the report back. `ICESGET` prints the report the board holds, for example the one loaded from flash after a reboot. How to use the scripts is in the README at the repo root, section *App test session*.
+
+The report and the Wi-Fi share one QSPI device, the default one. mbed allows one `QSPIFBlockDevice` per chip select: a second one on the same pins fails to init with -4006, and until this fix the report was never written to flash. The Wi-Fi still uses the QSPI for a moment after it starts: a mount right then fails with -4001 and leaves the driver unusable until the next reset. So the flash is mounted 5 s after the Wi-Fi starts, and a Start pressed earlier waits for it.
+
+Cancel before the three taps goes back to Ready, without a report. In the USB build a stream closed with `E` before the taps still gets its empty report back.
+
+### No limit on the training
+
+The report has no fixed lists. The engine keeps the totals (pauses, spins, jumps, falls, pushes, times) and hands out every finished event once. The firmware appends each event to `report.log` on the flash, 52 bytes each: the partition holds about 280 000. The summary (`report.evt`: totals, times, cadence) is a few hundred bytes, rewritten every 10 s and on every new spin or jump. After a power loss the totals are counted again from `report.log`, which is always ahead of the summary. The cadence keeps 180 buckets and merges pairs when full, so it fits any length too.
+
+The page reads the summary from `/report` every second and only the new events from `/events?from=N`, so neither the board nor the page grows with the training. On the computer, session 2 repeated ten times (72 min) gives exactly ten times its totals: 200 jumps, 50 spins, 10 pauses, 620 pushes. The 11 logs give the same events as before the change.
+
+The report keeps only what the page uses. The old landing indicators (impact count, 5-20 Hz energy), the consistency index, the gyro bias and the peak rotation of a spin (it is the peak rpm times 6) are gone.
+
 ## Page
 
 The page reuses the logo, the style and the status bar of the logger page.
@@ -54,6 +87,8 @@ The page reuses the logo, the style and the status bar of the logger page.
 **Kept:** the board info (M4 and M7 on/off, current activity), the reboot button and the small gyroscope feed.
 
 **Added:** the training metrics, a Start training button, a New training session button, and a power-off button.
+
+**Start by toe taps:** after Start training the page shows *Waiting for taps*, and in the live build a Cancel button. When the board sees the three taps, the page beeps twice, says "Start training signal received" with a voice installed on the phone (the board has no internet) and vibrates. The touch on Start training unlocks the sound, because browsers play none before the page is touched. The page must stay open with the screen on. iPhones do not vibrate from a web page. The page checks `/status` every second, so the announcement comes 1-1.5 s after the third tap.
 
 **Removed:** everything about the log file: the log minutes, the rate, stop, download and delete of `session.bin`.
 
@@ -78,7 +113,7 @@ The app samples at 500 Hz. At that rate the gyroscope bandwidth is 176 Hz, the s
 
 ## The report
 
-The M7 updates the report while the training runs. It keeps running totals and one record per event (spin, jump, fall), not the samples. The report survives a power loss, and the page reads it after the three taps. A new training session deletes it.
+The M7 updates the report while the training runs. It keeps running totals and one record per event (spin, jump, fall), not the samples. The report survives a power loss, and the page reads it when the training ends. A new training session deletes it.
 
 ### Active and still
 
@@ -94,13 +129,13 @@ Each case has its own scale. On single jumps outside a combination, clean case A
 
 A combination cuts the window to 0.32-0.36 s, and that window holds the wind-up of the next jump. The report stores the window length (`land_win_s`) and the page fades those jumps as not comparable. In session 2 the loops at 4:24, 4:32 and 4:45 read 150-183 dps with a full window, more than twice the single loops. On video only the 4:24 loop (183 dps) lands badly; the 4:32 and 4:45 loops (150-156 dps) are clean. So loops in a combination settle higher than single loops, and 27 dps between one bad and two clean landings is too little for a threshold. The salchows of session 3 log 8 (134-139 dps) are clean on video, the top of the case B range.
 
-The consistency and fatigue index (metric 8) is suspended until the landing index has a threshold. The report still stores it, and the page does not show it.
+The consistency and fatigue index (metric 8) is suspended until the landing index has a threshold. The report no longer stores it: it can be computed again from the heights and landing indices in `report.log`.
 
 ### Pushes
 
 The sensor sees only the pushes of the skate it is mounted on. In session 3 (log 3-4-5) it counts 5-6, 6 and 9 pushes where the notes count about 10, 10 and 14 with both feet. The report keeps the measured count of the instrumented skate. Doubling it is not reliable: feet do not always alternate (crossovers, two pushes on the same foot), and even on the session 3 stretches it is 20-30% off.
 
-The report also keeps the pushes in 10 s buckets from the start (`cadence`), for the chart on the page. 180 buckets hold 30 min; after that, pairs merge and the bucket grows to 20 s, then 40 s, so any training fits. The last bucket ends at `dur_s`. This replaces the pushes of the last 10 s, which in a closed report only described the stop before the three taps.
+The report also keeps the pushes in 10 s buckets from the start (`cadence`), for the chart on the page. 180 buckets hold 30 min; after that, pairs merge and the bucket grows to 20 s, then 40 s, so any training fits. The last bucket ends at `dur_s`. This replaces the pushes of the last 10 s, which in a closed report only described the stop at the end of the training.
 
 ### Turns per jump
 
@@ -126,29 +161,35 @@ The rules are checked against the session 3 videos (`tools/session3.json`) and t
 
 Three session 2 jumps cannot be checked, because they are off camera: a case B jump 1 s before the 4:32 loop (log 295.6 s), and two case B jumps after the last salchow (log 349.3 and 355.9 s). Neither the notes nor the video confirm or rule them out.
 
-## End signal: three toe taps
+## Toe taps: start and end signal
 
-The cleanest example is `log/firstRealLog/session1/session1.bin`, a logger recording at 1000 Hz. The app samples at 500 Hz. A tap that stays above 3 g for about 30 ms is still about 15 samples, so the same spacing applies.
+`lib/icesense_tap` finds the three toe taps at 500 Hz. With the sensor the M4 runs it: from Start to the third tap it passes no sample to the M7, so the walk to the ice is never in the report. In the product build it runs again during the training, and three more taps end it. In the USB build the M7 runs it on the samples from the computer. Only the M7 can turn the radio back on, because the Wi-Fi stack runs on that core.
 
-| Tap | Time | Peak of \|a\| |
-| --- | --- | --- |
-| 1 | 10.68 s | 26.8 g |
-| 2 | 11.13 s | 26.4 g |
-| 3 | 11.60 s | 23.8 g |
+The real taps, on the logs in `log/firstRealLog`:
 
-- The taps are 0.45 to 0.48 s apart.
-- \|a\| stays above 3 g for about 30 ms per tap.
-- Around each tap the mean \|ω\| is about 100 dps. The gyroscope spikes on impact, up to about 1100 dps for a few milliseconds.
-- Before and after, the skate is still: \|a\| is about 1.07 g.
+| Log | Taps (s) | Gaps (s) | Peak of \|a\| |
+| --- | --- | --- | --- |
+| `session3/session 1-2.bin`, confirmed on video at 0:05 | 36.12, 36.65, 37.14 | 0.53, 0.49 | 22.6-26.7 g |
+| `session1/session1.bin` | 10.68, 11.13, 11.60 | 0.45, 0.47 | 23.3-26.8 g |
+| `session2/session2.bin` | 33.58, 34.23, 34.86 | 0.65, 0.63 | 22.5-23.3 g |
 
-The opening of session 3 (`session3/session 1-2.bin`) also has taps, but they are weaker (16 to 23 g) and less regular. The thresholds have to be tuned on both.
+What a tap looks like:
 
-Starting rule, to be tuned:
+- Every tap saturates the 16 g range on several axes and rings for about 30 ms. The gyroscope spikes to 500-2000 dps only at the impact.
+- Just before the impact the foot swings down onto the pick, and \|a\| drops to 0.2-0.4 g.
+- The rhythm is steady. Between the taps the skate barely turns: 82-106 dps on average, bias removed.
 
-- Three impacts above about 12 g within 2 s, each 0.3 to 0.8 s after the previous one.
-- Low rotation between impacts, ignoring the spike at each impact.
-- The skater is still for about 1 s before the first tap and after the last one.
+The rule:
 
-The stillness check matters. The on-ice checklist has "three toe stops without turning" in the middle of the session. Those come out of a glide, so the skate is moving before them, and they must not end the training.
+- An impact is a sample of at least 12 g after 60 ms without one, so one ringing tap counts once.
+- The taps are 0.3 to 0.9 s apart, and the longer gap is at most 1.4 times the shorter.
+- For 0.5 s before the first tap there is no other impact (\|a\| under 6 g) and the mean rotation stays under 200 dps. The real taps read 46-91 dps there, because the skater gets ready.
+- Between the taps the mean rotation stays under 150 dps. At 250 dps the pushes of session 3-4-5 already pass as taps.
+- After the third tap the skate stays calm for 0.5 s, under the same 6 g and 200 dps. A fourth impact in that half second cancels the sequence.
+- The training starts at the end of that half second, 0.56 s after the third tap.
 
-Only the M7 can turn the radio back on, because the Wi-Fi stack runs on that core. The M4 detects the taps and wakes the M7.
+The calm window before the first tap matters. The on-ice checklist has "three toe stops without turning" in the middle of the session. Those come out of a glide, so the skate turns and hits before them, and they do not pass. On the 11 real logs the detector finds the three sequences above and nothing else: no push, jump, spin, fall or toe stop.
+
+The old detector found none of the real taps. It had no dead time after an impact, so a ringing tap counted as two taps too close together. It also wanted the skate perfectly still (spread of \|a\| under 0.05 g) before and after, while the real taps read 0.45-1.1 g.
+
+`python3 tools/check_taps.py` builds the detector on the computer and runs it on every log in `log/`. The reference is the start of `log/firstRealLog/session3/session 1-2.bin`: third tap at 37.14 s. The detector must also find the taps at 11.60 s of session1 and at 34.86 s of session2, and nothing in the other logs. Run it after every change to the detector.

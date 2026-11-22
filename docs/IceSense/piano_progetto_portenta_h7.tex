@@ -18,7 +18,7 @@
 
 Il pattino del piede di atterraggio porta l'IMU, sempre nella stessa posizione e con lo stesso orientamento: destro per chi ruota in senso antiorario, sinistro per chi ruota in senso orario. Gli atleti di riferimento sono di livello club, con salti singoli e doppi e trottole sotto i $333\text{ rpm}$.
 
-Durante l'allenamento si calcolano le otto misure sotto. Le soglie si confrontano sui quadrati ($|\omega|^2$, $|a|^2$); la radice si calcola solo sugli eventi. I valori di soglia sono iniziali e si tarano sul dataset. Il campionamento di riferimento è $500\text{ Hz}$.
+L'allenamento parte con tre colpi di punta sul ghiaccio, dopo Start sulla pagina del telefono (sezione in fondo). Durante l'allenamento si calcolano le otto misure sotto. Le soglie si confrontano sui quadrati ($|\omega|^2$, $|a|^2$); la radice si calcola solo sugli eventi. I valori di soglia sono iniziali e si tarano sul dataset. Il campionamento di riferimento è $500\text{ Hz}$.
 
 In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{--}10\text{ cm}$): a 5 giri/s il pattino subisce circa $5g$ di accelerazione centripeta. L'accelerometro non satura, ma non scende mai a $0g$, quindi l'altezza non si ricava dalla caduta libera. Lo stacco avviene sul pattino strumentato solo in loop, toe loop, flip e lutz. In Axel e Salchow quel pattino è già in aria.
 
@@ -52,22 +52,26 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
 
     \item \textbf{2. Cadenza delle spinte.}
           \begin{itemize}
-              \item Filtro passa-banda $0.5\text{--}5\text{ Hz}$ su $|a|$, poi ricerca dei picchi con distanza minima di $250\text{ ms}$, solo nelle finestre attive. Le finestre di trottole e salti, misure 3 e 4, si escludono.
-              \item \textbf{Output:} spinte al minuto su finestre di $10\text{ s}$ e numero totale di spinte del piede strumentato. Il totale delle due gambe è una stima, circa il doppio nel pattinaggio simmetrico.
+              \item Filtro passa-banda $0.5\text{--}5\text{ Hz}$ su $|a|$, poi ricerca dei picchi sopra $2.5g$ con distanza minima di $250\text{ ms}$, solo nelle finestre attive. Le finestre di trottole e salti, misure 3 e 4, si escludono.
+              \item \textbf{Output:} spinte al minuto e numero totale di spinte del piede strumentato, più le spinte in blocchi di $10\text{ s}$ per il grafico della cadenza. Il sensore vede solo le spinte del suo pattino. Raddoppiarle non è affidabile: i piedi non alternano sempre, e sul log 3-4-5 l'errore è del $20\text{--}30\%$.
               \item \textbf{Verifica:} errore sotto il $10\%$ rispetto al conteggio sul video in almeno cinque sequenze.
           \end{itemize}
 
     \item \textbf{3. Rilevamento e durata delle trottole.}
           \begin{itemize}
-              \item Si usa il modulo $|\omega|$ dei tre assi e non un asse solo: nella trottola ad angelo il piede è orizzontale e gli assi del pattino non sono allineati con l'asse di rotazione. La trottola inizia quando $|\omega| > 720\text{ dps}$ (2 giri/s) per almeno $1.5\text{ s}$ e finisce quando $|\omega| < 360\text{ dps}$ per $0.3\text{ s}$. La durata minima la separa dai salti, che restano in rotazione meno di $1.2\text{ s}$. La durata è $T_{\text{spin}} = N / 500\text{ Hz}$ e resta valida anche se il picco satura.
-              \item \textbf{Output:} numero di trottole, durata di ciascuna, flag di saturazione.
-              \item \textbf{Verifica:} errore sulla durata entro $\pm0.2\text{ s}$ rispetto al video.
+              \item Si usa il modulo $|\omega|$ dei tre assi, mediato su $0.2\text{ s}$, e non un asse solo: nella trottola ad angelo il piede è orizzontale e gli assi del pattino non sono allineati con l'asse di rotazione. Una rotazione inizia sopra $360\text{ dps}$ e diventa trottola se resta sopra $415\text{ dps}$ per $1\text{ s}$: le trottole seduta e quelle lente che viaggiano girano a $400\text{--}500\text{ dps}$. Una volta trottola, dura finché $|\omega|$ scende sotto $290\text{ dps}$ per $0.3\text{ s}$, perché le seduta rallentano a $280\text{--}350\text{ dps}$ prima dell'uscita. La durata minima la separa dai salti. La durata è $T_{\text{spin}} = N / 500\text{ Hz}$ e resta valida anche se il picco satura.
+              \item \textbf{Output:} numero di trottole, durata, giri e rpm di ciascuna (misura 7).
+              \item \textbf{Verifica:} sulle 21 trottole dei recap delle tre sessioni l'errore medio sulla durata è $0.45\text{ s}$, e il numero di trottole è giusto.
           \end{itemize}
 
     \item \textbf{4. Conteggio dei salti.}
           \begin{itemize}
-              \item Un salto è un urto di atterraggio ($|a|$ sopra circa $6g$) preceduto, nella finestra da $-1.2\text{ s}$ a $-0.1\text{ s}$, da una rotazione rapida: picco di $|\omega|$ sopra $1000\text{ dps}$ e tempo sopra $500\text{ dps}$ compreso tra $0.2$ e $1.2\text{ s}$. Il requisito sulla rotazione scarta gli urti senza salto, come gli stop di punta. Quello sulla durata scarta le trottole. Dopo ogni salto c'è un periodo refrattario di $1\text{ s}$.
-              \item \textbf{Output:} numero di salti con istante di atterraggio.
+              \item Un salto è un urto di atterraggio: $|a|$ sopra $6g$ con un salto netto del passa-alto a $50\text{ Hz}$. L'accelerazione centripeta di una trottola supera anch'essa $6g$, ma senza contenuto ad alta frequenza.
+              \item Il pattino strumentato deve restare in aria almeno $0.15\text{ s}$ prima dell'urto. Appoggiare il piede dopo una trottola o una curva non è un salto.
+              \item Nei $0.8\text{ s}$ prima dell'atterraggio il corpo deve ruotare almeno $320^\circ$ nel caso A e almeno $200^\circ$ nel caso B (misura 6). Un waltz è mezzo giro, e le spinte col piede libero alzato restano sotto $175^\circ$. Il requisito sulla rotazione scarta gli urti senza salto, come gli stop di punta.
+              \item Urti a meno di $1.5\text{ s}$ sono un salto solo, salvo nelle combinazioni: un atterraggio il cui volo parte almeno $0.3\text{ s}$ dopo l'atterraggio precedente è un salto nuovo. Nessun salto da $0.5\text{ s}$ prima di una trottola a $4\text{ s}$ dopo.
+              \item \textbf{Cadute:} dopo l'urto il pattino resta sul fianco, oltre $55^\circ$ dalla sua verticale abituale, per gran parte dei $1.5\text{ s}$ successivi. La caduta si conta a parte e non è un salto.
+              \item \textbf{Output:} numero di salti con istante di atterraggio e caso, numero di cadute.
               \item \textbf{Verifica:} precisione e richiamo almeno del $95\%$ rispetto al video.
           \end{itemize}
 \end{itemize}
@@ -78,28 +82,30 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
     \item \textbf{5. Qualità dell'atterraggio.}
           \begin{itemize}
               \item \textbf{Indice attuale:} dispersione di $|\omega|$ da $0.4$ a $1\text{ s}$ dopo l'urto, fermata prima dello stacco successivo nelle combinazioni. Nei recap delle sessioni 1 e 2 il waltz atterrato a due piedi e il flip sbagliato hanno i due valori più alti su 40 salti; il conteggio dei picchi d'urto li metteva tra i più puliti. Nessuna soglia finché c'è un solo atterraggio brutto annotato.
-              \item Nella finestra da $0.3$ a $2.5\text{ s}$ dopo l'urto si calcolano la deviazione standard di $|\omega|$ (correzioni di equilibrio), l'energia di $|a|$ nella banda $5\text{--}20\text{ Hz}$ e il numero di picchi secondari sopra $3g$ (step-out). I tre valori si normalizzano sulla sessione dello stesso atleta (z-score) e si combinano in un indice.
-              \item È un indice relativo dello stesso atleta, non un voto assoluto. Il piede libero non è strumentato, quindi un appoggio a due piedi può non essere visto. Una caduta entra solo come qualità bassa: la lama può restare sul ghiaccio mentre il corpo è a terra.
+              \item Ogni caso ha la sua scala. Sui salti singoli fuori combinazione gli atterraggi puliti di caso A restano a $30\text{--}74\text{ dps}$ e quelli di caso B a $36\text{--}139\text{ dps}$; i due atterraggi brutti annotati, entrambi di caso B, valgono $200$ e $328\text{ dps}$. In combinazione la finestra si accorcia e il valore non è confrontabile.
+              \item I vecchi indicatori (conteggio dei picchi d'urto, energia nella banda $5\text{--}20\text{ Hz}$) sono stati tolti. Il piede libero non è strumentato, quindi un appoggio a due piedi può non essere visto.
               \item \textbf{Verifica:} l'indice separa gli atterraggi puliti da step-out e cadute annotati nel dataset.
           \end{itemize}
 
     \item \textbf{6. Tempo di volo e altezza del salto.}
           \begin{itemize}
               \item \textbf{Atterraggio ($t_L$):} primo campione in cui $|a|$ supera $3g$ subito prima del picco di urto. Risoluzione $1/500\text{ Hz} = 2.0\text{ ms}$.
-              \item \textbf{Stacco ($t_T$), caso A (loop, toe loop, flip, lutz):} il pattino strumentato lascia il ghiaccio per ultimo. $t_T$ è l'ultimo campione con energia sopra $50\text{ Hz}$ (contatto della lama) prima del picco di rotazione.
-              \item \textbf{Stacco ($t_T$), caso B (Axel, Salchow):} il pattino è già in aria. $t_T$ è il primo campione in cui $|\omega|$ supera il $50\%$ del picco di volo, corretto con un offset medio stimato sul dataset.
-              \item \textbf{Classificazione A/B:} se c'è contatto della lama nei $0.3\text{ s}$ che precedono l'inizio della rotazione il salto è di tipo A, altrimenti di tipo B.
+              \item \textbf{Classificazione A/B:} conta quanto il pattino strumentato resta in aria. Fino a $0.65\text{ s}$ ha lasciato il ghiaccio per ultimo: caso A (loop, toe loop, flip, lutz). Da $0.8$ a $1.4\text{ s}$ era già in aria prima dello stacco: caso B (waltz, salchow, Axel).
+              \item \textbf{Stacco ($t_T$), caso A:} il volo parte dove parte la rotazione del salto. Nel toe loop il pattino strumentato stacca per primo e il pick dell'altro pattino lascia per ultimo, quindi il pattino resta in aria più a lungo ($0.37\text{--}0.49\text{ s}$ contro $0.18\text{--}0.26\text{ s}$ del loop). Lì il volo parte dal minimo di $|\omega|$ subito dopo lo stacco del pattino, quando il pick si stacca. Al video il toe loop del log 7 a $48.55\text{ s}$ vola $0.29\text{ s}$ e la misura dà $0.29\text{ s}$.
+              \item \textbf{Caso B:} lo stacco avviene sull'altro pattino, quindi volo, altezza e giri non si misurano. Il report tiene il tempo in aria del pattino strumentato.
               \item \textbf{Altezza:} con $t = t_L - t_T$,
                     \[h = \frac{1}{2}g\left(\frac{t}{2}\right)^2 = \frac{g t^2}{8}\]
                     Un errore $\Delta t$ sposta l'altezza di $\Delta h = \frac{g t}{4}\Delta t$, cioè circa $1.2\text{ cm}$ ogni $10\text{ ms}$ per un volo di $0.5\text{ s}$. Un campione a $500\text{ Hz}$ vale circa $0.25\text{ cm}$ sullo stesso volo. La formula assume che il baricentro sia alla stessa quota allo stacco e all'atterraggio, quindi resta una stima.
-              \item \textbf{Verifica:} almeno dieci salti per caso, confrontati con il video; errore medio e deviazione standard separati per A e B.
+              \item L'altezza si mostra solo per voli tra $0.1$ e $0.65\text{ s}$.
+              \item \textbf{Verifica:} almeno dieci salti di caso A confrontati con il video, errore medio e deviazione standard. Un loop di $0.29\text{--}0.30\text{ s}$ al video esce a $0.29\text{--}0.32\text{ s}$.
           \end{itemize}
 
     \item \textbf{7. Giri per salto, giri e rpm delle trottole.}
           \begin{itemize}
-              \item Si stima l'asse di rotazione come direzione media $\hat{u}$ di $\vec{\omega}$ durante il volo e si integra la componente lungo quell'asse:
+              \item Per i salti, solo caso A, si stima l'asse di rotazione come direzione media $\hat{u}$ di $\vec{\omega}$ durante il volo e si integra la componente lungo quell'asse da $t_T$ a $t_L$:
                     \[N = \frac{1}{360}\sum_{k} (\vec{\omega}_k \cdot \hat{u})\,\Delta t\]
-                    da $t_T$ a $t_L$ per i salti e sull'intera durata per le trottole. Per le trottole si ricava anche la velocità media $\text{rpm} = 60\,N / T_{\text{spin}}$.
+                    Loop e toe loop danno $0.50\text{--}0.64$ giri in volo, a $96\text{--}113\text{ rpm}$.
+              \item Per le trottole l'asse deriva nel riferimento del pattino, quindi la rotazione si somma in blocchi di $1\text{ s}$, circa un giro ciascuno, ognuno con il suo asse. Su dieci trottole con i giri contati l'errore medio è $0.55$ giri. La velocità media è $\text{rpm} = 60\,N / T_{\text{spin}}$.
               \item Se un asse raggiunge il fondo scala il risultato è un limite inferiore. Un doppio medio sta intorno ai $1500\text{--}1800\text{ dps}$ ed è sotto il fondo scala; nei tripli il picco può superarlo per un attimo.
               \item Parte della rotazione avviene sul ghiaccio prima dello stacco, quindi $N$ misurato è inferiore al numero nominale di giri. Le soglie per distinguere singolo, doppio e triplo, incluso il mezzo giro dell'Axel, si tarano sul dataset.
               \item \textbf{Verifica:} conteggio dei giri sul video.
@@ -117,8 +123,14 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
 \section*{Non si calcola}
 \begin{itemize}[leftmargin=*]
     \item \textbf{Potenza di stacco.} Il pattino strumentato stacca solo in parte dei salti e il picco di spinta può superare i $16g$.
-    \item \textbf{Cadute dall'orientamento del pattino.} Entrano solo come qualità bassa nella misura 5.
     \item \textbf{Giri dal magnetometro.} I giri si integrano dal giroscopio, misura 7.
+\end{itemize}
+
+\section*{Inizio e fine dell'allenamento}
+\begin{itemize}[leftmargin=*]
+    \item Start sulla pagina arma la scheda. L'M4 campiona l'IMU ma non passa niente alle misure finché non sente tre colpi di punta: ciascuno sopra $12g$ (saturano i $16g$), a $0.3\text{--}0.9\text{ s}$ l'uno dall'altro con ritmo regolare. Prima del primo il pattino è calmo per $0.5\text{ s}$, tra un colpo e l'altro ruota poco, dopo il terzo resta calmo per $0.5\text{ s}$. L'allenamento parte $0.56\text{ s}$ dopo il terzo colpo, e il telefono lo annuncia a voce e con una vibrazione.
+    \item La calma prima del primo colpo scarta i tre stop di punta della checklist, che arrivano da una scivolata. Sugli 11 log reali il rilevatore trova le tre sequenze vere (sessioni 1, 2 e l'inizio del log 1-2 della sessione 3) e nient'altro.
+    \item Nella versione in uso il Wi-Fi resta acceso e l'allenamento finisce con Stop sulla pagina. Nella versione prodotto il Wi-Fi si spegne sul ghiaccio e altri tre colpi di punta chiudono l'allenamento.
 \end{itemize}
 
 \end{document}

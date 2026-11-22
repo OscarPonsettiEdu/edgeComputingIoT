@@ -3,14 +3,17 @@
 Prima del ghiaccio, con la Portenta collegata al computer:
 
 1. `python3 code/app/tools/inject_real_data.py flash usb`
-2. `python3 code/app/tools/inject_real_data.py send`, poi scegli una cartella di `log/` e un file, oppure tutti in sequenza. Se il file è della sessione 3, lo script dice se salti e trottole coincidono con `code/app/tools/session3.json`.
-3. `python3 code/app/tools/inject_real_data.py flash imu raw` solo quando il MPU-6886 è montato. Senza sensore questa prova non si fa.
+2. `python3 code/app/tools/inject_real_data.py send`, poi scegli una cartella di `log/` e un file, oppure tutti in sequenza. Lo script avvia da solo l'allenamento al primo campione, quindi va bene per qualsiasi log, anche senza i tre tap. Se il file è della sessione 3, lo script dice se salti e trottole coincidono con `code/app/tools/session3.json`.
+3. Prova dell'avvio con i tap, col telefono collegato alla rete `IceSense`: `python3 code/app/tools/stream_imu.py "log/firstRealLog/session3/session 1-2.bin" --da 35`. Premi Start training sul telefono. Dopo circa un secondo arrivano i tap del log, e il telefono deve suonare, dire "Start training signal received" e vibrare (su iPhone niente vibrazione). Alla fine premi Stop training.
+4. `python3 code/app/tools/inject_real_data.py flash imu raw` solo quando il MPU-6886 è montato. Senza sensore questa prova non si fa.
 
 ## Sul ghiaccio
 
-Firmware con la sorgente `imu` e il log grezzo acceso (`inject_real_data.py flash imu raw`), così restano sia il report sia `session.bin`.
+Firmware con la sorgente `imu` e il log grezzo acceso (`inject_real_data.py flash imu raw`), così restano sia il report sia `session.bin`. Il Wi-Fi resta acceso per tutto l'allenamento (versione live).
 
-All'inizio e alla fine, tre colpi di punta da fermo, visibili in camera e a distanza regolare (circa mezzo secondo). Il video è a 120 fps. I colpi finali chiudono anche l'allenamento e riaccendono la pagina.
+1. Collega il telefono a `IceSense` (password `icesense`), apri `http://192.168.4.1` e premi Start training. La pagina mostra *Waiting for taps*. Tieni la pagina aperta e lo schermo acceso.
+2. Sul ghiaccio, da fermi, tre colpi di punta a distanza regolare (circa mezzo secondo), visibili in camera. Il video è a 120 fps. Mezzo secondo dopo il terzo colpo l'allenamento parte e il telefono lo annuncia.
+3. Alla fine premi Stop training sulla pagina. Nella versione live i colpi di punta non chiudono l'allenamento. Rifare comunque i tre colpi alla fine: servono a sincronizzare il video con il log grezzo.
 
 Per ogni salto e ogni trottola, annotare:
 
@@ -18,6 +21,6 @@ Per ogni salto e ogni trottola, annotare:
 - step-out o caduta, se c'è;
 - l'ordine in cui sono stati pattinati.
 
-Servono per misurare precisione e richiamo salto per salto, e per tarare la qualità dell'atterraggio, l'altezza del caso B e l'indice di affaticamento. Il caso B (waltz, Axel, salchow) resta segnato non affidabile finché quei voli non tornano col video.
+Servono per misurare precisione e richiamo salto per salto, e per dare una soglia alla qualità dell'atterraggio. Senza quella soglia l'indice di affaticamento resta sospeso. Nel caso B (waltz, Axel, salchow) il pattino strumentato è già in aria prima dello stacco, quindi volo e altezza non si misurano: il report tiene solo quanto il pattino resta in aria.
 
-L'accelerometro satura negli urti a ±16 g per asse. Il giroscopio è a ±2000 dps: se un asse va a fondo scala, i giri di quel tratto sono un limite inferiore.
+L'accelerometro satura negli urti a ±16 g per asse, e i colpi di punta lo saturano sempre. Il giroscopio è a ±2000 dps: se un asse va a fondo scala, i giri di quel tratto sono un limite inferiore.
