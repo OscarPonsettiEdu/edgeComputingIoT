@@ -137,6 +137,9 @@ constexpr int kOutbox = 16;
 // Spins a pending jump can still fall next to: a jump waits at most a few
 // seconds, so only the last spins matter.
 constexpr int kRecentSpins = 4;
-constexpr int kMaxPending = 8;
+// Impacts waiting for their landing window (2.5 s), longer while a rotation
+// that may become a spin covers them. A few at a time on the logs; 32 leaves
+// room for many separate jumps inside one long rotation.
+constexpr int kMaxPending = 32;
 
 }  // namespace icesense

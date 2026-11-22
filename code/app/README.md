@@ -74,11 +74,51 @@ Cancel before the three taps goes back to Ready, without a report. In the USB bu
 
 ### No limit on the training
 
-The report has no fixed lists. The engine keeps the totals (pauses, spins, jumps, falls, pushes, times) and hands out every finished event once. The firmware appends each event to `report.log` on the flash, 52 bytes each: the partition holds about 280 000. The summary (`report.evt`: totals, times, cadence) is a few hundred bytes, rewritten every 10 s and on every new spin or jump. After a power loss the totals are counted again from `report.log`, which is always ahead of the summary. The cadence keeps 180 buckets and merges pairs when full, so it fits any length too.
+The report has no fixed lists. The engine keeps the totals (pauses, spins, jumps, falls, pushes, times) and hands out every finished event once. The firmware appends each event to `report.log` on the flash, 52 bytes each: the partition holds about 290 000. The summary (`report.evt`: totals, times, cadence) is a few hundred bytes, rewritten every 10 s and on every new spin or jump. After a power loss the totals are counted again from `report.log`, which is always ahead of the summary. The cadence keeps 180 buckets and merges pairs when full, so it fits any length too.
 
 The page reads the summary from `/report` every second and only the new events from `/events?from=N`, so neither the board nor the page grows with the training. On the computer, session 2 repeated ten times (72 min) gives exactly ten times its totals: 200 jumps, 50 spins, 10 pauses, 620 pushes. The 11 logs give the same events as before the change.
 
 The report keeps only what the page uses. The old landing indicators (impact count, 5-20 Hz energy), the consistency index, the gyro bias and the peak rotation of a spin (it is the peak rpm times 6) are gone.
+
+#### What goes to flash, and how long a training can last
+
+| Record | Size | Written |
+| --- | --- | --- |
+| Summary (`report.evt`): times, pushes, cadence, totals | 408 bytes | rewritten every 10 s and on every new spin or jump |
+| Header (`report.sum`): open/closed, training id | 32 bytes | with the summary |
+| Event (`report.log`): one pause, spin, jump or fall | 52 bytes | appended once, when the event ends |
+
+The raw log was 6000 bytes per second, about 21 MB per hour: the 14.5 MB partition did not hold an hour. The report writes about 170 KB per hour, almost all of it the summary; the events add about 11 KB (session 2 makes 26 events in 7 min 12 s, about 220 per hour).
+
+- **Space.** 14.5 MB hold about 290 000 events: at the session 2 rate, more than 1000 hours of training.
+- **Wear.** The QSPI chip takes about 100 000 erases per 4 KB sector, and LittleFS spreads the writes over the partition, about 3700 blocks. Even with one erase per save, each block is erased about once every 7 hours of training.
+- **Software.** The sample counter is 32 bit: at 500 Hz it runs out after 49 days in a row. Times, cadence and totals last longer.
+- **Battery.** The real limit. The live build keeps the Wi-Fi on for the whole training. Not measured yet.
+
+The fixed sizes left in the engine hold only what is in flight, never the number of events in a training:
+
+| Constant | Size | Holds | Loses data? |
+| --- | --- | --- | --- |
+| `kOutbox` | 16 | finished events waiting for flash | no: emptied after every sample, 1-2 at most arrive at once |
+| `kRecentSpins` | 4 | last spins, to drop the jumps next to a spin | no: a jump waits a few seconds, only the last spins matter |
+| `kMaxCadence` | 180 | push cadence buckets | no: when full, pairs merge |
+| `kHist` | 6 s | sample history, for takeoff and landing | no: the window a jump needs |
+| `kMaxPending` | 32 | impacts waiting for their 2.5 s landing window | not on the logs: a few at a time. It was 8; 32 leaves room for many separate jumps inside one long rotation |
+
+#### Checked on the board against the computer
+
+The board ran the USB build at 500 Hz, the sensor rate, and the computer ran the same engine (`clang++` on the Mac) on the same samples.
+
+| Test | Board | Computer |
+| --- | --- | --- |
+| `session 1-2` (taps) + session 2 twice, 16.1 min, started by the three taps | start at 37.69 s of the log; 929.42 s of training; 40 jumps, 10 spins, 3 pauses, 0 falls, 127 pushes, 53 events | same, field by field: times, pushes, cadence, totals and every event |
+| Same log, 340 s sent without closing, then reboot | report open (page: interrupted), summary at 302 s of 302.3 s sent; totals counted again from `report.log`: 1 pause, 5 spins, 6 jumps, 12 events | the 12 events are the first 12 of the full run, unchanged |
+| Session 3 log 7, 67 s | 4 case A jumps, flights 0.32, 0.32, 0.29, 0.30 s | same as `tools/session3.json` |
+| Session 2 repeated ten times, 72 min | not run at 500 Hz (72 min) | 200 jumps, 50 spins, 10 pauses, 620 pushes: exactly ten times session 2 |
+
+The old caps were 32 jumps and 16 spins: the 16 min test passes the jump cap, the 72 min run passes both. After a power loss only the last moments of the summary are lost, at most 10 s; the events are written as they end, so none is lost.
+
+Do not replay a log faster than real time to save time. The training thread has a higher priority than the Wi-Fi: at full USB speed it takes the core, about 3 times real time, and the page stops answering. At 500 Hz the core is almost idle.
 
 ## Page
 
