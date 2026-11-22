@@ -63,12 +63,12 @@ The metrics are the eight in `docs/IceSense/piano_progetto_portenta_h7.tex`:
 | --- | --- |
 | 1 | Active and still time |
 | 2 | Push cadence of the instrumented skate |
-| 3 | Spin detection and duration |
+| 3 | Spin detection, duration, turns and rpm |
 | 4 | Jump count |
-| 5 | Landing quality |
+| 5 | Landing quality (experimental) |
 | 6 | Flight time and jump height |
-| 7 | Turns per jump, spin turns and rpm |
-| 8 | Consistency and fatigue index |
+| 7 | Turns per jump (experimental) |
+| 8 | Consistency and fatigue index (suspended) |
 
 ## Sampling
 
@@ -79,6 +79,12 @@ The app samples at 500 Hz. At that rate the gyroscope bandwidth is 176 Hz, the s
 ## The report
 
 The M7 updates the report while the training runs. It keeps running totals and one record per event (spin, jump, fall), not the samples. The report survives a power loss, and the page reads it after the three taps. A new training session deletes it.
+
+### Landing quality
+
+The landing index is the spread of the rotation in the second after the landing, from 0.4 s to 1 s, in dps. A clean landing checks the rotation and glides out on one edge, so the rotation settles. In a combination the window stops before the next takeoff. In the session 1 and 2 notes the two-footed waltz (session 1, 0:18) and the bad flip (session 2, 4:10) have the two highest values of 40 jumps. The old index, the count of impacts after the landing, ranked them among the cleanest. There is no threshold yet, because only one bad landing is annotated for sure.
+
+The consistency and fatigue index (metric 8) is suspended until the landing index has a threshold. The report still stores it, and the page does not show it.
 
 ### Pushes
 

@@ -332,7 +332,7 @@ int Engine::airtime(int impact, int& land) const {
   return land - air - 1;
 }
 
-void Engine::describeJump(int impact, Jump& jump) const {
+void Engine::describeJump(int impact, int landLimit, Jump& jump) const {
   std::memset(&jump, 0, sizeof(jump));
   jump.t = impact / kFsF;
   jump.caseAb = 'B';
@@ -410,8 +410,10 @@ void Engine::describeJump(int impact, Jump& jump) const {
     }
   }
 
-  const int a0 = impact + kLandStart;
-  const int a1 = impact + kLandEnd;
+  // The landing window stops before the next takeoff of a combination, or
+  // the next jump would count as a bad landing of this one.
+  const int a1 = landLimit < impact + kLandEnd ? landLimit : impact + kLandEnd;
+  const int a0 = a1 - (impact + kLandStart) >= kFs / 10 ? impact + kLandStart : impact + kFs / 5;
   double sum = 0, sumSq = 0, energy = 0;
   int used = 0, peaks = 0, lastPeak = -100000;
   float prev = 0, prev2 = 0;
@@ -504,6 +506,7 @@ void Engine::onImpact(int index) {
         prev.angle = angle;
         prev.peak = at.a;
         prev.landing = landing;
+        prev.takeoff = land - air;
         if (landing) {
           suppressPush_ = index + 2 * kFs;
         }
@@ -519,6 +522,7 @@ void Engine::onImpact(int index) {
   added.angle = angle;
   added.peak = at.a;
   added.landing = landing;
+  added.takeoff = land - air;
   added.described = false;
   ++pendingN_;
   if (landing) {
@@ -551,7 +555,16 @@ void Engine::finalizeDue(int index, bool force) {
       if (!pending.landing) {
         continue;
       }
-      describeJump(pending.index, pending.jump);
+      int limit = pending.index + kLandEnd;
+      for (int k = 0; k < pendingN_; ++k) {
+        const Pending& next = pending_[k];
+        if (next.landing && next.index > pending.index) {
+          int stop = next.takeoff - kFs / 20;
+          stop = stop > pending.index + 3 * kFs / 10 ? stop : pending.index + 3 * kFs / 10;
+          limit = stop < limit ? stop : limit;
+        }
+      }
+      describeJump(pending.index, limit, pending.jump);
       pending.described = true;
     }
     if (!force && heldBySpinRun(t)) {
@@ -709,7 +722,11 @@ void Engine::score() {
   int qN = 0, hN = 0;
   for (int i = 0; i < report_.jumpCount; ++i) {
     Jump& jump = report_.jumps[i];
-    const float index = jump.landPeaks;
+    // Landing quality: how much the rotation still swings after the landing.
+    // A clean landing checks the rotation and glides out on one edge. In the
+    // session 1 and 2 notes the two-footed waltz and the bad flip have the two
+    // highest values of 40 jumps; impact counts ranked them among the best.
+    const float index = jump.landStdW;
     jump.landIndex = index;
     const float x = static_cast<float>(qN + 1);
     qSum += index;

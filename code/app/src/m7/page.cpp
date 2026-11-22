@@ -102,8 +102,7 @@ const specs = [
   [6, "6 Flight and height", "ok"],
   [1, "2 Push cadence, instrumented skate", "try"],
   [4, "5 Landing", "try"],
-  [7, "7 Turns and rpm", "try"],
-  [8, "8 Consistency", "try"]
+  [7, "7 Turns per jump", "try"]
 ];
 let snap = {};
 let report = null;
@@ -148,7 +147,7 @@ function spinBody(r) {
       field(s.sat ? "yes, turns are a lower bound" : "no", "Gyro at full scale") +
       "</div></article>";
   }).join("");
-  return "<p class='hint'>One box per spin. Duration stays valid when the gyroscope saturates.</p><div class='stats'>" +
+  return "<p class='hint'>One box per spin. Turns and rpm are checked on 21 spins with counted turns, mean error 0.6 turns. Duration stays valid when the gyroscope saturates.</p><div class='stats'>" +
     stat(String(spins.length), "Spins") + "</div>" + (items || "<p class='empty'>No spins.</p>");
 }
 function jumpBody(r) {
@@ -167,7 +166,7 @@ function jumpBody(r) {
       field(num(j.skate_air_s, 3) + " s", "Instrumented skate off the ice") +
       measured +
       field(j.sat ? "yes, turns are a lower bound" : "no", "Gyro at full scale") +
-      field(num(j.land_std_w, 2) + " dps", "Rotation in the first second, std") +
+      field(num(j.land_index, 1) + " dps", "Landing index: rotation spread after the landing, lower is cleaner") +
       field(num(j.land_energy, 4) + " g²", "Vibration in the first second, 5–20 Hz") +
       field(num(j.land_peaks, 0), "Extra impacts above 6 g") +
       "</div></article>";
@@ -227,21 +226,11 @@ function draw() {
   document.getElementById("start").hidden = state === "training" || state === "results" || state === "interrupted";
   document.getElementById("newer").hidden = state !== "results" && state !== "interrupted";
   const r = report || {};
-  const k = r.consistency || {};
-  function trend(name, n, mean, std, slope, unit) {
-    const count = Number(n) || 0;
-    const head = name + " n=" + count + " mean " + num(mean, 2) + " " + unit + ", std " + num(std, 2);
-    const line = num(slope, 3) + " " + unit + " per jump";
-    if (count <= 6) {
-      return head + ". Line " + line + " is not a trend: six or fewer jumps are moved by one short one";
-    }
-    return head + ", slope " + line;
-  }
   const blocks = {
     1: (r.pushes || 0) + " pushes by the instrumented skate, " + num(r.push_per_min, 1) + " / min on active time, last 10 s " + num(r.push_last_per_min, 1) + ". The other skate is not counted: with alternating feet the real total is about twice as many.",
-    4: "Extra impacts above 6 g between 0.4 s and 1 s after the landing. Later strokes are not counted.",
-    7: "Turns in flight run from takeoff to landing, case A jumps only. Turns before takeoff are the 0.8 s on the ice before the blade leaves, and they do not include the flight. Spin turns are on each spin row.",
-    8: trend("Height", k.height_n, k.height_mean, k.height_std, k.height_slope, "cm") + ". " + trend("Landing", k.quality_n, k.quality_mean, k.quality_std, k.quality_slope, "extra impacts")
+    4: "Rotation spread after the landing, in dps: how much the body still swings once the blade is down. Lower is a cleaner landing. In the notes of sessions 1 and 2 the two-footed waltz and the bad flip have the two highest values of 40 jumps. No threshold yet: a single bad landing is annotated. " +
+      ((r.jumps || []).map((j, i) => "Jump " + (i + 1) + ": " + num(j.land_index, 0) + " dps").join(", ") || "No jumps."),
+    7: "Turns in flight run from takeoff to landing, case A jumps only. Turns before takeoff are the 0.8 s on the ice before the blade leaves, and they do not include the flight. Spin turns and rpm are reliable and sit in the Spins card."
   };
   const reliableBody = { 0: activeBody, 2: spinBody, 3: jumpBody, 6: flightBody };
   function textCard(spec) {

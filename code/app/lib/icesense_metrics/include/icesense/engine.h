@@ -115,6 +115,7 @@ class Engine {
     float angle;
     float peak;
     bool landing;
+    int takeoff;  // sample where the instrumented skate left the ice
     bool described;
     Jump jump;
   };
@@ -130,7 +131,7 @@ class Engine {
   bool heldBySpinRun(float t) const;
   bool isFall(int impact) const;
   int airtime(int impact, int& land) const;
-  void describeJump(int impact, Jump& jump) const;
+  void describeJump(int impact, int landLimit, Jump& jump) const;
   float envelope(int index) const;
   float smoothW(int index) const;
   void score() ;
