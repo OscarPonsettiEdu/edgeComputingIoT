@@ -31,6 +31,11 @@ constexpr float kBiasStdDps = 6.f;
 
 constexpr float kPushProminence = 2.5f;
 constexpr int kPushDistance = kFs / 4;  // 250 ms
+// Pushes per bucket over the training, for the cadence chart. 180 buckets of
+// 10 s hold 30 min; then pairs merge and the bucket doubles, so a longer
+// training still fits at a coarser step.
+constexpr int kCadenceN = 10 * kFs;
+constexpr int kMaxCadence = 180;
 
 constexpr float kSpinOffDps = 360.f;
 // A run that already qualified as a spin ends below this lower rate. Sit spins
@@ -94,6 +99,15 @@ constexpr int kAirLook = 7 * kFs / 5;   // 1.4 s, longest skate airtime searched
 // flight. Single jumps fly under 0.6 s. Longer airtime means the skate was
 // already in the air before the takeoff (waltz, salchow): case B, 0.8-1.4 s.
 constexpr int kAirMaxA = 13 * kFs / 20;  // 0.65 s
+// Toe loop: the instrumented skate leaves the ice first and the toe pick of the
+// other skate leaves last, so the skate airtime is longer than the flight:
+// 0.37-0.49 s against 0.18-0.26 s on a loop. 0.31 s is the middle.
+constexpr int kToeAirN = 31 * kFs / 100;
+// |w| peaks as the skate leaves and dips when the pick lets go. The peak is
+// searched up to kToePeakN after the blade's last contact, the dip up to
+// kToeValleyN after the peak.
+constexpr int kToePeakN = 3 * kFs / 20;  // 0.15 s
+constexpr int kToeValleyN = kFs / 5;     // 0.2 s
 // No airtime, no jump: the skate must leave the ice before it lands. The
 // shortest real jump of session 3 has 0.22 s; putting a foot down after a
 // spin or a turn has 0.03 s.

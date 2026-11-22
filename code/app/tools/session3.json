@@ -3,7 +3,7 @@
 "1-2":{"spins":[],"jumps":[],"falls":[],"pauses":[{"t":38,"what":"step 1, still"}]},
 "3-4-5":{"spins":[],"jumps":[],"falls":[],"pauses":[{"t":104,"what":"step 5, still, cut by the end of the log"}],"_note":"toe stops and toe picks, not jumps; no pause inside step 3"},
 "6":{"spins":[{"t":19.8,"what":"upright"},{"t":35.3,"what":"upright"},{"t":50.8,"what":"sit spin, ends with a hand on the ice"},{"t":79.8,"what":"camel attempt"},{"t":104.6,"what":"sit spin"}],"jumps":[],"falls":[{"t":88.1}]},
-"7":{"spins":[],"jumps":[{"t":29.28,"case":"A","what":"loop"},{"t":37.98,"case":"A","what":"loop","_note":"flight 0.29-0.30 s on video"},{"t":48.55,"case":"A","what":"toe loop"},{"t":57.83,"case":"A","what":"toe loop"}],"falls":[]},
+"7":{"spins":[],"jumps":[{"t":29.28,"case":"A","what":"loop"},{"t":37.98,"case":"A","what":"loop","_note":"flight 0.29-0.30 s on video"},{"t":48.55,"case":"A","what":"toe loop","_note":"flight 0.29 s on video: left skate off 0.39 s and right toe pick off 0.29 s before the landing"},{"t":57.83,"case":"A","what":"toe loop"}],"falls":[]},
 "8":{"spins":[],"jumps":[{"t":23.17,"case":"B","what":"waltz"},{"t":32.05,"case":"B","what":"waltz"},{"t":41.77,"case":"B","what":"salchow"},{"t":50.55,"case":"B","what":"salchow"}],"falls":[]},
 "9":{"spins":[],"jumps":[{"t":12.70,"case":"B","what":"waltz"},{"t":14.80,"case":"B","what":"waltz"},{"t":16.83,"case":"B","what":"waltz"},{"t":18.92,"case":"B","what":"waltz"},{"t":21.21,"case":"B","what":"waltz"},{"t":23.33,"case":"B","what":"waltz"}],"falls":[]},
 "10":{"spins":[],"jumps":[{"t":71.04,"case":"A","what":"loop"},{"t":78.40,"case":"A","what":"loop"},{"t":88.78,"case":"B","what":"salchow"},{"t":97.60,"case":"B","what":"salchow"}],"falls":[]},

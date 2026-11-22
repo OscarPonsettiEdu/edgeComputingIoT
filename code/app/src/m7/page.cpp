@@ -59,6 +59,14 @@ h2 { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0 0 8px; 
 .axis b { font-variant-numeric:tabular-nums; }
 a { color:var(--ice); }
 .group { margin:22px 4px 0; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+.chart { margin-top:12px; }
+.chart svg { display:block; width:100%; height:auto; font:12px "Avenir Next","Segoe UI",sans-serif; }
+.chart text { fill:var(--muted); font-variant-numeric:tabular-nums; }
+.chart text.ink { fill:var(--ink); }
+.chart [data-k] { cursor:pointer; }
+.readout { margin:8px 0 0; min-height:2.9em; padding:8px 10px; border-radius:12px; background:rgba(7,14,20,.45); border:1px solid var(--line); font-size:13px; }
+.legend { display:flex; flex-wrap:wrap; gap:6px 14px; margin:8px 0 0; color:var(--muted); font-size:12px; }
+.legend i { display:inline-block; width:10px; height:10px; margin-right:5px; border-radius:3px; vertical-align:-1px; }
 </style>
 </head>
 <body>
@@ -163,7 +171,7 @@ function jumpBody(r) {
       : field("–", "Flight, height and turns: not measured in case B");
     return "<article class='event'><header><b>Jump " + (i + 1) + "</b><i class='pill " + (caseA ? "a" : "b") + "'>case " + (j.case || "?") + "</i></header>" +
       "<p class='when num'>Landing at " + num(j.t, 2) + " s</p><div class='fields'>" +
-      field(num(j.skate_air_s, 3) + " s", "Instrumented skate off the ice") +
+      field((j.air_cap ? "≥ " : "") + num(j.skate_air_s, 2) + " s", j.air_cap ? "Instrumented skate off the ice, at the 1.4 s search limit" : "Instrumented skate off the ice") +
       measured +
       field(j.sat ? "yes, turns are a lower bound" : "no", "Gyro at full scale") +
       field(num(j.land_index, 1) + " dps", "Landing index: rotation spread after the landing, lower is cleaner") +
@@ -197,6 +205,152 @@ function flightBody(r) {
   return "<p class='hint'>Flight time and height of every case A jump. Bar length is flight time compared with the longest case A jump in this session. Case B jumps are listed without a value.</p>" +
     (rows || "<p class='empty'>No jumps.</p>");
 }
+// Experimental charts. Colors pass the palette check on the card surface;
+// case A and B also carry their letter, so color is never the only cue.
+const caseColor = { A: "#2a9d74", B: "#c97d33" };
+const preColor = "#5d6f80";
+// Landing index of clean landings in sessions 1-3, in dps: single jumps,
+// outside combinations, without the two annotated bad landings (200 and 328 dps).
+// Case B settles about twice as high as case A, so each case has its own range.
+const cleanBand = { A: [30, 74], B: [36, 139] };
+// A combination cuts the window before the next takeoff. Under this it is not
+// comparable with a full 0.6 s window.
+const fullWindowS = 0.55;
+let pick = {};
+function mmss(t) {
+  const s = Math.max(0, Math.round(Number(t) || 0));
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+function niceMax(v, step) { return Math.max(step, Math.ceil(v / step) * step); }
+// Bar with a rounded data end and a square end on the baseline.
+function vbar(x, y, w, h, fill) {
+  if (h <= 0 || w <= 0) return "";
+  const r = Math.min(3, w / 2, h);
+  return `<path d="M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z" fill="${fill}"/>`;
+}
+function hbar(x, y, w, h, fill, extra) {
+  if (w <= 0) return "";
+  const r = Math.min(3, w, h / 2);
+  return `<path d="M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z" fill="${fill}" ${extra || ""}/>`;
+}
+function readout(key, texts, idle) {
+  const i = pick[key];
+  return "<p class='readout num'>" + (i != null && texts[i] ? texts[i] : idle) + "</p>";
+}
+function pushBody(r) {
+  const c = r.cadence || {};
+  const n = c.n || [];
+  const step = Number(c.s) || 10;
+  const dur = Math.max(Number(r.dur_s) || n.length * step, 1);
+  const head = "<p class='hint'>Pushes of the instrumented skate only: the other skate is not seen. Doubling the count is not reliable, feet do not always alternate. Pushes are not counted during spins and for 2 s after a landing.</p><div class='stats'>" +
+    stat(String(r.pushes || 0), "Pushes, instrumented skate") + stat(num(r.push_per_min, 1), "Per minute of active time") + "</div>";
+  if (!n.length) return head + "<p class='empty'>No cadence yet.</p>";
+  const W = 340, L = 28, R = 6, T = 8, PH = 96, strip = T + PH + 10, H = strip + 30;
+  const x = t => L + (W - L - R) * Math.min(t, dur) / dur;
+  const span = i => i < n.length - 1 ? step : Math.max(dur - i * step, 1);
+  const rate = n.map((v, i) => v * 60 / span(i));
+  const top = niceMax(Math.max(...rate), 10);
+  const y = v => T + PH - PH * v / top;
+  let svg = "";
+  (r.pauses || []).forEach(p => {
+    svg += `<rect x="${x(p.t)}" y="${T}" width="${Math.max(x(p.t + p.dur) - x(p.t), 1)}" height="${PH}" fill="rgba(232,241,246,.06)"/>`;
+  });
+  [0, top / 2, top].forEach(v => {
+    svg += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(232,241,246,${v ? .08 : .25})"/>` +
+      `<text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  });
+  const tips = [];
+  n.forEach((v, i) => {
+    const x0 = x(i * step), x1 = x(i * step + span(i));
+    svg += vbar(x0 + 1, y(rate[i]), Math.max(x1 - x0 - 2, 1), T + PH - y(rate[i]), "#4fa3d9");
+    svg += `<rect data-k="cad" data-i="${i}" x="${x0}" y="${T}" width="${x1 - x0}" height="${PH + 22}" fill="transparent"><title>${mmss(i * step)}: ${v} push${v === 1 ? "" : "es"}</title></rect>`;
+    tips.push(`${mmss(i * step)}–${mmss(i * step + span(i))}: ${v} push${v === 1 ? "" : "es"}, ${num(rate[i], 0)} per minute.`);
+  });
+  (r.spins || []).forEach(s => {
+    svg += `<rect x="${x(s.t)}" y="${strip - 3}" width="${Math.max(x(s.t + s.dur) - x(s.t), 3)}" height="6" rx="3" fill="#a9b8c6"/>`;
+  });
+  (r.jumps || []).forEach(j => {
+    svg += `<circle cx="${x(j.t)}" cy="${strip}" r="4" fill="${caseColor[j.case] || preColor}" stroke="#141e28" stroke-width="2"/>`;
+  });
+  (r.falls || []).forEach(f => {
+    svg += `<path d="M${x(f.t) - 4},${strip - 4}l8,8m0,-8l-8,8" stroke="#ff9b8e" stroke-width="2"/>`;
+  });
+  svg += `<text x="${L}" y="${H - 4}">0:00</text><text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle">${mmss(dur / 2)}</text><text x="${W - R}" y="${H - 4}" text-anchor="end">${mmss(dur)}</text>`;
+  return head + `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Pushes per minute in ${step} s steps over the training">${svg}</svg></div>` +
+    "<p class='legend'><span><i style='background:#4fa3d9'></i>pushes / min, " + step + " s steps</span>" +
+    ((r.spins || []).length ? "<span><i style='background:#a9b8c6'></i>spin</span>" : "") +
+    ["A", "B"].filter(c => (r.jumps || []).some(j => (j.case === "A" ? "A" : "B") === c))
+      .map(c => "<span><i style='background:" + caseColor[c] + ";border-radius:99px'></i>jump " + c + "</span>").join("") +
+    ((r.falls || []).length ? "<span><i style='background:#ff9b8e'></i>fall</span>" : "") +
+    ((r.pauses || []).length ? "<span><i style='background:rgba(232,241,246,.18)'></i>pause</span>" : "") + "</p>" +
+    readout("cad", tips, "Tap a bar for its pushes.");
+}
+function landBody(r) {
+  const jumps = r.jumps || [];
+  const head = "<p class='hint'>Rotation spread 0.4–1 s after the landing, in dps: how much the body still swings once the blade is down. Lower is cleaner. Compare a jump only with its own case: clean case B landings settle about twice as high as case A. The grey band is the range of clean landings in sessions 1–3. No threshold yet.</p>";
+  if (!jumps.length) return head + "<p class='empty'>No jumps.</p>";
+  const W = 340, L = 80, R = 40, RH = 24, T = 4;
+  const H = T + jumps.length * RH + 18;
+  const top = niceMax(Math.max(200, ...jumps.map(j => Number(j.land_index) || 0)), 50);
+  const x = v => L + (W - L - R) * Math.min(v, top) / top;
+  let svg = "";
+  for (let v = 0; v <= top; v += top > 300 ? 100 : 50) {
+    svg += `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - 16}" stroke="rgba(232,241,246,${v ? .06 : .25})"/><text x="${x(v)}" y="${H - 3}" text-anchor="middle">${v}</text>`;
+  }
+  const tips = [];
+  jumps.forEach((j, i) => {
+    const c = j.case === "A" ? "A" : "B";
+    const band = cleanBand[c];
+    const v = Number(j.land_index) || 0;
+    const win = j.land_win_s == null ? 0.6 : Number(j.land_win_s);
+    const short = win < fullWindowS;
+    const yy = T + i * RH;
+    svg += `<rect x="${x(band[0])}" y="${yy + 4}" width="${x(band[1]) - x(band[0])}" height="${RH - 8}" rx="3" fill="rgba(232,241,246,.09)"/>`;
+    svg += hbar(L, yy + 8, x(v) - L, RH - 16, caseColor[c], short ? "fill-opacity='.4'" : "");
+    svg += `<text x="4" y="${yy + RH / 2 + 4}" class="ink">${i + 1}</text><text x="22" y="${yy + RH / 2 + 4}">${c} · ${mmss(j.t)}</text>`;
+    svg += `<text x="${W - 2}" y="${yy + RH / 2 + 4}" text-anchor="end" class="ink">${num(v, 0)}${v > band[1] ? " ↑" : ""}${short ? "*" : ""}</text>`;
+    svg += `<rect data-k="land" data-i="${i}" x="0" y="${yy}" width="${W}" height="${RH}" fill="transparent"><title>Jump ${i + 1}: ${num(v, 0)} dps</title></rect>`;
+    tips.push(`Jump ${i + 1}, case ${c}, landing at ${mmss(j.t)}: ${num(v, 0)} dps. Clean case ${c} landings: ${band[0]}–${band[1]} dps.` +
+      (v > band[1] ? " Above that range." : "") +
+      (short ? ` Window ${num(win, 2)} s, cut by the next takeoff of a combination: not comparable.` : ""));
+  });
+  const anyShort = jumps.some(j => j.land_win_s != null && Number(j.land_win_s) < fullWindowS);
+  return head + `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Landing index per jump">${svg}</svg></div>` +
+    "<p class='legend'><span><i style='background:" + caseColor.A + "'></i>case A</span><span><i style='background:" + caseColor.B + "'></i>case B</span><span><i style='background:rgba(232,241,246,.18)'></i>clean range of the case</span><span>↑ above it</span>" +
+    (anyShort ? "<span>* faded: window cut by a combination</span>" : "") + "</p>" +
+    readout("land", tips, "Tap a jump for its landing.");
+}
+function turnsBody(r) {
+  const jumps = (r.jumps || []).map((j, i) => Object.assign({ k: i + 1 }, j));
+  const a = jumps.filter(j => j.case === "A");
+  const b = jumps.filter(j => j.case !== "A");
+  const head = "<p class='hint'>Case A jumps only. In flight: rotation from takeoff to landing. Before takeoff: the 0.8 s on the ice before the blade leaves, entry and wind-up included. The line marks one turn, a single.</p>";
+  const rest = b.length ? "<p class='hint num' style='margin-top:8px'>Case B, not measured: jump " + b.map(j => j.k).join(", ") + ".</p>" : "";
+  if (!a.length) return head + "<p class='empty'>No case A jumps.</p>" + rest;
+  const W = 340, L = 80, R = 76, RH = 24, T = 4;
+  const H = T + a.length * RH + 18;
+  const top = niceMax(Math.max(1.5, ...a.map(j => (Number(j.turns) || 0) + (Number(j.turns_pre) || 0))), 0.5);
+  const x = v => L + (W - L - R) * Math.min(v, top) / top;
+  let svg = "";
+  for (let v = 0; v <= top + 1e-6; v += 0.5) {
+    svg += `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - 16}" stroke="rgba(232,241,246,${v === 1 ? .45 : v ? .06 : .25})"${v === 1 ? " stroke-dasharray='3 3'" : ""}/><text x="${x(v)}" y="${H - 3}" text-anchor="middle">${v}</text>`;
+  }
+  const tips = [];
+  a.forEach((j, i) => {
+    const fl = Number(j.turns) || 0, pre = Number(j.turns_pre) || 0;
+    const yy = T + i * RH;
+    svg += hbar(L, yy + 7, x(fl) - L, RH - 14, caseColor.A);
+    if (pre > 0) svg += hbar(x(fl) + 2, yy + 7, x(fl + pre) - x(fl) - 2, RH - 14, preColor);
+    svg += `<text x="4" y="${yy + RH / 2 + 4}" class="ink">${j.k}</text><text x="22" y="${yy + RH / 2 + 4}">A · ${mmss(j.t)}</text>`;
+    svg += `<text x="${W - 2}" y="${yy + RH / 2 + 4}" text-anchor="end"><tspan class="ink">${num(fl, 2)}</tspan> + ${num(pre, 2)}</text>`;
+    svg += `<rect data-k="turn" data-i="${i}" x="0" y="${yy}" width="${W}" height="${RH}" fill="transparent"><title>Jump ${j.k}: ${num(fl, 2)} turns in flight</title></rect>`;
+    tips.push(`Jump ${j.k} at ${mmss(j.t)}: ${num(fl, 2)} turns in ${num(j.flight_s, 2)} s of flight, ${num(fl * 60 / Math.max(Number(j.flight_s) || 1, 0.01), 0)} rpm. ${num(pre, 2)} turns in the 0.8 s before takeoff.` +
+      (j.sat ? " The gyroscope hit full scale: lower bound." : ""));
+  });
+  return head + `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Turns per case A jump">${svg}</svg></div>` +
+    "<p class='legend'><span><i style='background:" + caseColor.A + "'></i>in flight</span><span><i style='background:" + preColor + "'></i>0.8 s before takeoff</span><span>values: flight + before</span></p>" +
+    readout("turn", tips, "Tap a jump for its turns.") + rest;
+}
 function draw() {
   const state = snap.state || "ready";
   const banner = document.getElementById("banner");
@@ -226,18 +380,10 @@ function draw() {
   document.getElementById("start").hidden = state === "training" || state === "results" || state === "interrupted";
   document.getElementById("newer").hidden = state !== "results" && state !== "interrupted";
   const r = report || {};
-  const blocks = {
-    1: (r.pushes || 0) + " pushes by the instrumented skate, " + num(r.push_per_min, 1) + " / min on active time, last 10 s " + num(r.push_last_per_min, 1) + ". The other skate is not counted: with alternating feet the real total is about twice as many.",
-    4: "Rotation spread after the landing, in dps: how much the body still swings once the blade is down. Lower is a cleaner landing. In the notes of sessions 1 and 2 the two-footed waltz and the bad flip have the two highest values of 40 jumps. No threshold yet: a single bad landing is annotated. " +
-      ((r.jumps || []).map((j, i) => "Jump " + (i + 1) + ": " + num(j.land_index, 0) + " dps").join(", ") || "No jumps."),
-    7: "Turns in flight run from takeoff to landing, case A jumps only. Turns before takeoff are the 0.8 s on the ice before the blade leaves, and they do not include the flight. Spin turns and rpm are reliable and sit in the Spins card."
-  };
-  const reliableBody = { 0: activeBody, 2: spinBody, 3: jumpBody, 6: flightBody };
-  function textCard(spec) {
-    return card(spec[1], spec[2], "<p class='num'>" + blocks[spec[0]] + "</p>");
-  }
-  const reliable = specs.filter(spec => spec[2] === "ok").map(spec => card(spec[1], spec[2], reliableBody[spec[0]](r))).join("");
-  const experimental = specs.filter(spec => spec[2] !== "ok").map(textCard).join("");
+  const body = { 0: activeBody, 1: pushBody, 2: spinBody, 3: jumpBody, 4: landBody, 6: flightBody, 7: turnsBody };
+  const cards = kind => specs.filter(spec => (spec[2] === "ok") === (kind === "ok")).map(spec => card(spec[1], spec[2], body[spec[0]](r))).join("");
+  const reliable = cards("ok");
+  const experimental = cards("try");
   document.getElementById("metrics").innerHTML =
     "<h2 class='group'>Reliable</h2>" + reliable + "<h2 class='group'>Experimental</h2>" + experimental;
 }
@@ -263,6 +409,12 @@ async function tick() {
     document.getElementById("activity").querySelector("span").textContent = "No link";
   }
 }
+document.getElementById("metrics").addEventListener("click", e => {
+  const hit = e.target.closest("[data-k]");
+  if (!hit) return;
+  pick[hit.dataset.k] = Number(hit.dataset.i);
+  draw();
+});
 document.getElementById("start").onclick = () => post("/start");
 document.getElementById("newer").onclick = () => post("/new");
 document.getElementById("reboot").onclick = () => post("/reboot");

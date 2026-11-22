@@ -119,7 +119,9 @@ void Engine::reset() {
   heldActive_ = false;
   lastPush_ = -100000;
   bucketN_ = 0;
+  bucketLen_ = kCadenceN;
   bucketPushes_ = 0;
+  report_.cadenceS = kCadenceN / kFsF;
   suppressPush_ = 0;
   inSpin_ = false;
   spinStart_ = spinOn_ = spinBelow_ = 0;
@@ -198,6 +200,7 @@ void Engine::closeWindow() {
     ++inactive_;
   }
   heldActive_ = active;
+  report_.durationS = n_ / kFsF;
   ++winIndex_;
   winN_ = 0;
   aSum_ = aSq_ = wSum_ = gxSum_ = gySum_ = gzSum_ = 0;
@@ -214,6 +217,20 @@ void Engine::onPush(int index) {
   lastPush_ = index;
   ++report_.pushes;
   ++bucketPushes_;
+}
+
+void Engine::closeBucket() {
+  report_.cadence[report_.cadenceN++] = static_cast<uint16_t>(bucketPushes_);
+  bucketN_ = 0;
+  bucketPushes_ = 0;
+  if (report_.cadenceN == kMaxCadence) {
+    for (int i = 0; i < kMaxCadence / 2; ++i) {
+      report_.cadence[i] = static_cast<uint16_t>(report_.cadence[2 * i] + report_.cadence[2 * i + 1]);
+    }
+    report_.cadenceN = kMaxCadence / 2;
+    report_.cadenceS *= 2;
+    bucketLen_ *= 2;
+  }
 }
 
 void Engine::emitSpin(int start, int end) {
@@ -345,6 +362,7 @@ void Engine::describeJump(int impact, int landLimit, Jump& jump) const {
   const int airN = airtime(impact, land);
   const int air = land - airN - 1;
   jump.skateAir = airN / kFsF;
+  jump.skateAirCapped = airN >= kAirLook - 1;
   // Waltz and salchow: the instrumented skate is the free leg at the takeoff,
   // so it leaves the ice early and only its airtime is known. The takeoff
   // happens on the other skate and cannot be timed from here.
@@ -377,6 +395,34 @@ void Engine::describeJump(int impact, int landLimit, Jump& jump) const {
       // The blade cannot be in the air before its last contact, give or take
       // the envelope lag.
       take = rotation > air + 1 - kTakeGap ? rotation : air + 1 - kTakeGap;
+    }
+    // Toe loop: the flight starts when the other skate's pick lets go, at the
+    // dip of |w| right after the peak of the skate leaving the ice. On video
+    // (session 3 log 7, 48.55 s) the pick leaves 0.29 s before the landing and
+    // the dip is at 0.30 s; the rule above gave 0.46 s. The other three toe
+    // loops of sessions 2 and 3 dip at 0.30-0.32 s, like the loops.
+    if (airN > kToeAirN) {
+      // The peak of the skate leaving sits 0.03 s before to 0.11 s after the
+      // blade's last contact; later peaks are the rotation in the air.
+      const int lo = air + 1 - kTakeSmooth;
+      const int late = land - 3 * kFs / 20;
+      const int hi = air + 1 + kToePeakN < late ? air + 1 + kToePeakN : late;
+      int toePeak = lo;
+      float toePeakW = -1;
+      for (int i = lo; i < hi; ++i) {
+        const float speed = smoothW(i);
+        if (speed > toePeakW) {
+          toePeakW = speed;
+          toePeak = i;
+        }
+      }
+      int valley = toePeak;
+      while (valley < toePeak + kToeValleyN && valley < land - 15 && smoothW(valley + 1) <= smoothW(valley)) {
+        ++valley;
+      }
+      if (toePeakW > 0 && valley > toePeak) {
+        take = valley;
+      }
     }
     if (take < land) {
       jump.flight = (land - take) / kFsF;
@@ -418,6 +464,7 @@ void Engine::describeJump(int impact, int landLimit, Jump& jump) const {
   // the next jump would count as a bad landing of this one.
   const int a1 = landLimit < impact + kLandEnd ? landLimit : impact + kLandEnd;
   const int a0 = a1 - (impact + kLandStart) >= kFs / 10 ? impact + kLandStart : impact + kFs / 5;
+  jump.landWinS = a1 > a0 ? (a1 - a0) / kFsF : 0;
   double sum = 0, sumSq = 0, energy = 0;
   int used = 0, peaks = 0, lastPeak = -100000;
   float prev = 0, prev2 = 0;
@@ -710,11 +757,8 @@ void Engine::feed(const Sample& sample) {
     closeWindow();
   }
 
-  ++bucketN_;
-  if (bucketN_ == 10 * kFs) {
-    report_.pushLastPerMin = bucketPushes_ * 6.f;
-    bucketN_ = 0;
-    bucketPushes_ = 0;
+  if (++bucketN_ == bucketLen_) {
+    closeBucket();
   }
 
   finalizeDue(index, false);
@@ -796,6 +840,10 @@ void Engine::finish() {
   }
   inactive_ = 0;
   finalizeDue(n_, true);
+  if (bucketN_ > 0) {
+    closeBucket();
+  }
+  report_.durationS = n_ / kFsF;
   if (report_.activeS > 1.f && report_.pushes > 0) {
     report_.pushPerMin = report_.pushes * 60.f / report_.activeS;
   }
@@ -809,8 +857,12 @@ int reportWriteJson(const Report& report, char* dest, int capacity) {
   buf.add("{\"closed\":%s,\"active_s\":%.2f,\"still_s\":%.2f,\"bias\":[%.2f,%.2f,%.2f],",
           report.closed ? "true" : "false", report.activeS, report.stillS, report.biasX, report.biasY,
           report.biasZ);
-  buf.add("\"pushes\":%d,\"push_per_min\":%.1f,\"push_last_per_min\":%.1f,", report.pushes,
-          report.pushPerMin, report.pushLastPerMin);
+  buf.add("\"dur_s\":%.2f,\"pushes\":%d,\"push_per_min\":%.1f,\"cadence\":{\"s\":%.0f,\"n\":[",
+          report.durationS, report.pushes, report.pushPerMin, report.cadenceS);
+  for (int i = 0; i < report.cadenceN; ++i) {
+    buf.add("%s%u", i ? "," : "", static_cast<unsigned>(report.cadence[i]));
+  }
+  buf.add("]},");
   buf.add("\"pauses\":[");
   for (int i = 0; i < report.pauseCount; ++i) {
     buf.add("%s{\"t\":%.2f,\"dur\":%.2f}", i ? "," : "", report.pauses[i].t, report.pauses[i].duration);
@@ -826,12 +878,14 @@ int reportWriteJson(const Report& report, char* dest, int capacity) {
   for (int i = 0; i < report.jumpCount; ++i) {
     const Jump& jump = report.jumps[i];
     buf.add(
-        "%s{\"t\":%.2f,\"case\":\"%c\",\"skate_air_s\":%.3f,\"flight_s\":%.3f,\"height_cm\":%.1f,"
-        "\"height_ok\":%s,\"turns\":%.2f,\"turns_pre\":%.2f,\"sat\":%s,\"land_std_w\":%.2f,"
-        "\"land_energy\":%.4f,\"land_peaks\":%.0f,\"land_index\":%.2f}",
-        i ? "," : "", jump.t, jump.caseAb, jump.skateAir, jump.flight, jump.heightCm,
-        jump.heightOk ? "true" : "false", jump.turns, jump.turnsPre, jump.saturated ? "true" : "false",
-        jump.landStdW, jump.landEnergy, jump.landPeaks, jump.landIndex);
+        "%s{\"t\":%.2f,\"case\":\"%c\",\"skate_air_s\":%.3f,\"air_cap\":%s,\"flight_s\":%.3f,"
+        "\"height_cm\":%.1f,\"height_ok\":%s,\"turns\":%.2f,\"turns_pre\":%.2f,\"sat\":%s,"
+        "\"land_std_w\":%.2f,\"land_energy\":%.4f,\"land_peaks\":%.0f,\"land_index\":%.2f,"
+        "\"land_win_s\":%.2f}",
+        i ? "," : "", jump.t, jump.caseAb, jump.skateAir, jump.skateAirCapped ? "true" : "false",
+        jump.flight, jump.heightCm, jump.heightOk ? "true" : "false", jump.turns, jump.turnsPre,
+        jump.saturated ? "true" : "false", jump.landStdW, jump.landEnergy, jump.landPeaks, jump.landIndex,
+        jump.landWinS);
   }
   buf.add("],\"falls\":[");
   for (int i = 0; i < report.fallCount; ++i) {

@@ -39,6 +39,7 @@ struct Jump {
   float t;
   char caseAb;
   float skateAir;
+  bool skateAirCapped;  // reached the 1.4 s search limit: a lower bound
   float flight;
   float heightCm;
   bool heightOk;
@@ -49,6 +50,7 @@ struct Jump {
   float landEnergy;
   float landPeaks;
   float landIndex;
+  float landWinS;  // length of the landing window, shorter when a combination cuts it
 };
 
 struct Fall {
@@ -62,7 +64,12 @@ struct Report {
   Pause pauses[kMaxPauses];
   int pushes;  // pushes of the instrumented skate only, the other skate is not seen
   float pushPerMin;
-  float pushLastPerMin;
+  // Pushes in each bucket of cadenceS seconds from the start. The last bucket
+  // may be shorter: it ends at durationS.
+  uint16_t cadence[kMaxCadence];
+  int cadenceN;
+  float cadenceS;
+  float durationS;
   int spinCount;
   Spin spins[kMaxSpins];
   int jumpCount;
@@ -124,6 +131,7 @@ class Engine {
   bool recall(int index, Hist& hist) const;
   void closeWindow();
   void onPush(int index);
+  void closeBucket();
   void onImpact(int index);
   void finalizeDue(int index, bool force);
   void emitSpin(int start, int end);
@@ -181,6 +189,7 @@ class Engine {
   bool heldActive_;
   int lastPush_;
   int bucketN_;
+  int bucketLen_;
   int bucketPushes_;
   int suppressPush_;
 

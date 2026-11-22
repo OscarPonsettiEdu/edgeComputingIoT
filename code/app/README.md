@@ -90,11 +90,23 @@ A glide without pushes keeps |a| flat, but the skate still turns. Standing on th
 
 The landing index is the spread of the rotation in the second after the landing, from 0.4 s to 1 s, in dps. A clean landing checks the rotation and glides out on one edge, so the rotation settles. In a combination the window stops before the next takeoff. In the session 1 and 2 notes the two-footed waltz (session 1, 0:18) and the bad flip (session 2, 4:10) have the two highest values of 40 jumps. The old index, the count of impacts after the landing, ranked them among the cleanest. There is no threshold yet, because only one bad landing is annotated for sure.
 
+Each case has its own scale. On single jumps outside a combination, clean case A landings stay at 30-74 dps (9 jumps) and clean case B landings at 36-139 dps (24 jumps). The two annotated bad landings are case B, at 200 and 328 dps. The page draws each jump against the clean range of its own case.
+
+A combination cuts the window to 0.32-0.36 s, and that window holds the wind-up of the next jump. The report stores the window length (`land_win_s`) and the page fades those jumps as not comparable. In session 2 the loops at 4:24, 4:32 and 4:45 read 150-183 dps with a full window, more than twice the single loops. On video only the 4:24 loop (183 dps) lands badly; the 4:32 and 4:45 loops (150-156 dps) are clean. So loops in a combination settle higher than single loops, and 27 dps between one bad and two clean landings is too little for a threshold. The salchows of session 3 log 8 (134-139 dps) are clean on video, the top of the case B range.
+
 The consistency and fatigue index (metric 8) is suspended until the landing index has a threshold. The report still stores it, and the page does not show it.
 
 ### Pushes
 
 The sensor sees only the pushes of the skate it is mounted on. In session 3 (log 3-4-5) it counts 5-6, 6 and 9 pushes where the notes count about 10, 10 and 14 with both feet. The report keeps the measured count of the instrumented skate. Doubling it is not reliable: feet do not always alternate (crossovers, two pushes on the same foot), and even on the session 3 stretches it is 20-30% off.
+
+The report also keeps the pushes in 10 s buckets from the start (`cadence`), for the chart on the page. 180 buckets hold 30 min; after that, pairs merge and the bucket grows to 20 s, then 40 s, so any training fits. The last bucket ends at `dur_s`. This replaces the pushes of the last 10 s, which in a closed report only described the stop before the three taps.
+
+### Turns per jump
+
+Case A only. The sensor is on the left skate, the landing foot of a skater who turns clockwise. Flight turns are 0.50-0.64 on loops and 0.50-0.62 on toe loops, at 96-113 rpm; the fastest spins peak at 146 rpm.
+
+The turns before takeoff (0.8 s on the ice) include the entry, for example the three turn before a toe loop, so they are not part of the jump.
 
 ### Jumps and falls
 
@@ -106,11 +118,13 @@ The rules are checked against the session 3 videos (`tools/session3.json`) and t
 - Impacts closer than 1.5 s are one jump. The landing is the impact that follows the airtime, not the takeoff hit or the run-out.
 - A combination (waltz + loop, waltz + loop + loop) counts every jump: a landing whose own flight starts at least 0.3 s after the previous landing is a new jump, even inside 1.5 s.
 - No jump is counted from 0.5 s before a spin to 4 s after it. A jump that falls inside a rotation still building up waits until that rotation either becomes a spin or stops.
-- **Case A** (loop, toe loop): the skate is off the ice for 0.65 s at most, so it took off last. The flight starts where the jump rotation starts. On video, a loop of 0.29–0.30 s comes out at 0.29–0.32 s. The height is shown only for flights between 0.1 and 0.65 s.
+- **Case A** (loop, toe loop): the skate is off the ice for 0.65 s at most, so it took off last. The flight starts where the jump rotation starts. On video, a loop of 0.29–0.30 s comes out at 0.29–0.32 s. A toe loop is told apart by the skate airtime: 0.37-0.49 s against 0.18-0.26 s on a loop, because the skate leaves first and the toe pick of the other skate leaves last. Its flight starts at the dip of the rotation right after the skate leaves, when the pick lets go. On video the toe loop of log 7 at 48.55 s flies 0.29 s and comes out at 0.29 s; the rotation start gave 0.46 s and twice the height. The four toe loops of sessions 2 and 3 now fly 0.29-0.33 s, like the loops. The height is shown only for flights between 0.1 and 0.65 s.
 - **Case B** (waltz, salchow): the skate is off the ice for 0.8–1.4 s, because it was already in the air before the takeoff. The takeoff happens on the other skate, so flight, height and turns are not measured. The report keeps the skate airtime.
 - **Spins** start above 360 dps and need 1 s above 415 dps. Once a run is a spin it lasts until the rotation drops below 290 dps, because sit spins slow down to 280-350 dps before the exit. On 21 spins from the three recaps the duration error is 0.45 s.
 - **Spin turns** add up the rotation in 1 s blocks, about one turn each, because the spin axis drifts in the skate frame. On ten spins with counted turns the mean error is 0.55 turns.
 - **Fall**: after the impact the skate lies on its side, more than 55° from its usual up direction, for most of the next 1.5 s. A fall is stored apart and is not a jump.
+
+Three session 2 jumps cannot be checked, because they are off camera: a case B jump 1 s before the 4:32 loop (log 295.6 s), and two case B jumps after the last salchow (log 349.3 and 355.9 s). Neither the notes nor the video confirm or rule them out.
 
 ## End signal: three toe taps
 
