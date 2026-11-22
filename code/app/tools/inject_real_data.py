@@ -241,9 +241,10 @@ def show_report(raw: str, path: Path) -> None:
     jumps = report.get("jumps", [])
     spins = report.get("spins", [])
     falls = report.get("falls", [])
+    pauses = report.get("pauses", [])
     print(
         f"Report: salti={len(jumps)} trottole={len(spins)} cadute={len(falls)} "
-        f"attivo={report.get('active_s')} s"
+        f"pause={len(pauses)} attivo={report.get('active_s')} s fermo={report.get('still_s')} s"
     )
     for jump in jumps:
         if jump.get("case") == "A":
@@ -254,6 +255,8 @@ def show_report(raw: str, path: Path) -> None:
         print(f"  {jump.get('t', 0):5.1f} s  caso {jump.get('case', '?')}  {what}")
     for fall in falls:
         print(f"  {fall.get('t', 0):5.1f} s  caduta")
+    for pause in pauses:
+        print(f"  {pause.get('t', 0):5.1f} s  pausa di {pause.get('dur', 0):.0f} s")
     dest = report_path(path)
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -270,6 +273,7 @@ def show_report(raw: str, path: Path) -> None:
         cases == [jump["case"] for jump in expected["jumps"]]
         and len(spins) == len(expected["spins"])
         and len(falls) == len(expected.get("falls", []))
+        and ("pauses" not in expected or len(pauses) == len(expected["pauses"]))
     )
     if same:
         print("Coincide con session3.json.")
@@ -278,7 +282,8 @@ def show_report(raw: str, path: Path) -> None:
         print(
             f"Non coincide con session3.json: salti {''.join(cases) or '-'} invece di {want}, "
             f"trottole {len(spins)} invece di {len(expected['spins'])}, "
-            f"cadute {len(falls)} invece di {len(expected.get('falls', []))}."
+            f"cadute {len(falls)} invece di {len(expected.get('falls', []))}"
+            + (f", pause {len(pauses)} invece di {len(expected['pauses'])}." if "pauses" in expected else ".")
         )
 
 

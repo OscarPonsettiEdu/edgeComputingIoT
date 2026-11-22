@@ -156,7 +156,6 @@ void Engine::closeWindow() {
   }
   const float stdA = static_cast<float>(std::sqrt(var));
   const float meanW = static_cast<float>(wSum_ / kWindowN);
-  const bool active = stdA > kActiveStdA || meanW > kActiveMeanW;
   // A steady spin keeps |a| flat, so the accelerometer alone must not
   // pull the rotation into the bias. A slow glide or turn can pass both
   // tests too, so every gyro axis must also be steady.
@@ -167,7 +166,12 @@ void Engine::closeWindow() {
   };
   const bool steady = axisStd(gxSum_, gxSq_) < kBiasStdDps && axisStd(gySum_, gySq_) < kBiasStdDps &&
                       axisStd(gzSum_, gzSq_) < kBiasStdDps;
-  if (stdA < kActiveStdA && meanW < kActiveMeanW && steady) {
+  const bool biasWindow = stdA < kActiveStdA && meanW < kBiasMeanW && steady;
+  // Still means standing, not gliding: a glide without pushes keeps |a|
+  // flat but the skate still turns. meanW uses the old bias, so a window
+  // that learns a new one is still by the per-axis test instead.
+  const bool active = stdA > kActiveStdA || (meanW > kStillMeanW && !biasWindow);
+  if (biasWindow) {
     biasX_ = static_cast<float>(gxSum_ / kWindowN);
     biasY_ = static_cast<float>(gySum_ / kWindowN);
     biasZ_ = static_cast<float>(gzSum_ / kWindowN);

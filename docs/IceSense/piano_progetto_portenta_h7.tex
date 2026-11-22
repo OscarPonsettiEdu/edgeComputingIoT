@@ -44,9 +44,10 @@ In volo la gamba di atterraggio è tesa e vicina all'asse di rotazione ($5\text{
 \begin{itemize}[leftmargin=*]
     \item \textbf{1. Tempo attivo e tempo fermo.}
           \begin{itemize}
-              \item Su finestre di $2\text{ s}$ si calcolano la deviazione standard di $|a|$ e la media di $|\omega|$. La finestra è attiva se almeno uno dei due supera la soglia. La sessione passa a fermo dopo $10\text{ s}$ consecutivi sotto soglia.
+              \item Su finestre di $2\text{ s}$ si calcolano la deviazione standard di $|a|$ e la media di $|\omega|$. La finestra è ferma se la prima resta sotto $0.05\text{ g}$ e la seconda sotto $11\text{ dps}$, oppure se tutti gli assi del giroscopio sono abbastanza fermi da aggiornare il bias. La sessione passa a fermo dopo $10\text{ s}$ consecutivi di finestre ferme.
+              \item Una scivolata senza spinte tiene $|a|$ piatto ma il pattino ruota: da fermi si resta a $3$--$8\text{ dps}$, la scivolata del log 3-4-5 gira a $14$--$50\text{ dps}$ e con la vecchia soglia di $50\text{ dps}$ diventava una pausa. Le pause sugli 11 log non cambiano tra $8$ e $15\text{ dps}$; $11$ è il centro. I due fermi della checklist (step 1 e step 5) sono trovati.
               \item \textbf{Output:} tempo attivo, tempo fermo, numero e durata delle pause.
-              \item \textbf{Verifica:} errore sul tempo attivo sotto il $5\%$ rispetto al video.
+              \item \textbf{Verifica:} errore sul tempo attivo sotto il $5\%$ rispetto al video. Non ancora fatta: i recap non segnano le pause.
           \end{itemize}
 
     \item \textbf{2. Cadenza delle spinte.}

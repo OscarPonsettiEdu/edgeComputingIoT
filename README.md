@@ -145,16 +145,16 @@ The script does the rest. Before each file it starts a new training on the board
 
 For each file the terminal prints:
 
-- jump, spin and fall count and active time
+- jump, spin, fall and pause count, active and still time
 - one line per jump: time and case, then flight and height for case A, or how long the instrumented skate was off the ice for case B
-- one line per fall
+- one line per fall and one per pause
 - the path of the saved report
-- for the session 3 files, whether the case of every jump, the spin count and the fall count match `tools/session3.json`, which holds what the videos show
+- for the session 3 files, whether the case of every jump, the spin count, the fall count and, where the checklist has a still step, the pause count match `tools/session3.json`, which holds what the videos show
 
 ```text
 Mando session10+2loop+salcokw.bin
 Fine invio.
-Report: salti=4 trottole=0 cadute=0 attivo=106.0 s
+Report: salti=4 trottole=0 cadute=0 pause=0 attivo=106.0 s fermo=0.0 s
    71.0 s  caso A  volo 0.34 s  14 cm
    78.4 s  caso A  volo 0.33 s  14 cm
    88.8 s  caso B  pattino in aria 1.40 s, volo non misurabile

@@ -80,6 +80,12 @@ The app samples at 500 Hz. At that rate the gyroscope bandwidth is 176 Hz, the s
 
 The M7 updates the report while the training runs. It keeps running totals and one record per event (spin, jump, fall), not the samples. The report survives a power loss, and the page reads it after the three taps. A new training session deletes it.
 
+### Active and still
+
+Every 2 s window is active or still. A window is still when the spread of |a| stays under 0.05 g and the mean rotation stays under 11 dps. A window where every gyro axis is steady enough to update the bias also counts as still, so a wrong starting bias cannot hide a stop. Ten seconds of still windows in a row make a pause.
+
+A glide without pushes keeps |a| flat, but the skate still turns. Standing on the ice stays at 3-8 dps. The glide between the pushes and the toe stops in session 3-4-5 turns at 14-50 dps, and the old 50 dps limit counted it as a pause. The checklist has two still steps, step 1 in log 1-2 and step 5 in log 3-4-5. Both are found: 38-54 s, and 104 s to the end of the log. The pauses on the 11 logs do not change between 8 and 15 dps, so 11 sits in the middle. The recaps do not mark pauses, so active time is not yet checked against a timed reference.
+
 ### Landing quality
 
 The landing index is the spread of the rotation in the second after the landing, from 0.4 s to 1 s, in dps. A clean landing checks the rotation and glides out on one edge, so the rotation settles. In a combination the window stops before the next takeoff. In the session 1 and 2 notes the two-footed waltz (session 1, 0:18) and the bad flip (session 2, 4:10) have the two highest values of 40 jumps. The old index, the count of impacts after the landing, ranked them among the cleanest. There is no threshold yet, because only one bad landing is annotated for sure.

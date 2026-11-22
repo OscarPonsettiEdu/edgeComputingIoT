@@ -1,7 +1,7 @@
 {
-"_note": "What happened in each session 3 log, from the videos in log/firstRealLog/videoPattinaggio and the script in session3/sequenza.txt. Times are log seconds. inject_real_data.py checks the case of every jump, the number of spins and the number of falls.",
-"1-2":{"spins":[],"jumps":[],"falls":[]},
-"3-4-5":{"spins":[],"jumps":[],"falls":[],"_note":"toe stops and toe picks, not jumps"},
+"_note": "What happened in each session 3 log, from the videos in log/firstRealLog/videoPattinaggio and the script in session3/sequenza.txt. Times are log seconds. inject_real_data.py checks the case of every jump, the number of spins, the number of falls, and the number of pauses where the checklist has a still step.",
+"1-2":{"spins":[],"jumps":[],"falls":[],"pauses":[{"t":38,"what":"step 1, still"}]},
+"3-4-5":{"spins":[],"jumps":[],"falls":[],"pauses":[{"t":104,"what":"step 5, still, cut by the end of the log"}],"_note":"toe stops and toe picks, not jumps; no pause inside step 3"},
 "6":{"spins":[{"t":19.8,"what":"upright"},{"t":35.3,"what":"upright"},{"t":50.8,"what":"sit spin, ends with a hand on the ice"},{"t":79.8,"what":"camel attempt"},{"t":104.6,"what":"sit spin"}],"jumps":[],"falls":[{"t":88.1}]},
 "7":{"spins":[],"jumps":[{"t":29.28,"case":"A","what":"loop"},{"t":37.98,"case":"A","what":"loop","_note":"flight 0.29-0.30 s on video"},{"t":48.55,"case":"A","what":"toe loop"},{"t":57.83,"case":"A","what":"toe loop"}],"falls":[]},
 "8":{"spins":[],"jumps":[{"t":23.17,"case":"B","what":"waltz"},{"t":32.05,"case":"B","what":"waltz"},{"t":41.77,"case":"B","what":"salchow"},{"t":50.55,"case":"B","what":"salchow"}],"falls":[]},

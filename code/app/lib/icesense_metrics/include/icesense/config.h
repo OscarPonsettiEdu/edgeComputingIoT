@@ -11,7 +11,17 @@ constexpr float kBiasY = -12.2f;
 constexpr float kBiasZ = -15.0f;
 
 constexpr float kActiveStdA = 0.05f;
-constexpr float kActiveMeanW = 50.f;
+// Mean |w| under which a 2 s window may update the gyro bias. Kept wide on
+// purpose: a wrong starting bias must not stop the board from learning it.
+constexpr float kBiasMeanW = 50.f;
+// Mean |w| under which a quiet window counts as still. Standing on the ice
+// stays at 3-8 dps; the slow glide between pushes and toe stops in session
+// 3-4-5 turns at 14-50 dps and was counted as a pause. On the 11 logs the
+// pauses do not change from 8 to 15 dps: below 8 a still stretch loses its
+// first window, above 15 slow glides in session 7 and session 2 come back.
+// 11 is the middle. A window that just updated the bias counts as still
+// whatever its |w|.
+constexpr float kStillMeanW = 11.f;
 constexpr int kWindowN = 2 * kFs;
 constexpr int kStillWindows = 5;  // 10 s
 // A still window moves the gyro bias only if no axis moves more than this.
