@@ -2,6 +2,7 @@
 
 #include <WiFi.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "page.h"
@@ -12,8 +13,11 @@ WiFiServer gServer(80);
 VoidFn gStart = nullptr;
 VoidFn gNewer = nullptr;
 VoidFn gPower = nullptr;
+VoidFn gStop = nullptr;
 ReadFn gRead = nullptr;
 PrepareFn gPrepare = nullptr;
+EventsFn gEvents = nullptr;
+char gEventsBody[8192];
 bool gReboot = false;
 bool gPowerAsked = false;
 
@@ -102,13 +106,13 @@ bool readRequestLine(WiFiClient& client, char* line, size_t length) {
 
 void statusText(const HttpSnapshot& snapshot, char* dest, size_t length) {
   snprintf(dest, length,
-           "state=%s\nm4=%d\nm7=1\nsensor=%d\nusb=%d\nwhoami=%u\noverflow=%lu\nfed=%lu\nerror=%s\nraw=%d\n"
-           "raw_bytes=%lu\n",
+           "state=%s\nm4=%d\nm7=1\nsensor=%d\nusb=%d\nlive=%d\nflash=%d\nwhoami=%u\noverflow=%lu\nfed=%lu\nerror=%s\n"
+           "raw=%d\nraw_bytes=%lu\nwaiting=%d\n",
            snapshot.state != nullptr ? snapshot.state : "ready", snapshot.m4 ? 1 : 0,
-           snapshot.sensor ? 1 : 0, snapshot.usb ? 1 : 0, snapshot.whoami,
+           snapshot.sensor ? 1 : 0, snapshot.usb ? 1 : 0, snapshot.live ? 1 : 0, snapshot.flash ? 1 : 0, snapshot.whoami,
            static_cast<unsigned long>(snapshot.overflow), static_cast<unsigned long>(snapshot.fed),
            snapshot.error != nullptr ? snapshot.error : "", snapshot.raw ? 1 : 0,
-           static_cast<unsigned long>(snapshot.rawBytes));
+           static_cast<unsigned long>(snapshot.rawBytes), snapshot.waiting ? 1 : 0);
 }
 
 void previewText(const HttpSnapshot& snapshot, char* dest, size_t length) {
@@ -126,6 +130,10 @@ void httpSetHooks(VoidFn startFn, VoidFn newerFn, VoidFn powerFn) {
   gPower = powerFn;
   (void)gPower;
 }
+
+void httpSetStop(VoidFn stopFn) { gStop = stopFn; }
+
+void httpSetEvents(EventsFn eventsFn) { gEvents = eventsFn; }
 
 void httpSetRaw(ReadFn readFn, PrepareFn prepareFn) {
   gRead = readFn;
@@ -164,8 +172,13 @@ bool httpPoll(const HttpSnapshot& snapshot) {
   char target[96] = {};
   sscanf(line, "%7s %95s", method, target);
   char* query = strchr(target, '?');
+  int from = 0;
   if (query != nullptr) {
     *query = '\0';
+    const char* at = strstr(query + 1, "from=");
+    if (at != nullptr) {
+      from = atoi(at + 5);
+    }
   }
   const bool post = strcmp(method, "POST") == 0;
   const bool get = strcmp(method, "GET") == 0;
@@ -184,18 +197,34 @@ bool httpPoll(const HttpSnapshot& snapshot) {
   } else if (strcmp(target, "/report") == 0 && get) {
     const char* json = snapshot.reportJson != nullptr ? snapshot.reportJson : "{}";
     sendText(client, 200, "OK", json);
+  } else if (strcmp(target, "/events") == 0 && get) {
+    if (gEvents == nullptr) {
+      sendText(client, 200, "OK", "{\"total\":0,\"ev\":[]}");
+    } else {
+      gEvents(from, gEventsBody, sizeof(gEventsBody));
+      sendText(client, 200, "OK", gEventsBody);
+    }
   } else if (strcmp(target, "/start") == 0 && post) {
     if (gStart != nullptr) {
       gStart();
     }
     sendText(client, 200, "OK",
-             snapshot.usb ? "training started" : "Wi-Fi turns off, training started");
+             snapshot.usb ? "Training started"
+             : snapshot.live ? "Three toe taps on the ice start the training"
+                             : "Wi-Fi turns off, three toe taps on the ice start the training");
   } else if (strcmp(target, "/new") == 0 && post) {
     if (gNewer != nullptr) {
       gNewer();
     }
     sendText(client, 200, "OK",
-             snapshot.usb ? "training started" : "Wi-Fi turns off, training started");
+             snapshot.usb ? "Training started"
+             : snapshot.live ? "Three toe taps on the ice start the training"
+                             : "Wi-Fi turns off, three toe taps on the ice start the training");
+  } else if (strcmp(target, "/stop") == 0 && post) {
+    if (gStop != nullptr) {
+      gStop();
+    }
+    sendText(client, 200, "OK", "Training stopped");
   } else if (strcmp(target, "/reboot") == 0 && post) {
     sendText(client, 200, "OK", "rebooting");
     gReboot = true;

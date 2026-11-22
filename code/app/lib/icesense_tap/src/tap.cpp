@@ -4,19 +4,20 @@
 
 namespace icesense {
 
+namespace {
+// The 20 ms before an impact are the foot swinging down onto the pick.
+constexpr int kSwing = 10;
+}  // namespace
+
 TapDetector::TapDetector() { reset(); }
 
 void TapDetector::reset() {
   biasX_ = -13.2f;
   biasY_ = -12.2f;
   biasZ_ = -15.0f;
-  pos_ = 0;
-  count_ = 0;
   n_ = 0;
-  prevA_ = 0;
-  prev2A_ = 0;
+  lastLoud_ = -1000000;
   tapCount_ = 0;
-  armed_ = false;
   fired_ = false;
 }
 
@@ -26,79 +27,66 @@ void TapDetector::setBias(float x, float y, float z) {
   biasZ_ = z;
 }
 
-float TapDetector::at(const float* ring, int index) const {
-  const int age = n_ - 1 - index;
-  int slot = pos_ - 1 - age;
-  while (slot < 0) {
-    slot += kRing;
-  }
-  return ring[slot % kRing];
-}
+float TapDetector::at(const float* ring, int index) const { return ring[index % kRing]; }
 
-bool TapDetector::still(int begin, int end) const {
-  if (begin < 0 || end - begin < kStillN / 2 || end > n_) {
-    return false;
+float TapDetector::meanW(int begin, int end) const {
+  if (end <= begin) {
+    return 0;
   }
   double sum = 0;
-  double sumSq = 0;
-  double sumW = 0;
-  int used = 0;
   for (int i = begin; i < end; ++i) {
-    if (i < n_ - count_) {
-      return false;
-    }
-    const float a = at(a_, i);
-    const float w = at(w_, i);
-    sum += a;
-    sumSq += static_cast<double>(a) * a;
-    sumW += w;
-    ++used;
+    sum += at(w_, i);
   }
-  if (used < kStillN / 2) {
-    return false;
-  }
-  const double mean = sum / used;
-  const double var = sumSq / used - mean * mean;
-  const float stdA = static_cast<float>(var > 0 ? std::sqrt(var) : 0);
-  const float meanW = static_cast<float>(sumW / used);
-  return stdA < kStillStd && meanW < kStillW;
+  return static_cast<float>(sum / (end - begin));
 }
 
-bool TapDetector::pushTap(int index) {
-  if (tapCount_ == 0) {
-    if (!still(index - kStillN - kMargin, index - kMargin)) {
+// No impact and little rotation in [begin, end). False when that stretch is
+// not all in the ring, for example right after reset().
+bool TapDetector::calm(int begin, int end, float maxW) const {
+  if (begin < 0 || begin < n_ - kRing || end > n_ || end <= begin) {
+    return false;
+  }
+  for (int i = begin; i < end; ++i) {
+    if (at(a_, i) >= kCalmPeakG) {
       return false;
     }
+  }
+  return meanW(begin, end) < maxW;
+}
+
+void TapDetector::startWith(int index) {
+  tapCount_ = 0;
+  if (calm(index - kSwing - kCalmN, index - kSwing, kCalmW)) {
     taps_[0] = index;
     tapCount_ = 1;
-    return true;
   }
-  const int gap = index - taps_[tapCount_ - 1];
+}
+
+void TapDetector::onImpact(int index) {
+  if (tapCount_ == 0 || tapCount_ == 3) {
+    startWith(index);
+    return;
+  }
+  const int last = taps_[tapCount_ - 1];
+  const int gap = index - last;
   if (gap < kMinGap || gap > kMaxGap) {
-    tapCount_ = 0;
-    armed_ = false;
-    return pushTap(index);
+    startWith(index);
+    return;
   }
-  const int from = taps_[tapCount_ - 1] + kMargin;
-  const int to = index - kMargin;
-  if (to > from) {
-    double sumW = 0;
-    int used = 0;
-    for (int i = from; i < to; ++i) {
-      sumW += at(w_, i);
-      ++used;
+  if (tapCount_ == 2) {
+    const int first = taps_[1] - taps_[0];
+    const float longer = static_cast<float>(gap > first ? gap : first);
+    const float shorter = static_cast<float>(gap > first ? first : gap);
+    if (longer > kGapRatio * shorter) {
+      startWith(index);
+      return;
     }
-    if (used > 0 && sumW / used > kBetweenW) {
-      tapCount_ = 0;
-      armed_ = false;
-      return pushTap(index);
-    }
+  }
+  if (meanW(last + kRingDown, index - kSwing) >= kBetweenW) {
+    startWith(index);
+    return;
   }
   taps_[tapCount_++] = index;
-  if (tapCount_ == 3) {
-    armed_ = true;
-  }
-  return true;
 }
 
 bool TapDetector::feed(const TapSample& sample) {
@@ -110,41 +98,26 @@ bool TapDetector::feed(const TapSample& sample) {
   const float gz = sample.gz - biasZ_;
   const float a = std::sqrt(sample.ax * sample.ax + sample.ay * sample.ay + sample.az * sample.az);
   const float w = std::sqrt(gx * gx + gy * gy + gz * gz);
-  a_[pos_] = a;
-  w_[pos_] = w;
-  pos_ = (pos_ + 1) % kRing;
-  if (count_ < kRing) {
-    ++count_;
-  }
   const int index = n_;
+  a_[index % kRing] = a;
+  w_[index % kRing] = w;
   ++n_;
 
-  const bool peak = prevA_ > prev2A_ && prevA_ >= a && prevA_ >= kImpactG;
-  prev2A_ = prevA_;
-  prevA_ = a;
-  if (peak) {
-    const int atIndex = index - 1;
-    if (armed_) {
-      tapCount_ = 0;
-      armed_ = false;
-    } else if (tapCount_ < 3) {
-      pushTap(atIndex);
+  // One tap rings above 12 g several times: only the first sample after
+  // 60 ms without any counts as a new impact.
+  if (a >= kImpactG) {
+    if (index - lastLoud_ > kRingDown) {
+      onImpact(index);
     }
+    lastLoud_ = index;
   }
 
-  if (!armed_) {
-    return false;
-  }
-  const int since = n_ - 1 - taps_[2];
-  if (since > 2 * kStillN) {
-    armed_ = false;
+  if (tapCount_ == 3 && index == taps_[2] + kRingDown + kCalmN - 1) {
+    if (calm(taps_[2] + kRingDown, index + 1, kCalmW)) {
+      fired_ = true;
+      return true;
+    }
     tapCount_ = 0;
-    return false;
-  }
-  if (since >= kStillN && still(n_ - kStillN, n_)) {
-    fired_ = true;
-    armed_ = false;
-    return true;
   }
   return false;
 }

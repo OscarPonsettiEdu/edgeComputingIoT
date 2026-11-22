@@ -88,7 +88,6 @@ constexpr float kSpinExcludePost = 4.f;
 
 constexpr int kLandStart = 2 * kFs / 5;  // 0.4 s, the landing shock is over
 constexpr int kLandEnd = kFs;            // 1.0 s, before the exit strokes
-constexpr int kLandPeakDistance = kFs / 10;
 constexpr float kLandPeakG = 3.f;
 constexpr float kTakeContactG = 0.5f;
 constexpr int kTakeLook = kFs;  // 1.0 s before landing
@@ -132,10 +131,12 @@ constexpr float kFallFraction = 0.6f;
 
 constexpr float kGravity = 9.81f;
 
-constexpr int kMaxPauses = 16;
-constexpr int kMaxSpins = 16;
-constexpr int kMaxJumps = 32;
-constexpr int kMaxFalls = 16;
+// Events wait here until the firmware takes them, after every sample. The
+// totals never stop: the list of events lives in flash, not in the report.
+constexpr int kOutbox = 16;
+// Spins a pending jump can still fall next to: a jump waits at most a few
+// seconds, so only the last spins matter.
+constexpr int kRecentSpins = 4;
 constexpr int kMaxPending = 8;
 
 }  // namespace icesense

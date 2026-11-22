@@ -3,10 +3,14 @@
 #include <Arduino.h>
 #include <cstring>
 
+#include "shared.h"
+
 namespace {
 
 constexpr char kMagic[] = "ICESUSB\n";
 constexpr char kNew[] = "ICESNEW\n";
+constexpr char kGet[] = "ICESGET\n";
+constexpr char kTap[] = "ICESTAP\n";
 constexpr int kMaxChunk = 250;
 
 enum class Phase { Magic, Op, Count, Body };
@@ -26,6 +30,10 @@ float gGz = 0;
 bool gHave = false;
 volatile uint32_t gRxAt = 0;
 int gNew = 0;
+int gGet = 0;
+int gTapCmd = 0;
+// ICESTAP: the samples only feed the tap detector until the three taps.
+volatile bool gWait = false;
 
 icesense::Sample decode(const uint8_t* raw) {
   auto i16 = [](const uint8_t* bytes) {
@@ -59,10 +67,19 @@ void consume(icesense::Engine& engine, icesense::TapDetector& taps) {
     gGy = sample.gy;
     gGz = sample.gz;
     gHave = true;
+    icesense::TapSample tap{sample.ax, sample.ay, sample.az, sample.gx, sample.gy, sample.gz};
+    if (gWait) {
+      // Same rule as the sensor build: nothing reaches the metrics before the
+      // third tap, and the training starts half a second after it.
+      if (taps.feed(tap)) {
+        taps.reset();
+        gWait = false;
+      }
+      continue;
+    }
     if (!gTaps) {
       engine.feed(sample);
-      icesense::TapSample tap{sample.ax, sample.ay, sample.az, sample.gx, sample.gy, sample.gz};
-      if (taps.feed(tap)) {
+      if (!kLive && taps.feed(tap)) {
         gTaps = true;
       }
     }
@@ -71,7 +88,8 @@ void consume(icesense::Engine& engine, icesense::TapDetector& taps) {
 
 }  // namespace
 
-void usbReset() {
+void usbReset(bool waitTaps) {
+  gWait = waitTaps;
   gPhase = Phase::Magic;
   gMagic = 0;
   gCount = 0;
@@ -80,6 +98,8 @@ void usbReset() {
   gHave = false;
   gRxAt = 0;
 }
+
+bool usbWaiting() { return gWait; }
 
 bool usbReceiving(uint32_t nowMs) {
   const uint32_t at = gRxAt;
@@ -155,13 +175,24 @@ bool usbPoll(icesense::Engine& engine, icesense::TapDetector& taps) {
   return false;
 }
 
-void usbWriteReport(const char* json) {
-  Serial.print("REPORT\n");
-  Serial.print(json);
-  Serial.print("\nEND\n");
+namespace {
+
+bool match(uint8_t ch, const char* word, int& at) {
+  if (ch == static_cast<uint8_t>(word[at])) {
+    ++at;
+    if (word[at] == '\0') {
+      at = 0;
+      return true;
+    }
+  } else {
+    at = ch == static_cast<uint8_t>(word[0]) ? 1 : 0;
+  }
+  return false;
 }
 
-bool usbCommand() {
+}  // namespace
+
+UsbCmd usbCommand() {
   int budget = 256;
   while (Serial.available() > 0 && budget-- > 0) {
     const int byte = Serial.read();
@@ -169,17 +200,17 @@ bool usbCommand() {
       break;
     }
     const auto ch = static_cast<uint8_t>(byte);
-    if (ch == static_cast<uint8_t>(kNew[gNew])) {
-      ++gNew;
-      if (kNew[gNew] == '\0') {
-        gNew = 0;
-        return true;
-      }
-    } else {
-      gNew = ch == static_cast<uint8_t>(kNew[0]) ? 1 : 0;
+    if (match(ch, kNew, gNew)) {
+      return UsbCmd::New;
+    }
+    if (match(ch, kGet, gGet)) {
+      return UsbCmd::Get;
+    }
+    if (match(ch, kTap, gTapCmd)) {
+      return UsbCmd::NewTaps;
     }
   }
-  return false;
+  return UsbCmd::None;
 }
 
 void usbAckTraining() { Serial.print("TRAINING\n"); }

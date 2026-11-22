@@ -25,7 +25,6 @@ struct Pause {
 struct Spin {
   float t;
   float duration;
-  float wMax;
   float turns;
   float rpm;
   float rpmPeak;
@@ -46,9 +45,7 @@ struct Jump {
   float turns;
   float turnsPre;
   bool saturated;
-  float landStdW;
-  float landEnergy;
-  float landPeaks;
+  // Spread of the rotation 0.4-1 s after the landing, in dps. Lower is cleaner.
   float landIndex;
   float landWinS;  // length of the landing window, shorter when a combination cuts it
 };
@@ -57,36 +54,38 @@ struct Fall {
   float t;
 };
 
+enum class EventKind : uint8_t { Pause = 1, Spin = 2, Jump = 3, Fall = 4 };
+
+// One finished event. The engine hands each one out once, through takeEvent(),
+// and keeps only the totals. The firmware appends the events to flash, so a
+// training has no limit on its length or on the number of events.
+struct Event {
+  EventKind kind;
+  union {
+    Pause pause;
+    Spin spin;
+    Jump jump;
+    Fall fall;
+  };
+};
+
 struct Report {
+  float durationS;
   float activeS;
   float stillS;
-  int pauseCount;
-  Pause pauses[kMaxPauses];
   int pushes;  // pushes of the instrumented skate only, the other skate is not seen
   float pushPerMin;
   // Pushes in each bucket of cadenceS seconds from the start. The last bucket
-  // may be shorter: it ends at durationS.
+  // may be shorter: it ends at durationS. Pairs merge when the array is full,
+  // so any length fits.
   uint16_t cadence[kMaxCadence];
   int cadenceN;
   float cadenceS;
-  float durationS;
+  // Totals of the whole training, never capped.
+  int pauseCount;
   int spinCount;
-  Spin spins[kMaxSpins];
   int jumpCount;
-  Jump jumps[kMaxJumps];
   int fallCount;
-  Fall falls[kMaxFalls];
-  float heightMean;
-  float heightStd;
-  float heightSlope;
-  float qualityMean;
-  float qualityStd;
-  float qualitySlope;
-  int heightN;
-  int qualityN;
-  float biasX;
-  float biasY;
-  float biasZ;
   bool closed;
 };
 
@@ -101,6 +100,9 @@ class Engine {
   void feed(const Sample* samples, int count);
   void finish();
   const Report& report() const { return report_; }
+  // The next finished event, oldest first. Call after every feed and after
+  // finish(): the outbox holds kOutbox events.
+  bool takeEvent(Event& out);
   int sampleCount() const { return n_; }
 
  private:
@@ -111,7 +113,6 @@ class Engine {
     float gy;
     float gz;
     float hp;
-    float bp;
     uint8_t sat;
     uint8_t up;  // cos of the tilt from the skate up direction, 0-255
   };
@@ -134,6 +135,7 @@ class Engine {
   void closeBucket();
   void onImpact(int index);
   void finalizeDue(int index, bool force);
+  void emit(const Event& event);
   void emitSpin(int start, int end);
   bool nearSpin(float t) const;
   bool heldBySpinRun(float t) const;
@@ -142,7 +144,6 @@ class Engine {
   void describeJump(int impact, int landLimit, Jump& jump) const;
   float envelope(int index) const;
   float smoothW(int index) const;
-  void score() ;
 
   Report report_;
   bool finished_;
@@ -158,7 +159,6 @@ class Engine {
   float maSum_;
 
   Biquad push_[2];
-  Biquad land_[4];
   Biquad hp_[2];
   float prevBp_;
   float prev2Bp_;
@@ -205,12 +205,22 @@ class Engine {
   double spinTurnSum_;
   bool spinSat_;
 
+  Event outbox_[kOutbox];
+  int outHead_;
+  int outN_;
+  Spin recentSpins_[kRecentSpins];
+  int recentN_;
+
   Pending pending_[kMaxPending];
   int pendingN_;
   int lastImpact_;
 
 };
 
-int reportWriteJson(const Report& report, char* dest, int capacity);
+// The report without the events, plus the training id and the number of
+// events stored, for the page to fetch the new ones.
+int reportWriteJson(const Report& report, uint32_t sid, int events, char* dest, int capacity);
+// One event as a JSON object. withKind adds "k": p, s, j or f.
+int eventWriteJson(const Event& event, bool withKind, char* dest, int capacity);
 
 }  // namespace icesense

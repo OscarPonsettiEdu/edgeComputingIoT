@@ -1,34 +1,40 @@
 #include "report_store.h"
 
 #include <Arduino.h>
+#include <mbed.h>
 #include <cstring>
 #include <stdio.h>
 
 #include "BlockDevice.h"
 #include "LittleFileSystem.h"
 #include "MBRBlockDevice.h"
-#include "QSPIFBlockDevice.h"
 
 namespace {
 
 constexpr uint64_t kLogStart = 1ull * 1024 * 1024;
 constexpr uint64_t kLogEnd = 15ull * 1024 * 1024 + 512 * 1024;
-constexpr char kMagic[8] = {'I', 'C', 'E', 'S', 'R', 'E', 'P', '1'};
+constexpr char kMagic[8] = {'I', 'C', 'E', 'S', 'R', 'E', 'P', '2'};
 constexpr const char* kSum = "/user/report.sum";
 constexpr const char* kEvt = "/user/report.evt";
+constexpr const char* kLog = "/user/report.log";
 
 struct SumDisk {
   char magic[8];
   uint32_t version;
   uint32_t reportBytes;
+  uint32_t eventBytes;
   uint32_t state;
+  uint32_t sid;
 };
 
 mbed::BlockDevice* gRoot = nullptr;
 mbed::MBRBlockDevice* gUser = nullptr;
 mbed::LittleFileSystem* gFs = nullptr;
 bool gMounted = false;
-QSPIFBlockDevice* gQspi = nullptr;
+int gMountError = 0;
+int gEvents = 0;
+// The train thread appends and saves, the page reads events: one at a time.
+rtos::Mutex gLock;
 
 uint32_t readLe32(const uint8_t* bytes) {
   return static_cast<uint32_t>(bytes[0]) | (static_cast<uint32_t>(bytes[1]) << 8) |
@@ -94,12 +100,14 @@ int fitLogPartition(mbed::BlockDevice* root) {
   return err == 0 ? 1 : -1;
 }
 
-bool writeSum(const icesense::Report& report, bool closed) {
+bool writeSum(const icesense::Report& report, bool closed, uint32_t sid) {
   SumDisk sum = {};
   memcpy(sum.magic, kMagic, 8);
-  sum.version = 1;
+  sum.version = 2;
   sum.reportBytes = sizeof(report);
+  sum.eventBytes = sizeof(icesense::Event);
   sum.state = closed ? 2u : 1u;
+  sum.sid = sid;
   FILE* file = fopen(kSum, "wb");
   if (file == nullptr) {
     return false;
@@ -118,21 +126,41 @@ bool writeSum(const icesense::Report& report, bool closed) {
   return wrote;
 }
 
+int countEvents() {
+  FILE* file = fopen(kLog, "rb");
+  if (file == nullptr) {
+    return 0;
+  }
+  fseek(file, 0, SEEK_END);
+  const long bytes = ftell(file);
+  fclose(file);
+  return bytes > 0 ? static_cast<int>(bytes / static_cast<long>(sizeof(icesense::Event))) : 0;
+}
+
 }  // namespace
 
 bool reportMount() {
   if (gMounted) {
     return true;
   }
-  static QSPIFBlockDevice portentaQspi(PD_11, PD_12, PF_7, PD_13, PF_10, PG_6, 0, 40000000);
-  gQspi = &portentaQspi;
-  gRoot = gQspi;
-  if (gRoot->init() != 0 || gRoot->size() < 14 * 1024 * 1024) {
+  // The M7 uses the default QSPI device, the one the Wi-Fi reads its firmware
+  // from. mbed allows one QSPIFBlockDevice per chip select, so a second one
+  // on the same pins fails to init with -4006 (device not unique).
+  gRoot = mbed::BlockDevice::get_default_instance();
+  if (gRoot == nullptr) {
+    return false;
+  }
+  const int initError = gRoot->init();
+  if (initError != 0 || gRoot->size() < 14 * 1024 * 1024) {
+    gMountError = initError != 0 ? initError : -1;
+    gRoot->deinit();
+    gRoot = nullptr;
     return false;
   }
   const int fitted = fitLogPartition(gRoot);
   gUser = new mbed::MBRBlockDevice(gRoot, 4);
-  if (gUser->init() != 0) {
+  gMountError = gUser->init();
+  if (gMountError != 0) {
     delete gUser;
     gUser = nullptr;
     return false;
@@ -144,6 +172,7 @@ bool reportMount() {
     err = gFs->reformat(gUser);
   }
   if (err != 0) {
+    gMountError = err;
     delete gFs;
     delete gUser;
     gFs = nullptr;
@@ -174,48 +203,118 @@ void reportUnmount() {
 
 bool reportMounted() { return gMounted; }
 
-bool reportLoad(icesense::Report& report, bool& open) {
+int reportMountError() { return gMountError; }
+
+bool reportLoad(icesense::Report& report, bool& open, uint32_t& sid) {
   open = false;
+  sid = 0;
   if (!gMounted) {
     return false;
   }
+  gLock.lock();
+  bool ok = false;
   FILE* file = fopen(kSum, "rb");
-  if (file == nullptr) {
-    return false;
-  }
   SumDisk sum = {};
-  const bool headerOk = fread(&sum, sizeof(sum), 1, file) == 1;
-  fclose(file);
-  if (!headerOk || memcmp(sum.magic, kMagic, 8) != 0 || sum.reportBytes != sizeof(report)) {
-    return false;
+  if (file != nullptr) {
+    ok = fread(&sum, sizeof(sum), 1, file) == 1;
+    fclose(file);
   }
-  file = fopen(kEvt, "rb");
-  if (file == nullptr) {
-    return false;
+  ok = ok && memcmp(sum.magic, kMagic, 8) == 0 && sum.reportBytes == sizeof(report) &&
+       sum.eventBytes == sizeof(icesense::Event);
+  if (ok) {
+    file = fopen(kEvt, "rb");
+    ok = file != nullptr && fread(&report, sizeof(report), 1, file) == 1;
+    if (file != nullptr) {
+      fclose(file);
+    }
   }
-  const bool bodyOk = fread(&report, sizeof(report), 1, file) == 1;
-  fclose(file);
-  if (!bodyOk) {
-    return false;
+  if (ok) {
+    open = sum.state == 1;
+    sid = sum.sid;
+    // The summary is saved every 10 s, each event at once: after a power loss
+    // the list is ahead, so the totals are counted again from it.
+    gEvents = 0;
+    report.pauseCount = report.spinCount = report.jumpCount = report.fallCount = 0;
+    file = fopen(kLog, "rb");
+    if (file != nullptr) {
+      icesense::Event event;
+      while (fread(&event, sizeof(event), 1, file) == 1) {
+        ++gEvents;
+        switch (event.kind) {
+          case icesense::EventKind::Pause: ++report.pauseCount; break;
+          case icesense::EventKind::Spin: ++report.spinCount; break;
+          case icesense::EventKind::Jump: ++report.jumpCount; break;
+          case icesense::EventKind::Fall: ++report.fallCount; break;
+          default: break;
+        }
+      }
+      fclose(file);
+    }
+  } else {
+    gEvents = 0;
   }
-  open = sum.state == 1;
-  return true;
+  gLock.unlock();
+  return ok;
 }
 
-bool reportSave(const icesense::Report& report, bool closed) {
+bool reportSave(const icesense::Report& report, bool closed, uint32_t sid) {
   if (!gMounted) {
     return false;
   }
-  return writeSum(report, closed);
+  gLock.lock();
+  const bool ok = writeSum(report, closed, sid);
+  gLock.unlock();
+  return ok;
+}
+
+bool reportAppend(const icesense::Event& event) {
+  if (!gMounted) {
+    return false;
+  }
+  gLock.lock();
+  FILE* file = fopen(kLog, "ab");
+  bool ok = false;
+  if (file != nullptr) {
+    ok = fwrite(&event, sizeof(event), 1, file) == 1;
+    fclose(file);
+  }
+  if (ok) {
+    ++gEvents;
+  }
+  gLock.unlock();
+  return ok;
+}
+
+int reportEvents() { return gEvents; }
+
+int reportReadEvents(int from, icesense::Event* out, int max) {
+  if (!gMounted || from < 0 || max <= 0) {
+    return 0;
+  }
+  gLock.lock();
+  int got = 0;
+  FILE* file = fopen(kLog, "rb");
+  if (file != nullptr) {
+    if (fseek(file, static_cast<long>(from) * static_cast<long>(sizeof(icesense::Event)), SEEK_SET) == 0) {
+      got = static_cast<int>(fread(out, sizeof(icesense::Event), static_cast<size_t>(max), file));
+    }
+    fclose(file);
+  }
+  gLock.unlock();
+  return got;
 }
 
 bool reportErase() {
   if (!gMounted) {
     return false;
   }
+  gLock.lock();
   remove(kSum);
   remove(kEvt);
+  remove(kLog);
   remove("/user/session.bin");
   remove("/user/session.hdr");
+  gEvents = 0;
+  gLock.unlock();
   return true;
 }

@@ -28,20 +28,6 @@ void setPush(Biquad& b, int which) {
   }
 }
 
-void setLand(Biquad& b, int which) {
-  // butter(4, [5, 20], bandpass, fs=500)
-  if (which == 0) {
-    b.set(6.2386983548e-05f, 1.2477396710e-04f, 6.2386983548e-05f, -1.7596400194e+00f,
-          7.8922316625e-01f);
-  } else if (which == 1) {
-    b.set(1.f, 2.f, 1.f, -1.8368156946e+00f, 8.9285602060e-01f);
-  } else if (which == 2) {
-    b.set(1.f, -2.f, 1.f, -1.8859590516e+00f, 8.9310439911e-01f);
-  } else {
-    b.set(1.f, -2.f, 1.f, -1.9659944388e+00f, 9.7012331939e-01f);
-  }
-}
-
 void setHp(Biquad& b, int which) {
   // butter(4, 50, highpass, fs=500)
   if (which == 0) {
@@ -88,9 +74,6 @@ void Engine::reset() {
   biasX_ = kBiasX;
   biasY_ = kBiasY;
   biasZ_ = kBiasZ;
-  report_.biasX = biasX_;
-  report_.biasY = biasY_;
-  report_.biasZ = biasZ_;
   std::memset(ring_, 0, sizeof(ring_));
   std::memset(ma_, 0, sizeof(ma_));
   maPos_ = 0;
@@ -101,10 +84,6 @@ void Engine::reset() {
     push_[i].reset();
     setHp(hp_[i], i);
     hp_[i].reset();
-  }
-  for (int i = 0; i < 4; ++i) {
-    setLand(land_[i], i);
-    land_[i].reset();
   }
   prevBp_ = prev2Bp_ = prevA_ = prev2A_ = 0;
   winN_ = 0;
@@ -130,8 +109,31 @@ void Engine::reset() {
   spinBlockN_ = 0;
   spinTurnSum_ = 0;
   spinSat_ = false;
+  outHead_ = 0;
+  outN_ = 0;
+  recentN_ = 0;
   pendingN_ = 0;
   lastImpact_ = -100000;
+}
+
+void Engine::emit(const Event& event) {
+  if (outN_ == kOutbox) {
+    // Not taken in time: the oldest is lost from the list, the totals stay right.
+    outHead_ = (outHead_ + 1) % kOutbox;
+    --outN_;
+  }
+  outbox_[(outHead_ + outN_) % kOutbox] = event;
+  ++outN_;
+}
+
+bool Engine::takeEvent(Event& out) {
+  if (outN_ == 0) {
+    return false;
+  }
+  out = outbox_[outHead_];
+  outHead_ = (outHead_ + 1) % kOutbox;
+  --outN_;
+  return true;
 }
 
 void Engine::feed(const Sample* samples, int count) {
@@ -177,20 +179,19 @@ void Engine::closeWindow() {
     biasX_ = static_cast<float>(gxSum_ / kWindowN);
     biasY_ = static_cast<float>(gySum_ / kWindowN);
     biasZ_ = static_cast<float>(gzSum_ / kWindowN);
-    report_.biasX = biasX_;
-    report_.biasY = biasY_;
-    report_.biasZ = biasZ_;
   }
   if (active) {
     report_.activeS += 2.f;
+    report_.pushPerMin = report_.pushes * 60.f / report_.activeS;
     if (inactive_ >= kStillWindows) {
       const float duration = inactive_ * 2.f;
       report_.stillS += duration;
-      if (report_.pauseCount < kMaxPauses) {
-        Pause& pause = report_.pauses[report_.pauseCount++];
-        pause.t = pauseStart_;
-        pause.duration = duration;
-      }
+      ++report_.pauseCount;
+      Event event{};
+      event.kind = EventKind::Pause;
+      event.pause.t = pauseStart_;
+      event.pause.duration = duration;
+      emit(event);
     }
     inactive_ = 0;
   } else {
@@ -234,19 +235,29 @@ void Engine::closeBucket() {
 }
 
 void Engine::emitSpin(int start, int end) {
-  if (end <= start || spinOn_ < kSpinOnN || report_.spinCount >= kMaxSpins) {
+  if (end <= start || spinOn_ < kSpinOnN) {
     inSpin_ = false;
     return;
   }
-  Spin& spin = report_.spins[report_.spinCount++];
+  Event event{};
+  event.kind = EventKind::Spin;
+  Spin& spin = event.spin;
   spin.t = start / kFsF;
   spin.duration = (end - start) / kFsF;
-  spin.wMax = spinWMax_;
   const double last = std::sqrt(spinSx_ * spinSx_ + spinSy_ * spinSy_ + spinSz_ * spinSz_);
   spin.turns = static_cast<float>((spinTurnSum_ + last) / kFsF / 360.0);
   spin.rpm = spin.duration > 0 ? 60.f * spin.turns / spin.duration : 0;
   spin.rpmPeak = spinWMax_ / 6.f;
   spin.saturated = spinSat_;
+  ++report_.spinCount;
+  emit(event);
+  if (recentN_ == kRecentSpins) {
+    for (int i = 1; i < kRecentSpins; ++i) {
+      recentSpins_[i - 1] = recentSpins_[i];
+    }
+    --recentN_;
+  }
+  recentSpins_[recentN_++] = spin;
   inSpin_ = false;
   for (int i = 0; i < pendingN_;) {
     const float t = pending_[i].index / kFsF;
@@ -260,8 +271,8 @@ void Engine::emitSpin(int start, int end) {
 }
 
 bool Engine::nearSpin(float t) const {
-  for (int i = 0; i < report_.spinCount; ++i) {
-    const Spin& spin = report_.spins[i];
+  for (int i = 0; i < recentN_; ++i) {
+    const Spin& spin = recentSpins_[i];
     if (t >= spin.t - kSpinExcludePre && t <= spin.t + spin.duration + kSpinExcludePost) {
       return true;
     }
@@ -465,9 +476,12 @@ void Engine::describeJump(int impact, int landLimit, Jump& jump) const {
   const int a1 = landLimit < impact + kLandEnd ? landLimit : impact + kLandEnd;
   const int a0 = a1 - (impact + kLandStart) >= kFs / 10 ? impact + kLandStart : impact + kFs / 5;
   jump.landWinS = a1 > a0 ? (a1 - a0) / kFsF : 0;
-  double sum = 0, sumSq = 0, energy = 0;
-  int used = 0, peaks = 0, lastPeak = -100000;
-  float prev = 0, prev2 = 0;
+  // Landing quality: how much the rotation still swings after the landing.
+  // A clean landing checks the rotation and glides out on one edge. In the
+  // session 1 and 2 notes the two-footed waltz and the bad flip have the two
+  // highest values of 40 jumps; impact counts ranked them among the best.
+  double sum = 0, sumSq = 0;
+  int used = 0;
   for (int i = a0; i < a1; ++i) {
     Hist hist;
     if (!recall(i, hist)) {
@@ -475,14 +489,7 @@ void Engine::describeJump(int impact, int landLimit, Jump& jump) const {
     }
     sum += hist.w;
     sumSq += static_cast<double>(hist.w) * hist.w;
-    energy += static_cast<double>(hist.bp) * hist.bp;
     ++used;
-    if (prev > prev2 && prev >= hist.a && prev > kJumpG && i - 1 - lastPeak >= kLandPeakDistance) {
-      ++peaks;
-      lastPeak = i - 1;
-    }
-    prev2 = prev;
-    prev = hist.a;
   }
   if (used > 1) {
     const double mean = sum / used;
@@ -490,10 +497,8 @@ void Engine::describeJump(int impact, int landLimit, Jump& jump) const {
     if (var < 0) {
       var = 0;
     }
-    jump.landStdW = static_cast<float>(std::sqrt(var));
-    jump.landEnergy = static_cast<float>(energy / used);
+    jump.landIndex = static_cast<float>(std::sqrt(var));
   }
-  jump.landPeaks = static_cast<float>(peaks);
 }
 
 void Engine::onImpact(int index) {
@@ -592,9 +597,11 @@ void Engine::finalizeDue(int index, bool force) {
     const float t = pending.index / kFsF;
     // A fall counts even next to a spin: falling out of one is common.
     if (!pending.described && isFall(pending.index)) {
-      if (report_.fallCount < kMaxFalls) {
-        report_.falls[report_.fallCount++].t = t;
-      }
+      ++report_.fallCount;
+      Event event{};
+      event.kind = EventKind::Fall;
+      event.fall.t = t;
+      emit(event);
       continue;
     }
     if (nearSpin(t)) {
@@ -622,9 +629,11 @@ void Engine::finalizeDue(int index, bool force) {
       pending_[kept++] = pending;
       continue;
     }
-    if (report_.jumpCount < kMaxJumps) {
-      report_.jumps[report_.jumpCount++] = pending.jump;
-    }
+    ++report_.jumpCount;
+    Event event{};
+    event.kind = EventKind::Jump;
+    event.jump = pending.jump;
+    emit(event);
   }
   pendingN_ = kept;
 }
@@ -645,10 +654,6 @@ void Engine::feed(const Sample& sample) {
   float hp = a;
   for (int i = 0; i < 2; ++i) {
     hp = hp_[i].step(hp);
-  }
-  float land = a;
-  for (int i = 0; i < 4; ++i) {
-    land = land_[i].step(land);
   }
   // Gravity in the skate frame, and the skate up direction learnt on calm
   // samples. The mount moves between sessions, so up is not a constant.
@@ -672,7 +677,7 @@ void Engine::feed(const Sample& sample) {
     c = c < 0 ? 0 : c > 1 ? 1 : c;
     up = static_cast<uint8_t>(c * 255.f);
   }
-  Hist hist{a, w, gx, gy, gz, hp, land, static_cast<uint8_t>(sample.gyroSat ? 1 : 0), up};
+  Hist hist{a, w, gx, gy, gz, hp, static_cast<uint8_t>(sample.gyroSat ? 1 : 0), up};
   remember(hist);
   const int index = n_;
   ++n_;
@@ -764,63 +769,6 @@ void Engine::feed(const Sample& sample) {
   finalizeDue(index, false);
 }
 
-void Engine::score() {
-  double qSum = 0, qSq = 0, qX = 0, qY = 0, qXY = 0, qX2 = 0;
-  double hSum = 0, hSq = 0, hX = 0, hY = 0, hXY = 0, hX2 = 0;
-  int qN = 0, hN = 0;
-  for (int i = 0; i < report_.jumpCount; ++i) {
-    Jump& jump = report_.jumps[i];
-    // Landing quality: how much the rotation still swings after the landing.
-    // A clean landing checks the rotation and glides out on one edge. In the
-    // session 1 and 2 notes the two-footed waltz and the bad flip have the two
-    // highest values of 40 jumps; impact counts ranked them among the best.
-    const float index = jump.landStdW;
-    jump.landIndex = index;
-    const float x = static_cast<float>(qN + 1);
-    qSum += index;
-    qSq += static_cast<double>(index) * index;
-    qX += x;
-    qY += index;
-    qXY += static_cast<double>(x) * index;
-    qX2 += static_cast<double>(x) * x;
-    ++qN;
-    if (jump.caseAb == 'A' && jump.heightOk) {
-      const float hx = static_cast<float>(hN + 1);
-      hSum += jump.heightCm;
-      hSq += static_cast<double>(jump.heightCm) * jump.heightCm;
-      hX += hx;
-      hY += jump.heightCm;
-      hXY += static_cast<double>(hx) * jump.heightCm;
-      hX2 += static_cast<double>(hx) * hx;
-      ++hN;
-    }
-  }
-  report_.qualityN = qN;
-  report_.heightN = hN;
-  if (qN > 0) {
-    report_.qualityMean = static_cast<float>(qSum / qN);
-  }
-  if (qN > 1) {
-    const double v = (qSq - qSum * qSum / qN) / (qN - 1);
-    report_.qualityStd = static_cast<float>(v > 0 ? std::sqrt(v) : 0);
-    const double den = qN * qX2 - qX * qX;
-    if (std::fabs(den) > 1e-6) {
-      report_.qualitySlope = static_cast<float>((qN * qXY - qX * qY) / den);
-    }
-  }
-  if (hN > 0) {
-    report_.heightMean = static_cast<float>(hSum / hN);
-  }
-  if (hN > 1) {
-    const double v = (hSq - hSum * hSum / hN) / (hN - 1);
-    report_.heightStd = static_cast<float>(v > 0 ? std::sqrt(v) : 0);
-    const double den = hN * hX2 - hX * hX;
-    if (std::fabs(den) > 1e-6) {
-      report_.heightSlope = static_cast<float>((hN * hXY - hX * hY) / den);
-    }
-  }
-}
-
 void Engine::finish() {
   if (finished_) {
     return;
@@ -832,11 +780,12 @@ void Engine::finish() {
   if (inactive_ >= kStillWindows) {
     const float duration = inactive_ * 2.f;
     report_.stillS += duration;
-    if (report_.pauseCount < kMaxPauses) {
-      Pause& pause = report_.pauses[report_.pauseCount++];
-      pause.t = pauseStart_;
-      pause.duration = duration;
-    }
+    ++report_.pauseCount;
+    Event event{};
+    event.kind = EventKind::Pause;
+    event.pause.t = pauseStart_;
+    event.pause.duration = duration;
+    emit(event);
   }
   inactive_ = 0;
   finalizeDue(n_, true);
@@ -847,60 +796,58 @@ void Engine::finish() {
   if (report_.activeS > 1.f && report_.pushes > 0) {
     report_.pushPerMin = report_.pushes * 60.f / report_.activeS;
   }
-  score();
   report_.closed = true;
   finished_ = true;
 }
 
-int reportWriteJson(const Report& report, char* dest, int capacity) {
+int reportWriteJson(const Report& report, uint32_t sid, int events, char* dest, int capacity) {
   JsonBuf buf{dest, capacity, 0, false};
-  buf.add("{\"closed\":%s,\"active_s\":%.2f,\"still_s\":%.2f,\"bias\":[%.2f,%.2f,%.2f],",
-          report.closed ? "true" : "false", report.activeS, report.stillS, report.biasX, report.biasY,
-          report.biasZ);
-  buf.add("\"dur_s\":%.2f,\"pushes\":%d,\"push_per_min\":%.1f,\"cadence\":{\"s\":%.0f,\"n\":[",
-          report.durationS, report.pushes, report.pushPerMin, report.cadenceS);
+  buf.add("{\"sid\":%lu,\"closed\":%s,\"dur_s\":%.2f,\"active_s\":%.2f,\"still_s\":%.2f,",
+          static_cast<unsigned long>(sid), report.closed ? "true" : "false", report.durationS,
+          report.activeS, report.stillS);
+  buf.add("\"pushes\":%d,\"push_per_min\":%.1f,\"cadence\":{\"s\":%.0f,\"n\":[", report.pushes,
+          report.pushPerMin, report.cadenceS);
   for (int i = 0; i < report.cadenceN; ++i) {
     buf.add("%s%u", i ? "," : "", static_cast<unsigned>(report.cadence[i]));
   }
-  buf.add("]},");
-  buf.add("\"pauses\":[");
-  for (int i = 0; i < report.pauseCount; ++i) {
-    buf.add("%s{\"t\":%.2f,\"dur\":%.2f}", i ? "," : "", report.pauses[i].t, report.pauses[i].duration);
+  buf.add("]},\"counts\":{\"pauses\":%d,\"spins\":%d,\"jumps\":%d,\"falls\":%d},\"events\":%d}",
+          report.pauseCount, report.spinCount, report.jumpCount, report.fallCount, events);
+  return buf.overflow ? -1 : buf.used;
+}
+
+int eventWriteJson(const Event& event, bool withKind, char* dest, int capacity) {
+  JsonBuf buf{dest, capacity, 0, false};
+  const char* b[2] = {"false", "true"};
+  switch (event.kind) {
+    case EventKind::Pause:
+      buf.add("{%s\"t\":%.2f,\"dur\":%.2f}", withKind ? "\"k\":\"p\"," : "", event.pause.t,
+              event.pause.duration);
+      break;
+    case EventKind::Spin: {
+      const Spin& spin = event.spin;
+      buf.add("{%s\"t\":%.2f,\"dur\":%.2f,\"turns\":%.2f,\"rpm\":%.0f,\"rpm_peak\":%.0f,\"sat\":%s}",
+              withKind ? "\"k\":\"s\"," : "", spin.t, spin.duration, spin.turns, spin.rpm, spin.rpmPeak,
+              b[spin.saturated]);
+      break;
+    }
+    case EventKind::Jump: {
+      const Jump& jump = event.jump;
+      buf.add(
+          "{%s\"t\":%.2f,\"case\":\"%c\",\"skate_air_s\":%.3f,\"air_cap\":%s,\"flight_s\":%.3f,"
+          "\"height_cm\":%.1f,\"height_ok\":%s,\"turns\":%.2f,\"turns_pre\":%.2f,\"sat\":%s,"
+          "\"land_index\":%.2f,\"land_win_s\":%.2f}",
+          withKind ? "\"k\":\"j\"," : "", jump.t, jump.caseAb, jump.skateAir, b[jump.skateAirCapped],
+          jump.flight, jump.heightCm, b[jump.heightOk], jump.turns, jump.turnsPre, b[jump.saturated],
+          jump.landIndex, jump.landWinS);
+      break;
+    }
+    case EventKind::Fall:
+      buf.add("{%s\"t\":%.2f}", withKind ? "\"k\":\"f\"," : "", event.fall.t);
+      break;
+    default:
+      return -1;
   }
-  buf.add("],\"spins\":[");
-  for (int i = 0; i < report.spinCount; ++i) {
-    const Spin& spin = report.spins[i];
-    buf.add("%s{\"t\":%.2f,\"dur\":%.2f,\"w_max\":%.0f,\"turns\":%.2f,\"rpm\":%.0f,\"rpm_peak\":%.0f,\"sat\":%s}",
-            i ? "," : "", spin.t, spin.duration, spin.wMax, spin.turns, spin.rpm, spin.rpmPeak,
-            spin.saturated ? "true" : "false");
-  }
-  buf.add("],\"jumps\":[");
-  for (int i = 0; i < report.jumpCount; ++i) {
-    const Jump& jump = report.jumps[i];
-    buf.add(
-        "%s{\"t\":%.2f,\"case\":\"%c\",\"skate_air_s\":%.3f,\"air_cap\":%s,\"flight_s\":%.3f,"
-        "\"height_cm\":%.1f,\"height_ok\":%s,\"turns\":%.2f,\"turns_pre\":%.2f,\"sat\":%s,"
-        "\"land_std_w\":%.2f,\"land_energy\":%.4f,\"land_peaks\":%.0f,\"land_index\":%.2f,"
-        "\"land_win_s\":%.2f}",
-        i ? "," : "", jump.t, jump.caseAb, jump.skateAir, jump.skateAirCapped ? "true" : "false",
-        jump.flight, jump.heightCm, jump.heightOk ? "true" : "false", jump.turns, jump.turnsPre,
-        jump.saturated ? "true" : "false", jump.landStdW, jump.landEnergy, jump.landPeaks, jump.landIndex,
-        jump.landWinS);
-  }
-  buf.add("],\"falls\":[");
-  for (int i = 0; i < report.fallCount; ++i) {
-    buf.add("%s{\"t\":%.2f}", i ? "," : "", report.falls[i].t);
-  }
-  buf.add("],");
-  buf.add(
-      "\"consistency\":{\"height_mean\":%.2f,\"height_std\":%.2f,\"height_slope\":%.3f,"
-      "\"quality_mean\":%.2f,\"quality_std\":%.2f,\"quality_slope\":%.3f,\"height_n\":%d,\"quality_n\":%d}}",
-      report.heightMean, report.heightStd, report.heightSlope, report.qualityMean, report.qualityStd,
-      report.qualitySlope, report.heightN, report.qualityN);
-  if (buf.overflow) {
-    return -1;
-  }
-  return buf.used;
+  return buf.overflow ? -1 : buf.used;
 }
 
 }  // namespace icesense

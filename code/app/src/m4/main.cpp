@@ -23,6 +23,8 @@ rtos::Mutex& drainLock() {
 }
 
 volatile bool gTraining = false;
+// From Start to the third toe tap the M4 only listens for the taps.
+volatile bool gWaiting = false;
 bool gStop = false;
 uint32_t gLastPreview = 0;
 uint32_t gBlockMark = 0;
@@ -80,7 +82,6 @@ void pushRaw(const int16_t sample[6]) {
 }
 
 void onSample(const int16_t sample[6], void*) {
-  pushRaw(sample);
   icesense::TapSample tap;
   tap.ax = sample[0] / 2048.f;
   tap.ay = sample[1] / 2048.f;
@@ -88,7 +89,17 @@ void onSample(const int16_t sample[6], void*) {
   tap.gx = sample[3] / 16.384f;
   tap.gy = sample[4] / 16.384f;
   tap.gz = sample[5] / 16.384f;
-  if (gTaps.feed(tap)) {
+  if (gWaiting) {
+    // Nothing reaches the M7 before the three taps that start the training.
+    if (gTaps.feed(tap)) {
+      gTaps.reset();
+      gWaiting = false;
+      shareState()->waiting = 0;
+    }
+    return;
+  }
+  pushRaw(sample);
+  if (!kLive && gTaps.feed(tap)) {
     shareState()->taps = 1;
     gTraining = false;
   }
@@ -126,7 +137,9 @@ bool startTraining() {
     return false;
   }
   gTaps.reset();
+  gWaiting = false;
   shareState()->taps = 0;
+  shareState()->waiting = 0;
   shareState()->overflow = 0;
   shareState()->writeIndex = 0;
   shareState()->sampleCount = 0;
@@ -141,10 +154,12 @@ bool startTraining() {
     fail("sensor missing");
     return false;
   }
-  if (!gImu.configure(500) || !gImu.startFifo()) {
+  if (!gImu.configure(icesense::TapDetector::kRateHz) || !gImu.startFifo()) {
     fail("FIFO did not start");
     return false;
   }
+  gWaiting = true;
+  shareState()->waiting = 1;
   gTraining = true;
   shareState()->result = 0;
   shareState()->error[0] = '\0';
@@ -161,6 +176,8 @@ void enterStandby() {
 
 void stopTraining() {
   gTraining = false;
+  gWaiting = false;
+  shareState()->waiting = 0;
   drainLock().lock();
   if (!kSourceUsb && gImu.ok()) {
     gImu.stopFifo();

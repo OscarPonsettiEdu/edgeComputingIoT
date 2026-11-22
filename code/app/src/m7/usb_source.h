@@ -7,14 +7,21 @@
 // the board answers TRAINING once a new training has started. Then the host
 // sends ICESUSB, blocks of raw int16 samples, and 'E'. The report is written
 // back only after 'E', so the host can finish sending before it reads.
-void usbReset();
+// waitTaps: the stream waits for three toe taps before the metrics start,
+// like the sensor build. Otherwise the first sample is the start.
+void usbReset(bool waitTaps);
+// True while a training started with ICESTAP waits for its taps.
+bool usbWaiting();
 // True when the host closed the stream. Taps alone do not print the report.
 bool usbPoll(icesense::Engine& engine, icesense::TapDetector& taps);
 // Latest sample in g and dps. False until the first block arrives.
 bool usbPreview(float& ax, float& ay, float& az, float& gx, float& gy, float& gz);
 // True while sample bytes have arrived in the last moment.
 bool usbReceiving(uint32_t nowMs);
-void usbWriteReport(const char* json);
-// Outside a training only. True when the host sent ICESNEW.
-bool usbCommand();
+// Outside a training only. ICESTAP starts a new training that waits for the
+// three toe taps in the log, like the sensor build. ICESNEW starts one at
+// once, for the old logs without taps. ICESGET prints the report the board
+// holds, the one loaded from flash after a reboot.
+enum class UsbCmd { None, New, NewTaps, Get };
+UsbCmd usbCommand();
 void usbAckTraining();

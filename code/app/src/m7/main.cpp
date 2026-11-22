@@ -18,8 +18,16 @@ enum State { kReady = 0, kTraining = 1, kResults = 2, kInterrupted = 3 };
 icesense::Engine gEngine;
 icesense::Report gReport;
 icesense::TapDetector gTaps;
-char gJson[24576];
-char gHttpJson[24576];
+// The report without its events: totals, times, cadence. Events are read from
+// flash on demand, so these buffers do not grow with the training.
+char gJson[4096];
+char gHttpJson[4096];
+uint32_t gSid = 0;
+// The Wi-Fi still uses the QSPI for a moment after it starts: a mount right
+// then fails with -4001 and leaves the driver unusable until a reset. So the
+// flash is mounted kMountDelayMs after every Wi-Fi start.
+constexpr uint32_t kMountDelayMs = 5000;
+uint32_t gMountAt = 0;
 rtos::Mutex gJsonMu;
 volatile uint32_t gFed = 0;
 uint32_t gLiveAt = 0;
@@ -29,15 +37,17 @@ volatile bool gLedStop = false;
 
 volatile int gState = kReady;
 volatile bool gDone = false;
+volatile bool gStopAsk = false;
+// USB build: the next training waits for the three taps in the log, like the
+// sensor build. Only ICESNEW from the sender starts at once, for old logs.
+bool gWaitTaps = true;
 bool gStart = false;
-bool gWipe = false;
 uint32_t gStartAt = 0;
 bool gM4 = false;
 char gError[64] = "";
 uint32_t gLastSave = 0;
 int gSavedSpins = 0;
 int gSavedJumps = 0;
-bool gRawBorrow = false;
 
 const char* stateName() {
   switch (gState) {
@@ -52,10 +62,111 @@ const char* stateName() {
   }
 }
 
+void mountLater() { gMountAt = millis() + kMountDelayMs; }
+
+// Mounts the flash once the Wi-Fi has let go of the QSPI.
+bool mountNow() {
+  if (reportMounted()) {
+    return true;
+  }
+  while (gMountAt != 0 && static_cast<int32_t>(millis() - gMountAt) < 0) {
+    rtos::ThisThread::sleep_for(std::chrono::milliseconds(20));
+  }
+  gMountAt = 0;
+  qspiReleaseMap();
+  return reportMount();
+}
+
 void writeJson(const icesense::Report& report) {
-  if (icesense::reportWriteJson(report, gJson, sizeof(gJson)) < 0) {
+  if (icesense::reportWriteJson(report, gSid, reportEvents(), gJson, sizeof(gJson)) < 0) {
     strncpy(gJson, "{}", sizeof(gJson) - 1);
   }
+}
+
+// Every finished event goes to the end of report.log at once.
+void storeEvents() {
+  icesense::Event event;
+  while (gEngine.takeEvent(event)) {
+    reportAppend(event);
+  }
+}
+
+// /events?from=N for the page: the stored events from N on, as many as fit.
+int eventsJson(int from, char* dest, int cap) {
+  const int total = reportEvents();
+  int used = snprintf(dest, cap, "{\"sid\":%lu,\"from\":%d,\"total\":%d,\"ev\":[",
+                      static_cast<unsigned long>(gSid), from, total);
+  icesense::Event batch[8];
+  bool first = true;
+  int at = from;
+  while (at < total) {
+    const int got = reportReadEvents(at, batch, 8);
+    if (got <= 0) {
+      break;
+    }
+    for (int i = 0; i < got; ++i) {
+      char one[512];
+      const int n = icesense::eventWriteJson(batch[i], true, one, sizeof(one));
+      if (n < 0) {
+        continue;
+      }
+      if (used + n + 4 >= cap) {
+        at = total;
+        break;
+      }
+      if (!first) {
+        dest[used++] = ',';
+      }
+      memcpy(dest + used, one, static_cast<size_t>(n));
+      used += n;
+      first = false;
+    }
+    at += got;
+  }
+  used += snprintf(dest + used, cap - used, "]}");
+  return used;
+}
+
+// The whole report for the USB sender: the summary, then every stored event
+// grouped by kind, read back from flash.
+void printFullReport() {
+  gJsonMu.lock();
+  const size_t len = strlen(gJson);
+  Serial.print("REPORT\n");
+  Serial.write(reinterpret_cast<const uint8_t*>(gJson), len > 0 ? len - 1 : 0);
+  gJsonMu.unlock();
+  const char* names[4] = {"pauses", "spins", "jumps", "falls"};
+  const int total = reportEvents();
+  for (int kind = 1; kind <= 4; ++kind) {
+    Serial.print(",\"");
+    Serial.print(names[kind - 1]);
+    Serial.print("\":[");
+    bool first = true;
+    icesense::Event batch[8];
+    for (int at = 0; at < total;) {
+      const int got = reportReadEvents(at, batch, 8);
+      if (got <= 0) {
+        break;
+      }
+      for (int i = 0; i < got; ++i) {
+        if (static_cast<int>(batch[i].kind) != kind) {
+          continue;
+        }
+        char one[512];
+        if (icesense::eventWriteJson(batch[i], false, one, sizeof(one)) < 0) {
+          continue;
+        }
+        if (!first) {
+          Serial.print(",");
+        }
+        Serial.print(one);
+        first = false;
+      }
+      at += got;
+    }
+    Serial.print("]");
+  }
+  Serial.print("}\nEND\n");
 }
 
 void refreshJson() {
@@ -125,152 +236,180 @@ void rememberRead(uint32_t index) {
   shareClean(shareCmd(), sizeof(ShareCmd));
 }
 
-void drainRing() {
+// Feeds what arrived since the last wake. True when the source ended the
+// training: 'E' from the USB sender, or the toe taps in the product build.
+bool feedSource() {
+  if (kSourceUsb) {
+    return usbPoll(gEngine, gTaps);
+  }
   shareInvalidate(shareState(), 160);
-  ShareState* state = shareState();
-  const uint32_t write = state->writeIndex;
+  const uint32_t write = shareState()->writeIndex;
   uint32_t read = shareCmd()->readIndex;
-  if (write == read) {
-    if (state->taps) {
-      gEngine.finish();
-      gReport = gEngine.report();
-      __DMB();
-      gDone = true;
+  if (read != write) {
+    shareInvalidate(sampleRing(), static_cast<uint32_t>(kRingSamples * sizeof(RawSample)));
+    while (read != write) {
+      const icesense::Sample sample = decode(sampleRing()[read % kRingSamples]);
+      gEngine.feed(sample);
+      storeEvents();
+      rawWrite(sample);
+      ++read;
     }
-    return;
+    rememberRead(read);
   }
-  shareInvalidate(sampleRing(), static_cast<uint32_t>(kRingSamples * sizeof(RawSample)));
-  while (read != write && !gDone) {
-    const icesense::Sample sample = decode(sampleRing()[read % kRingSamples]);
-    gEngine.feed(sample);
-    rawWrite(sample);
-    ++read;
-  }
-  rememberRead(read);
-  const icesense::Report& live = gEngine.report();
-  if (millis() - gLastSave > 10000 || live.spinCount != gSavedSpins || live.jumpCount != gSavedJumps) {
-    gReport = live;
-    reportSave(gReport, false);
-    gLastSave = millis();
-    gSavedSpins = live.spinCount;
-    gSavedJumps = live.jumpCount;
+  if (kLive) {
+    return false;
   }
   shareInvalidate(shareState(), 160);
-  if (shareState()->taps) {
-    gEngine.finish();
-    gReport = gEngine.report();
-    reportSave(gReport, false);
-    __DMB();
-    gDone = true;
-  }
+  return shareState()->taps != 0;
 }
 
+// Both sources run the same training: the report goes to flash every 10 s and
+// on every new spin or jump, the page gets the live report every 0.4 s.
 void trainMain() {
   while (true) {
     rtos::ThisThread::flags_wait_any_for(1, std::chrono::milliseconds(kSourceUsb ? 5 : 200));
     if (gState != kTraining || gDone) {
       continue;
     }
-    if (kSourceUsb) {
-      if (usbPoll(gEngine, gTaps)) {
-        gEngine.finish();
-        gReport = gEngine.report();
-        publishLive();
-        __DMB();
-        gDone = true;
-      } else if (millis() - gLiveAt >= 400) {
-        publishLive();
-        gLiveAt = millis();
-      }
-    } else {
-      drainRing();
+    const bool ended = feedSource() || gStopAsk;
+    storeEvents();
+    if (ended) {
+      gEngine.finish();
+      storeEvents();
+      gReport = gEngine.report();
+      publishLive();
+      __DMB();
+      gDone = true;
+      continue;
+    }
+    const icesense::Report& live = gEngine.report();
+    if (millis() - gLastSave > 10000 || live.spinCount != gSavedSpins || live.jumpCount != gSavedJumps) {
+      gReport = live;
+      reportSave(gReport, false, gSid);
+      gLastSave = millis();
+      gSavedSpins = live.spinCount;
+      gSavedJumps = live.jumpCount;
+    }
+    if (millis() - gLiveAt >= 400) {
+      publishLive();
+      gLiveAt = millis();
     }
   }
 }
 
 void failStart(const char* message) {
   strncpy(gError, message, sizeof(gError) - 1);
+  if (kSourceUsb) {
+    Serial.print("ERROR ");
+    Serial.print(message);
+    Serial.print(" (flash ");
+    Serial.print(reportMountError());
+    Serial.println(")");
+  }
   gState = kReady;
   post(kCmdStop);
-  if (!kSourceUsb) {
+  if (!kLive) {
     reportUnmount();
     if (wifiStart()) {
       qspiReleaseMap();
       httpBegin();
     }
+    mountLater();
   }
 }
 
 void beginTraining() {
   gStart = false;
   gDone = false;
+  gStopAsk = false;
   gEngine.reset();
   gTaps.reset();
   std::memset(&gReport, 0, sizeof(gReport));
-  if (kSourceUsb) {
-    usbReset();
-    gFed = 0;
-    gLiveAt = millis();
-    usbAckTraining();
-    gState = kTraining;
-    publishLive();
-    post(kCmdStart);
-    return;
-  }
-  if (reportMounted()) {
+  // The product turns the radio off on the ice, and the flash must let go of
+  // the QSPI while it does. The live build keeps both on.
+  if (!kLive) {
     reportUnmount();
+    wifiStop();
   }
-  wifiStop();
-  if (!reportMount()) {
+  if (!mountNow()) {
     failStart("flash did not mount");
     return;
   }
-  if (gWipe) {
-    reportErase();
+  // A new training starts a new event list: the old report always goes.
+  reportErase();
+  ++gSid;
+  if (!kSourceUsb) {
+    rawBegin();
   }
-  gWipe = false;
-  rawBegin();
   rememberRead(0);
-  if (!reportSave(gEngine.report(), false)) {
+  if (!reportSave(gEngine.report(), false, gSid)) {
     failStart("report was not created");
     return;
   }
-  if (!post(kCmdStart)) {
+  // The USB build has no sensor: its M4 only acknowledges.
+  if (!post(kCmdStart) && !kSourceUsb) {
     failStart(gM4 ? "start rejected" : "M4 is not running");
     return;
   }
+  if (kSourceUsb) {
+    usbReset(gWaitTaps);
+    usbAckTraining();
+  }
+  gFed = 0;
+  gLiveAt = millis();
   gLastSave = millis();
   gSavedSpins = 0;
   gSavedJumps = 0;
   gError[0] = '\0';
+  publishLive();
   gState = kTraining;
 }
 
 void closeTraining() {
   __DMB();
+  // Cancel before the three taps: nothing was measured, back to Ready. A USB
+  // stream that ends with 'E' still gets its (empty) report back.
+  if (gEngine.sampleCount() == 0 && (gStopAsk || !kSourceUsb)) {
+    post(kCmdStop);
+    reportErase();
+    std::memset(&gReport, 0, sizeof(gReport));
+    gState = kReady;
+    refreshJson();
+    return;
+  }
+  if (!kSourceUsb) {
+    pullM4();
+    rawEnd(gEngine.sampleCount(), gM4 ? shareState()->overflow : 0);
+  }
+  reportSave(gReport, true, gSid);
+  post(kCmdStop);
   gState = kResults;
   refreshJson();
   if (kSourceUsb) {
-    usbWriteReport(gJson);
-    return;
+    printFullReport();
   }
-  pullM4();
-  rawEnd(gEngine.sampleCount(), gM4 ? shareState()->overflow : 0);
-  reportSave(gReport, true);
-  reportUnmount();
-  post(kCmdStop);
-  if (!wifiStart()) {
-    NVIC_SystemReset();
+  if (!kLive) {
+    reportUnmount();
+    if (!wifiStart()) {
+      NVIC_SystemReset();
+    }
+    qspiReleaseMap();
+    httpBegin();
+    mountLater();
   }
-  qspiReleaseMap();
-  httpBegin();
+}
+
+void askStop() {
+  if (gState == kTraining) {
+    gStopAsk = true;
+  }
 }
 
 void askStart() {
   if (gState == kTraining) {
     return;
   }
-  gWipe = false;
+  gWaitTaps = true;
   gStart = true;
   gStartAt = millis() + (kSourceUsb ? 50u : 1000u);
 }
@@ -279,9 +418,14 @@ void askNew() {
   if (gState == kTraining) {
     return;
   }
-  gWipe = true;
   gStart = true;
   gStartAt = millis() + (kSourceUsb ? 50u : 1000u);
+}
+
+// New training session from the page: waits for the taps, as with the sensor.
+void askNewPage() {
+  gWaitTaps = true;
+  askNew();
 }
 
 void ledOff() {
@@ -351,15 +495,7 @@ int readRaw(uint32_t offset, uint8_t* dest, uint32_t cap) {
 }
 
 bool prepareRaw() {
-  if (reportMounted()) {
-    return true;
-  }
-  qspiReleaseMap();
-  if (!reportMount()) {
-    return false;
-  }
-  gRawBorrow = true;
-  return true;
+  return gState != kTraining && reportMounted();
 }
 
 HttpSnapshot makeSnapshot() {
@@ -373,6 +509,9 @@ HttpSnapshot makeSnapshot() {
   snapshot.m4 = gM4;
   snapshot.sensor = gM4 && state->whoami == 0x19;
   snapshot.usb = kSourceUsb;
+  snapshot.live = kLive;
+  snapshot.flash = reportMounted();
+  snapshot.waiting = gState == kTraining && (kSourceUsb ? usbWaiting() : gM4 && state->waiting != 0);
   snapshot.whoami = gM4 ? static_cast<uint8_t>(state->whoami) : 0;
   snapshot.overflow = gM4 ? state->overflow : 0;
   snapshot.error = gError;
@@ -430,22 +569,29 @@ void setup() {
   pinMode(LEDB, OUTPUT);
   ledOff();
   Serial.begin(115200);
-  Serial.println(kSourceUsb ? "IceSense app, USB" : "IceSense app, IMU");
+  Serial.print(kSourceUsb ? "IceSense app, USB" : "IceSense app, IMU");
+  Serial.println(kLive ? ", live" : "");
+  // Tested order on the shared QSPI: mount once before the Wi-Fi, let go,
+  // start the Wi-Fi (it reads its firmware from the QSPI), release the map,
+  // mount again. Mounting after the Wi-Fi without the first mount fails with
+  // -4001. Then the flash stays mounted: the page reads the events from it.
   qspiReleaseMap();
   bool open = false;
-  if (reportMount() && reportLoad(gReport, open)) {
+  if (reportMount() && reportLoad(gReport, open, gSid)) {
     gState = open ? kInterrupted : kResults;
   }
   rawNoteSize();
   reportUnmount();
-  refreshJson();
   if (!wifiStart()) {
     Serial.println("AP failed");
-  } else {
-    qspiReleaseMap();
   }
-  httpSetHooks(askStart, askNew, powerOff);
+  qspiReleaseMap();
+  mountLater();
+  refreshJson();
+  httpSetHooks(askStart, askNewPage, powerOff);
+  httpSetStop(askStop);
   httpSetRaw(readRaw, prepareRaw);
+  httpSetEvents(eventsJson);
   httpBegin();
   waitForM4();
   gTrain.start(mbed::callback(trainMain));
@@ -458,9 +604,8 @@ void loop() {
   if (wifiIsUp()) {
     httpPoll(makeSnapshot());
   }
-  if (gRawBorrow) {
-    reportUnmount();
-    gRawBorrow = false;
+  if (gMountAt != 0 && static_cast<int32_t>(millis() - gMountAt) >= 0 && gState != kTraining) {
+    mountNow();
   }
   if (gStart && millis() >= gStartAt && gState != kTraining) {
     beginTraining();
@@ -470,8 +615,18 @@ void loop() {
   }
   // The USB sender starts each training itself. During a training the train
   // thread owns the serial port, so the command is read only outside it.
-  if (kSourceUsb && gState != kTraining && !gStart && usbCommand()) {
-    askNew();
+  if (kSourceUsb && gState != kTraining && !gStart) {
+    const UsbCmd cmd = usbCommand();
+    if (cmd == UsbCmd::New || cmd == UsbCmd::NewTaps) {
+      gWaitTaps = cmd == UsbCmd::NewTaps;
+      askNew();
+    } else if (cmd == UsbCmd::Get) {
+      Serial.print("FLASH ");
+      Serial.print(reportMounted() ? "mounted" : "not mounted");
+      Serial.print(" ");
+      Serial.println(reportMountError());
+      printFullReport();
+    }
   }
   if (httpConsumeReboot()) {
     post(kCmdStop);

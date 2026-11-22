@@ -143,7 +143,7 @@ def write_all(port, payload: bytes) -> None:
         sent += wrote
 
 
-def request_training(port, timeout: float = 2.0) -> bool:
+def request_training(port, timeout: float = 10.0) -> bool:
     port.reset_input_buffer()
     write_all(port, b"ICESNEW\n")
     text = ""
@@ -158,7 +158,11 @@ def request_training(port, timeout: float = 2.0) -> bool:
 
 
 def start_training(port) -> None:
-    """Starts a new training on the board, the same as the page buttons."""
+    """Starts a new training on the board at the first sample of the log.
+
+    Most logs have no toe taps, so this does not wait for them. To test the
+    taps as on the ice, use tools/stream_imu.py and Start on the page.
+    """
     if request_training(port):
         return
     # No answer: the board is still inside a training, for example after a

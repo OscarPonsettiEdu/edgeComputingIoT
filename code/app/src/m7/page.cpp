@@ -50,6 +50,7 @@ button { font:inherit; color:var(--ink); cursor:pointer; }
 .primary, .secondary { display:block; width:100%; min-height:52px; margin-top:12px; border-radius:16px; font-size:16px; font-weight:720; }
 .primary { border:0; color:#04202f; background:linear-gradient(180deg,#a6e0ff,#5fb4ec); box-shadow:0 10px 26px rgba(95,180,236,.28); }
 .secondary { border:1px solid rgba(124,200,245,.35); background:transparent; color:var(--ice-2); }
+.stop { border:0; color:#2a0d08; background:linear-gradient(180deg,#ffc2b8,#f08a7c); box-shadow:0 10px 26px rgba(240,138,124,.25); }
 .sec { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin:30px 4px 0; }
 .sec h2 { margin:0; font-size:21px; letter-spacing:-.025em; }
 .sec span { color:var(--muted); font-size:13px; }
@@ -173,6 +174,10 @@ const cleanBand = { A:[30, 74], B:[36, 139] };
 // comparable with a full 0.6 s window.
 const fullWindowS = 0.55;
 let snap = {}, report = {}, reportText = "", pick = {}, drawn = "", linkOk = true;
+// The board sends the report without its events, and the events apart, from
+// flash, a page at a time. Only the new ones are fetched, so any length works.
+let summary = {}, sumText = "", sid = null, evN = 0;
+let ev = { pauses:[], spins:[], jumps:[], falls:[] };
 const $ = id => document.getElementById(id);
 function lines(text) {
   const out = {};
@@ -212,20 +217,41 @@ function caseOf(j) { return j.case === "A" ? "A" : "B"; }
 function pl(n, one, many) { return n + " " + (n === 1 ? one : many); }
 
 function heroBody(state, r, elapsed) {
+  const live = snap.live === "1", usb = snap.usb === "1";
   if (state === "ready") {
-    return "<section class='hero'><h1>Ready</h1><p class='big'>Let's skate</p>" +
-      "<ol class='steps'><li><b>Tap Start training</b>The Wi-Fi turns off and the board starts measuring.</li>" +
-      "<li><b>Skate</b>Jumps, spins and pushes are read from the skate with the sensor.</li>" +
-      "<li><b>Three toe taps to finish</b>Stand still, tap three times, then join the IceSense Wi-Fi again for the results.</li></ol>" +
+    const taps = ["Three toe taps to start", "On the ice, stand still and tap the toe pick three times. The training starts after the third tap."];
+    const steps = usb
+      ? [["Tap Start training", "The board measures the log the computer sends. The sender can also start and stop it."],
+         ["Skate", "Jumps, spins and pushes appear here as they happen, read from the skate with the sensor."],
+         ["Tap Stop training", "The report is closed and stays on the board until the next training."]]
+      : live
+      ? [["Tap Start training", "The board waits for the skater. The Wi-Fi stays on, so this page follows the training live."],
+         taps,
+         ["Skate", "Jumps, spins and pushes appear here as they happen, read from the skate with the sensor."],
+         ["Tap Stop training", "The report is closed and stays on the board until the next training."]]
+      : [["Tap Start training", "The Wi-Fi turns off and the board waits for the skater."],
+         taps,
+         ["Skate", "Jumps, spins and pushes are read from the skate with the sensor."],
+         ["Three toe taps to finish", "Stand still, tap three times, then join the IceSense Wi-Fi again for the results."]];
+    return "<section class='hero'><h1>Ready</h1><p class='big'>Let's skate</p><ol class='steps'>" +
+      steps.map(t => "<li><b>" + t[0] + "</b>" + t[1] + "</li>").join("") + "</ol>" +
       "<button class='primary' id='start' type='button'>Start training</button></section>";
   }
   const jumps = r.jumps || [], spins = r.spins || [], falls = r.falls || [];
+  const c = r.counts || {};
   const tiles = "<div class='tiles'>" +
-    [[jumps.length, "jumps"], [spins.length, "spins"], [N(r.pushes), "pushes"], [falls.length, "falls"]]
+    [[N(c.jumps), "jumps"], [N(c.spins), "spins"], [N(r.pushes), "pushes"], [N(c.falls), "falls"]]
       .map(t => "<div class='tile'><b class='num'>" + t[0] + "</b><span>" + t[1] + "</span></div>").join("") + "</div>";
+  if (state === "training" && snap.waiting === "1") {
+    return "<section class='hero'><h1>Ready on the ice</h1><p class='big'>Three toe taps</p>" +
+      "<p class='sub'>Stand still and tap the toe pick three times. The training starts after the third tap.</p>" +
+      "<p class='hint'>Keep this page open with the screen on: the phone speaks and vibrates when the taps arrive.</p>" +
+      (live ? "<button class='primary stop' id='stop' type='button'>Cancel</button>" : "") + "</section>";
+  }
   if (state === "training") {
     return "<section class='hero'><h1>Training</h1><p class='big num'>" + mmss(elapsed) + "</p>" +
-      "<p class='sub'>" + (elapsed ? "Measuring. Three toe taps end the training." : "Waiting for the first samples.") + "</p>" + tiles + "</section>";
+      "<p class='sub'>" + (!elapsed ? "Waiting for the first samples." : live ? "Measuring live. The report is saved to the board as it grows." : "Measuring. Three toe taps end the training.") + "</p>" + tiles +
+      (live ? "<button class='primary stop' id='stop' type='button'>Stop training</button>" : "") + "</section>";
   }
   const best = [];
   const tall = jumps.filter(j => j.case === "A" && j.height_ok).sort((a, b) => N(b.height_cm) - N(a.height_cm))[0];
@@ -466,21 +492,70 @@ function draw() {
   const elapsed = snap.fed ? Math.round(N(snap.fed) / 500) : 0;
   const chip = $("chip");
   chip.className = "chip " + ({ ready:"ready", training:"live", results:"done", interrupted:"bad", nolink:"bad" }[state] || "");
-  chip.querySelector("span").textContent = { ready:"Ready", training:"Training " + mmss(elapsed), results:"Results", interrupted:"Interrupted", nolink:"No link" }[state] || state;
+  chip.querySelector("span").textContent = { ready:"Ready", training:snap.waiting === "1" ? "Waiting for taps" : "Training " + mmss(elapsed), results:"Results", interrupted:"Interrupted", nolink:"No link" }[state] || state;
   const m4 = snap.m4 === "1", m7 = snap.m7 === "1", imu = snap.sensor === "1";
   [["coreM4", m4], ["coreM7", m7], ["coreIMU", imu]].forEach(c => { $(c[0]).className = "chip " + (c[1] ? "on" : "off"); });
   $("boardSum").textContent = linkOk ? [m4 ? "M4 on" : "M4 off", m7 ? "M7 on" : "M7 off", imu ? "sensor ok" : "no sensor"].join(" · ") : "no link";
   $("rawlog").hidden = snap.raw !== "1" || !(N(snap.raw_bytes) > 0);
   if (state === "nolink") return;
-  const key = state + "|" + (state === "training" ? elapsed : "") + "|" + reportText + "|" + JSON.stringify(pick);
+  const key = state + "|" + (state === "training" ? elapsed + "|" + snap.waiting : "") + "|" + reportText + "|" + JSON.stringify(pick);
   if (key === drawn) return;
   drawn = key;
   const r = report || {};
   $("hero").innerHTML = heroBody(state, r, elapsed);
   const has = state !== "ready" && N(r.dur_s) > 0;
   $("metrics").innerHTML = has ? timelineBody(r) + jumpsSection(r) + spinsSection(r) + skatingSection(r) : "";
-  if ($("start")) $("start").onclick = () => post("/start");
-  if ($("newer")) $("newer").onclick = () => { if (confirm("Start a new training session? This report is deleted.")) post("/new"); };
+  if ($("start")) $("start").onclick = () => { unlockVoice(); post("/start"); };
+  if ($("stop")) $("stop").onclick = () => { if (confirm("Stop the training and close the report?")) post("/stop"); };
+  if ($("newer")) $("newer").onclick = () => { unlockVoice(); if (confirm("Start a new training session? This report is deleted.")) post("/new"); };
+}
+// When the three toe taps start the training the phone beeps, says it and
+// vibrates. Browsers play sound only after a touch on the page, so Start and
+// New training session unlock it, and the page must stay open with the screen
+// on. iPhones do not vibrate from a web page. The board has no internet, so
+// only voices installed on the phone are used.
+let wasWaiting = false, audio = null;
+function unlockVoice() {
+  try {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+  } catch (err) {}
+  if ("speechSynthesis" in window) {
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0;
+    speechSynthesis.speak(u);
+  }
+}
+function beep() {
+  if (!audio) return;
+  try {
+    [0, 0.22].forEach(at => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+      o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(g).connect(audio.destination);
+      o.start(t);
+      o.stop(t + 0.18);
+    });
+  } catch (err) {}
+}
+function announceStart() {
+  if (navigator.vibrate) navigator.vibrate([300, 120, 300]);
+  beep();
+  if (!("speechSynthesis" in window)) return;
+  const voices = speechSynthesis.getVoices();
+  const u = new SpeechSynthesisUtterance("Start training signal received");
+  u.lang = "en-US";
+  u.voice = voices.find(v => v.localService && /^en/i.test(v.lang)) || voices.find(v => v.localService) || null;
+  speechSynthesis.cancel();
+  setTimeout(() => speechSynthesis.speak(u), 450);
+}
+function watchTaps() {
+  const waiting = snap.state === "training" && snap.waiting === "1";
+  if (wasWaiting && !waiting && snap.state === "training") announceStart();
+  wasWaiting = waiting;
 }
 async function post(path) {
   const banner = $("banner");
@@ -497,8 +572,23 @@ async function post(path) {
 async function tick() {
   try {
     snap = lines(await (await fetch("/status")).text());
+    watchTaps();
     const body = await (await fetch("/report")).text();
-    if (body !== reportText) { try { report = JSON.parse(body); reportText = body; } catch (err) {} }
+    if (body !== sumText) { try { summary = JSON.parse(body); sumText = body; } catch (err) {} }
+    if (summary.sid !== sid) {
+      sid = summary.sid;
+      ev = { pauses:[], spins:[], jumps:[], falls:[] };
+      evN = 0;
+      pick = {};
+    }
+    for (let k = 0; k < 20 && evN < N(summary.events); ++k) {
+      const page = JSON.parse(await (await fetch("/events?from=" + evN)).text());
+      if (page.sid !== sid || !page.ev || !page.ev.length) break;
+      page.ev.forEach(e => { const list = { p:ev.pauses, s:ev.spins, j:ev.jumps, f:ev.falls }[e.k]; if (list) list.push(e); });
+      evN += page.ev.length;
+    }
+    report = Object.assign({}, summary, ev);
+    reportText = sumText + "|" + evN;
     const preview = lines(await (await fetch("/preview")).text());
     $("gx").textContent = preview.gx || "–";
     $("gy").textContent = preview.gy || "–";

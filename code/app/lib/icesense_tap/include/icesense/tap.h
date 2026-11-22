@@ -11,45 +11,55 @@ struct TapSample {
   float gz;
 };
 
-// Three impacts above about 12 g, 0.3 to 0.8 s apart, while the skate is still
-// for about 1 s before the first and after the last. A glide into three toe
-// stops does not match the still check, so it does not end the training.
+// Three toe taps at 500 Hz. Each tap is an impact of at least 12 g; on the
+// real logs it saturates the 16 g range and rings for about 30 ms, so one tap
+// gives several peaks and the 60 ms after an impact are ignored. The taps are
+// 0.3 to 0.9 s apart with a steady rhythm. Before the first one the skate has
+// no other impact for 0.5 s, between them it barely turns, and after the
+// third it stays calm for 0.5 s. A fourth impact in that half second cancels
+// the sequence. Pushes, jumps, spins, falls and toe stops do not match.
+// Checked on log/firstRealLog: the taps at 36.1 s of session3/"session 1-2.bin"
+// (confirmed on video), at 10.7 s of session1 and at 33.6 s of session2, and
+// nothing else in about 17 minutes of skating.
 class TapDetector {
  public:
   TapDetector();
   void reset();
   void setBias(float x, float y, float z);
-  // True once, when the third tap has been followed by a second of stillness.
+  // True once, half a second after the third tap. reset() arms it again.
   bool feed(const TapSample& sample);
+  // Samples fed since the third tap of the last sequence that fired.
+  int sinceFire() const { return fired_ ? n_ - 1 - taps_[2] : -1; }
+
+  static constexpr int kRateHz = 500;
 
  private:
-  bool still(int begin, int end) const;
   float at(const float* ring, int index) const;
-  bool pushTap(int index);
+  bool calm(int begin, int end, float maxW) const;
+  float meanW(int begin, int end) const;
+  void onImpact(int index);
+  void startWith(int index);
 
-  static constexpr int kRing = 700;
+  static constexpr int kRing = 512;           // about 1 s
   static constexpr float kImpactG = 12.f;
-  static constexpr int kMinGap = 150;   // 0.3 s
-  static constexpr int kMaxGap = 400;   // 0.8 s
-  static constexpr int kStillN = 500;   // 1 s
-  static constexpr int kMargin = 25;    // 50 ms ignored around the impact
-  static constexpr float kStillStd = 0.05f;
-  static constexpr float kStillW = 40.f;
-  static constexpr float kBetweenW = 80.f;
+  static constexpr int kRingDown = 30;        // 60 ms of ringing after an impact
+  static constexpr int kMinGap = 150;         // 0.3 s
+  static constexpr int kMaxGap = 450;         // 0.9 s
+  static constexpr float kGapRatio = 1.4f;    // longer gap / shorter gap
+  static constexpr int kCalmN = 250;          // 0.5 s before the first, after the third
+  static constexpr float kCalmPeakG = 6.f;    // no impact in a calm window
+  static constexpr float kCalmW = 200.f;      // dps, mean, bias removed; real taps 20-91
+  static constexpr float kBetweenW = 150.f;   // dps, mean; real taps 82-106, pushes pass at 250
 
   float biasX_;
   float biasY_;
   float biasZ_;
   float a_[kRing];
   float w_[kRing];
-  int pos_;
-  int count_;
   int n_;
-  float prevA_;
-  float prev2A_;
+  int lastLoud_;
   int taps_[3];
   int tapCount_;
-  bool armed_;
   bool fired_;
 };
 
