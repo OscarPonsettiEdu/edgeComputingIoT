@@ -54,6 +54,11 @@ constexpr int kSpinSmoothN = kFs / 5;  // 0.2 s
 // counted turns (sessions 1, 2, 3) the mean error drops from 1.2 to 0.55 turns
 // against one rotation vector over the whole spin.
 constexpr int kSpinBlockN = kFs;
+// Spin type. The sensor skate is the free foot in a spin. Mean cos of the
+// skate tilt (gravity against the learnt up) during the spin: 0.71-0.88 on 7
+// sit spins, 0.30-0.67 on 13 of 14 upright spins (the 14th, a 2 s travelling
+// spin of session 1, reads 0.81). 0.69 is the middle.
+constexpr float kSitUpCos = 0.69f;
 
 constexpr float kJumpG = 6.f;
 // A landing is an impact: the 50 Hz high-pass of |a| jumps by several g.
@@ -104,6 +109,10 @@ constexpr int kToeAirN = 31 * kFs / 100;
 // searched up to kToePeakN after the blade's last contact, the dip up to
 // kToeValleyN after the peak.
 constexpr int kToePeakN = 3 * kFs / 20;  // 0.15 s
+// Case B type. A waltz is half a turn in the air, a salchow a full one. The
+// rotation in the 0.8 s before the landing reads 227-305 deg on 18 waltzes
+// and 348-370 deg on 7 salchows (sessions 1, 2, 3). 326 is the middle.
+constexpr float kSalchowDeg = 326.f;
 constexpr int kToeValleyN = kFs / 5;     // 0.2 s
 // No airtime, no jump: the skate must leave the ice before it lands. The
 // shortest real jump of session 3 has 0.22 s; putting a foot down after a

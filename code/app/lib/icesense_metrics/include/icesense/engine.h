@@ -29,6 +29,7 @@ struct Spin {
   float rpm;
   float rpmPeak;
   bool saturated;
+  char type;  // 'U' upright, 'S' sit
 };
 
 // Case A: flight, height and turns come from the instrumented skate.
@@ -37,6 +38,7 @@ struct Spin {
 struct Jump {
   float t;
   char caseAb;
+  char type;  // 'L' loop, 'T' toe loop (case A); 'W' waltz, 'S' salchow (case B)
   float skateAir;
   bool skateAirCapped;  // reached the 1.4 s search limit: a lower bound
   float flight;
@@ -207,6 +209,8 @@ class Engine {
   int spinBlockN_;
   double spinTurnSum_;
   bool spinSat_;
+  double spinUpSum_;
+  int spinUpN_;
 
   Event outbox_[kOutbox];
   int outHead_;

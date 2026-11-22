@@ -110,6 +110,8 @@ void Engine::reset() {
   spinBlockN_ = 0;
   spinTurnSum_ = 0;
   spinSat_ = false;
+  spinUpSum_ = 0;
+  spinUpN_ = 0;
   outHead_ = 0;
   outN_ = 0;
   recentN_ = 0;
@@ -270,6 +272,7 @@ void Engine::emitSpin(int start, int end) {
   spin.rpm = spin.duration > 0 ? 60.f * spin.turns / spin.duration : 0;
   spin.rpmPeak = spinWMax_ / 6.f;
   spin.saturated = spinSat_;
+  spin.type = spinUpN_ > 0 && spinUpSum_ / spinUpN_ >= kSitUpCos ? 'S' : 'U';
   ++report_.spinCount;
   emit(event);
   if (recentN_ == kRecentSpins) {
@@ -402,6 +405,9 @@ void Engine::describeJump(int impact, Jump& jump) const {
     jump.caseAb = 'B';
   } else {
     jump.caseAb = 'A';
+    // Toe loop: the skate leaves first and the other skate's pick last, so
+    // the skate stays in the air longer than on a loop (kToeAirN).
+    jump.type = airN > kToeAirN ? 'T' : 'L';
     // The takeoff is where the rotation of the jump starts: the run of
     // smoothed |w| above half its peak that ends in the peak. Taking the first
     // crossing in the window instead let the rotation of the approach start
@@ -604,6 +610,9 @@ void Engine::finalizeDue(int index, bool force) {
         continue;
       }
       describeJump(pending.index, pending.jump);
+      if (pending.jump.caseAb == 'B') {
+        pending.jump.type = pending.angle >= kSalchowDeg ? 'S' : 'W';
+      }
       pending.described = true;
     }
     if (!force && heldBySpinRun(t)) {
@@ -684,6 +693,8 @@ void Engine::feed(const Sample& sample) {
       spinBlockN_ = 0;
       spinTurnSum_ = 0;
       spinSat_ = sample.gyroSat;
+      spinUpSum_ = 0;
+      spinUpN_ = 0;
     }
   } else if (smooth > (spinOn_ >= kSpinOnN ? kSpinStayDps : kSpinOffDps)) {
     // Once the run is a spin it holds on to a lower rate: sit spins slow down
@@ -707,6 +718,8 @@ void Engine::feed(const Sample& sample) {
       spinBlockN_ = 0;
     }
     spinSat_ = spinSat_ || sample.gyroSat;
+    spinUpSum_ += up / 255.0;
+    ++spinUpN_;
   } else {
     ++spinBelow_;
     if (spinBelow_ >= kSpinOffN) {
@@ -796,6 +809,20 @@ int reportWriteJson(const Report& report, uint32_t sid, int events, char* dest, 
   return buf.overflow ? -1 : buf.used;
 }
 
+namespace {
+
+const char* jumpType(char type) {
+  switch (type) {
+    case 'L': return "loop";
+    case 'T': return "toe_loop";
+    case 'W': return "waltz";
+    case 'S': return "salchow";
+    default: return "";
+  }
+}
+
+}  // namespace
+
 int eventWriteJson(const Event& event, bool withKind, char* dest, int capacity) {
   JsonBuf buf{dest, capacity, 0, false};
   const char* b[2] = {"false", "true"};
@@ -806,17 +833,18 @@ int eventWriteJson(const Event& event, bool withKind, char* dest, int capacity) 
       break;
     case EventKind::Spin: {
       const Spin& spin = event.spin;
-      buf.add("{%s\"t\":%.2f,\"dur\":%.2f,\"turns\":%.2f,\"rpm\":%.0f,\"rpm_peak\":%.0f,\"sat\":%s}",
-              withKind ? "\"k\":\"s\"," : "", spin.t, spin.duration, spin.turns, spin.rpm, spin.rpmPeak,
-              b[spin.saturated]);
+      buf.add("{%s\"t\":%.2f,\"dur\":%.2f,\"type\":\"%s\",\"turns\":%.2f,\"rpm\":%.0f,\"rpm_peak\":%.0f,"
+              "\"sat\":%s}",
+              withKind ? "\"k\":\"s\"," : "", spin.t, spin.duration, spin.type == 'S' ? "sit" : "upright",
+              spin.turns, spin.rpm, spin.rpmPeak, b[spin.saturated]);
       break;
     }
     case EventKind::Jump: {
       const Jump& jump = event.jump;
       buf.add(
-          "{%s\"t\":%.2f,\"case\":\"%c\",\"skate_air_s\":%.3f,\"air_cap\":%s,\"flight_s\":%.3f,"
+          "{%s\"t\":%.2f,\"case\":\"%c\",\"type\":\"%s\",\"skate_air_s\":%.3f,\"air_cap\":%s,\"flight_s\":%.3f,"
           "\"height_cm\":%.1f,\"height_ok\":%s,\"turns\":%.2f,\"turns_pre\":%.2f,\"sat\":%s}",
-          withKind ? "\"k\":\"j\"," : "", jump.t, jump.caseAb, jump.skateAir, b[jump.skateAirCapped],
+          withKind ? "\"k\":\"j\"," : "", jump.t, jump.caseAb, jumpType(jump.type), jump.skateAir, b[jump.skateAirCapped],
           jump.flight, jump.heightCm, b[jump.heightOk], jump.turns, jump.turnsPre, b[jump.saturated]);
       break;
     }

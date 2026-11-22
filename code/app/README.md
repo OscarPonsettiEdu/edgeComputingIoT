@@ -78,7 +78,7 @@ The report has no fixed lists. The engine keeps the totals (pauses, spins, jumps
 
 The page reads the summary from `/report` every second and only the new events from `/events?from=N`, so neither the board nor the page grows with the training. On the computer, session 2 repeated ten times (72 min) gives exactly ten times its totals: 200 jumps, 50 spins, 10 pauses, 620 pushes. The 11 logs give the same events as before the change.
 
-The report keeps only what the page uses. The landing quality, the consistency index, the gyro bias and the peak rotation of a spin (it is the peak rpm times 6) are gone.
+The report keeps only what the page uses. The landing quality, the old consistency index, the gyro bias and the peak rotation of a spin (it is the peak rpm times 6) are gone.
 
 #### What goes to flash, and how long a training can last
 
@@ -138,11 +138,11 @@ The metrics are the seven in `docs/IceSense/piano_progetto_portenta_h7.tex`:
 | --- | --- |
 | 1 | Active and still time |
 | 2 | Push cadence of the instrumented skate |
-| 3 | Spin detection, duration, turns and rpm |
-| 4 | Jump count |
+| 3 | Spin detection, duration, turns, rpm, upright or sit |
+| 4 | Jump count and type: loop, toe loop, waltz, salchow |
 | 5 | Flight time and jump height |
 | 6 | Turns per jump (experimental) |
-| 7 | Consistency and fatigue index (suspended) |
+| 7 | Height over the training, the fatigue index (experimental) |
 
 Landing quality was a metric too, and it is gone from the engine, the report and the page. The spread of the rotation after the landing ranked the two annotated bad landings highest, but with one bad landing sure on video there was no threshold, and the number was hard to read.
 
@@ -162,9 +162,25 @@ Every 2 s window is active or still. A window is still when the spread of |a| st
 
 A glide without pushes keeps |a| flat, but the skate still turns. Standing on the ice stays at 3-8 dps. The glide between the pushes and the toe stops in session 3-4-5 turns at 14-50 dps, and the old 50 dps limit counted it as a pause. The checklist has two still steps, step 1 in log 1-2 and step 5 in log 3-4-5. Both are found: 38-54 s, and 104 s to the end of the log. The pauses on the 11 logs do not change between 8 and 15 dps, so 11 sits in the middle. The recaps do not mark pauses, so active time is not yet checked against a timed reference.
 
-### Consistency and fatigue
+### Jump and spin types
 
-The consistency and fatigue index (metric 7) is suspended. The report does not store it: it can be computed from the heights in `report.log`.
+Each jump and spin event carries its type. The rules use values the engine already computes, so they cost one comparison each.
+
+| Type | Rule | On the logs | Right |
+| --- | --- | --- | --- |
+| Loop or toe loop (case A) | sensor skate in the air longer than 0.31 s: toe loop | loops 0.18-0.26 s, toe loops 0.37-0.49 s | 13 of 13 |
+| Waltz or salchow (case B) | rotation in the 0.8 s before the landing of at least 326 deg: salchow | waltzes 227-305 deg, salchows 348-370 deg | 25 of 25 |
+| Upright or sit spin | mean cos of the skate tilt during the spin of at least 0.69: sit | sit 0.71-0.88, upright 0.30-0.67 and one 0.81 | 20 of 21 |
+
+The labels are the session notes, matched to the detected jumps and spins in order (session 2: the video runs 24.5 s behind the log). A waltz is half a turn in the air and a salchow a full one, so the rotation before the landing splits them with a 43 deg gap; every salchow also reaches the 1.4 s airtime limit. The case B flip of session 2 (4:10) reads 251 deg and comes out as a waltz: the four types are the ones the skater does. The sensor skate is the free foot in a spin: in a sit spin it is held level, in an upright one it hangs tilted. The upright spin it gets wrong is the first of session 1 (0:39), and the video shows why: a wide spin with the free foot held out level, as in a sit spin. The second (0:46), 0.67, is wide too, with the foot out and then brought in. So a wide upright spin with the free foot held level can read as sit; no other value in the report separates it on one example. The sit spins of session 3-12 end with one upright turn and still read sit, and the short, unsteady sit spin of session 3-6 (1:09) too. The skater spins on the right foot in every spin, so the sensor skate is always the free foot.
+
+Checked on video (2026-11-22): the waltz of session 3-9 at 0:19, the closest to the threshold (304 deg), is half a turn; the salchow of session 2 at 1:36 (348 deg) is a full turn; the jump of session 2 at 4:10 is a flip and reads as a waltz; the fall of session 3-6 at 1:18.1 on video is the one found at log 88.78 s (offset -10.4 s, 1:18.4).
+
+The page counts the jumps per type, with the mean and best height of loops and toe loops, and shows the type in every row and chart.
+
+### Height over the training
+
+Metric 7, the fatigue index, now uses only the height of loops and toe loops, which is measured. The landing quality it used before is gone. The page computes it from the events, so it costs nothing on the board. It needs at least 6 of those jumps. It compares the mean height of the first third of them with the last third and draws a straight trend line (cm per 10 min). It also shows how much one jump differs from the next (the standard deviation of the heights), and calls a change smaller than half of that "about the same". On session 2: 12.6 cm on the first two, 12.3 cm on the last two, spread 1.7 cm, about the same. It stays experimental until a training with a real drop is recorded.
 
 ### Pushes
 

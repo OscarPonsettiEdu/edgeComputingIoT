@@ -74,12 +74,21 @@ button { font:inherit; color:var(--ink); cursor:pointer; }
 .cases { display:grid; gap:8px; margin:12px 0 0; padding:0; list-style:none; font-size:13px; color:var(--muted); }
 .cases li { display:grid; grid-template-columns:34px 1fr; align-items:start; }
 .cases b { color:var(--ink); font-weight:650; }
-.jrow { display:grid; grid-template-columns:20px 40px 26px 1fr 62px; align-items:center; gap:8px; width:100%; min-height:46px; padding:6px 2px; border:0; border-top:1px solid var(--line); background:transparent; text-align:left; font-size:13.5px; }
+.jrow { display:grid; grid-template-columns:20px 38px 74px 1fr 58px; align-items:center; gap:8px; width:100%; min-height:46px; padding:6px 2px; border:0; border-top:1px solid var(--line); background:transparent; text-align:left; font-size:13.5px; }
 .jrow:first-of-type { border-top:0; }
 .jrow .n { color:var(--muted); font-weight:700; }
 .jrow .v { text-align:right; font-weight:680; line-height:1.15; }
 .jrow .v small { display:block; color:var(--muted); font-size:11.5px; font-weight:500; }
 .jrow.on { background:rgba(124,200,245,.06); }
+.ty { display:flex; align-items:center; gap:6px; min-width:0; font-size:13px; font-weight:600; white-space:nowrap; }
+.dot { flex:none; width:8px; height:8px; border-radius:99px; }
+.dot.A { background:#2a9d74; }
+.dot.B { background:#c97d33; }
+.types { margin-top:12px; font-size:13.5px; }
+.types p { display:grid; grid-template-columns:1fr 40px 72px 64px; gap:8px; align-items:center; margin:0; padding:9px 0; border-top:1px solid var(--line); }
+.types p.h { color:var(--muted); font-size:11px; font-weight:700; border-top:0; padding-top:0; }
+.types p > :not(:first-child) { text-align:right; }
+.types b { font-weight:700; }
 .bar { height:8px; border-radius:99px; background:rgba(232,241,246,.07); overflow:hidden; }
 .bar i { display:block; height:100%; border-radius:99px; background:#2a9d74; }
 .muted { color:var(--muted); font-size:12.5px; }
@@ -95,7 +104,7 @@ button { font:inherit; color:var(--ink); cursor:pointer; }
 .pair b { color:var(--ink); font-size:17px; font-weight:700; margin-right:4px; }
 .rows { margin-top:12px; font-size:13px; }
 .rows p { display:grid; grid-template-columns:24px 1fr 1fr 1fr; gap:8px; margin:0; padding:7px 0; border-top:1px solid var(--line); }
-.rows.spin p { grid-template-columns:20px 1fr 1fr 1fr 1fr 1fr; }
+.rows.spin p { grid-template-columns:18px 64px 1fr 1fr 1fr 1fr; }
 .rows.spin b { font-weight:700; }
 .rows p.h { color:var(--muted); font-size:11px; font-weight:700; border-top:0; }
 details.board { padding:0; }
@@ -207,6 +216,17 @@ function section(title, note, body) {
   return "<div class='sec'><h2>" + title + "</h2><span>" + note + "</span></div>" + body;
 }
 function caseOf(j) { return j.case === "A" ? "A" : "B"; }
+// Jump and spin types come from the board: loop and toe loop by how long the
+// sensor skate stays in the air, waltz and salchow by the rotation before the
+// landing, upright and sit by the tilt of the free skate.
+const TYPES = [["loop", "Loop", "Loop"], ["toe_loop", "Toe loop", "Toe"], ["waltz", "Waltz", "Waltz"], ["salchow", "Salchow", "Salchow"]];
+function typeName(j) { const t = TYPES.find(t => t[0] === j.type); return t ? t[1] : "Case " + caseOf(j); }
+function typeShort(j) { const t = TYPES.find(t => t[0] === j.type); return t ? t[2] : caseOf(j); }
+function typeChip(j) { return `<span class="ty"><i class="dot ${caseOf(j)}"></i>${typeName(j)}</span>`; }
+function spinName(p) { return p.type === "sit" ? "Sit" : p.type === "upright" ? "Upright" : "–"; }
+function typeCounts(jumps) {
+  return TYPES.map(t => [t[1].toLowerCase(), jumps.filter(j => j.type === t[0]).length]).filter(t => t[1]).map(t => t[1] + " " + t[0]).join(" · ");
+}
 function pl(n, one, many) { return n + " " + (n === 1 ? one : many); }
 
 function heroBody(state, r, elapsed) {
@@ -248,9 +268,9 @@ function heroBody(state, r, elapsed) {
   }
   const best = [];
   const tall = jumps.filter(j => j.case === "A" && j.height_ok).sort((a, b) => N(b.height_cm) - N(a.height_cm))[0];
-  if (tall) best.push(["Highest jump", num(tall.height_cm, 1) + " cm, " + num(tall.flight_s, 2) + " s in the air"]);
+  if (tall) best.push(["Highest jump", typeName(tall).toLowerCase() + ", " + num(tall.height_cm, 1) + " cm"]);
   const longSpin = spins.slice().sort((a, b) => N(b.dur) - N(a.dur))[0];
-  if (longSpin) best.push(["Longest spin", num(longSpin.dur, 1) + " s, " + num(longSpin.turns, 1) + " turns"]);
+  if (longSpin) best.push(["Longest spin", spinName(longSpin).toLowerCase() + ", " + num(longSpin.dur, 1) + " s, " + num(longSpin.turns, 1) + " turns"]);
   const fast = spins.slice().sort((a, b) => N(b.rpm_peak) - N(a.rpm_peak))[0];
   if (fast) best.push(["Fastest spin", num(fast.rpm_peak, 0) + " rpm at its peak"]);
   return "<section class='hero'><h1>" + (state === "interrupted" ? "Partial results" : "Training results") + "</h1>" +
@@ -285,14 +305,14 @@ function timelineBody(r) {
     s += `<rect data-k="tl" data-i="${tips.length - 1}" x="${x(p.t)}" y="${lane(0) - 12}" width="${Math.max(x(N(p.t) + N(p.dur)) - x(p.t), 14)}" height="24" fill="transparent"/>`;
   });
   (r.spins || []).forEach((p, i) => {
-    tips.push(`<b>Spin ${i + 1}</b> at ${mmss(p.t)}: ${num(p.dur, 1)} s, ${num(p.turns, 1)} turns, ${num(p.rpm, 0)} rpm on average, ${num(p.rpm_peak, 0)} at the peak.`);
+    tips.push(`<b>Spin ${i + 1}</b>, ${spinName(p).toLowerCase()}, at ${mmss(p.t)}: ${num(p.dur, 1)} s, ${num(p.turns, 1)} turns, ${num(p.rpm, 0)} rpm on average, ${num(p.rpm_peak, 0)} at the peak.`);
     const w = Math.max(x(N(p.t) + N(p.dur)) - x(p.t), 5);
     s += `<rect x="${x(p.t)}" y="${lane(1) - 5}" width="${w}" height="10" rx="5" fill="${C.spin}"/>`;
     s += `<rect data-k="tl" data-i="${tips.length - 1}" x="${x(p.t) - 4}" y="${lane(1) - 12}" width="${w + 8}" height="24" fill="transparent"/>`;
   });
   (r.jumps || []).forEach((j, i) => {
     const c = caseOf(j);
-    tips.push(`<b>Jump ${i + 1}</b> at ${mmss(j.t)}, case ${c}` + (c === "A" && j.height_ok ? `: ${num(j.height_cm, 1)} cm, ${num(j.flight_s, 2)} s in the air.` : "."));
+    tips.push(`<b>Jump ${i + 1}</b>, ${typeName(j).toLowerCase()}, at ${mmss(j.t)}` + (c === "A" && j.height_ok ? `: ${num(j.height_cm, 1)} cm, ${num(j.flight_s, 2)} s in the air.` : ", not measured: it takes off from the other skate."));
     s += `<circle cx="${x(j.t)}" cy="${lane(2)}" r="5" fill="${C[c]}" stroke="#111a23" stroke-width="2"/>`;
     s += `<rect data-k="tl" data-i="${tips.length - 1}" x="${x(j.t) - 7}" y="${lane(2) - 12}" width="14" height="24" fill="transparent"/>`;
   });
@@ -319,9 +339,9 @@ function jumpsSection(r) {
     const c = caseOf(j), on = pick.jump === i;
     const ok = c === "A" && j.height_ok;
     const bar = ok ? `<div class="bar"><i style="width:${(100 * N(j.height_cm) / Math.max(tallest, 1)).toFixed(1)}%"></i></div>`
-      : `<span class="muted">${c === "A" ? "height out of range" : "not measured"}</span>`;
+      : `<span class="muted">${c === "A" ? "out of range" : "not measured"}</span>`;
     const val = ok ? `${num(j.height_cm, 1)} cm<small>${num(j.flight_s, 2)} s</small>` : "–";
-    let out = `<button class="jrow${on ? " on" : ""}" type="button" data-k="jump" data-i="${i}" aria-expanded="${on}"><span class="n">${i + 1}</span><span class="num">${mmss(j.t)}</span><i class="pill ${c}">${c}</i>${bar}<span class="v num">${val}</span></button>`;
+    let out = `<button class="jrow${on ? " on" : ""}" type="button" data-k="jump" data-i="${i}" aria-expanded="${on}"><span class="n">${i + 1}</span><span class="num">${mmss(j.t)}</span>${typeChip(j)}${bar}<span class="v num">${val}</span></button>`;
     if (on) {
       const f = (v, label, beta, wide) => `<p${wide ? " class='wide'" : ""}><span>${label}${beta ? " <em>exp.</em>" : ""}</span><b class="num">${v}</b></p>`;
       out += "<div class='detail'>" +
@@ -333,18 +353,79 @@ function jumpsSection(r) {
     return out;
   }).join("");
   const fallNote = falls.length ? "<p class='hint num'>" + pl(falls.length, "fall", "falls") + " at " + falls.map(f => mmss(f.t)).join(", ") + ", not counted as jumps.</p>" : "";
-  const list = card("Every jump", "<p class='hint'>Bar: height against the highest jump. Tap a jump for its details.</p>" + intro +
-    (rows ? "<div style='margin-top:12px'>" + rows + "</div>" : "<p class='empty'>No jumps.</p>") + fallNote);
-  const note = jumps.length ? pl(jumps.length, "jump", "jumps") + (falls.length ? " · " + pl(falls.length, "fall", "falls") : "") : "none yet";
-  return section("Jumps", note, list + (jumps.length ? turnsBody(jumps) : ""));
+  const list = card("Every jump", "<p class='hint'>Bar: height against the highest jump. Tap a jump for its details.</p>" +
+    (rows ? "<div style='margin-top:8px'>" + rows + "</div>" : "<p class='empty'>No jumps.</p>") + fallNote);
+  const note = jumps.length ? typeCounts(jumps) + (falls.length ? " · " + pl(falls.length, "fall", "falls") : "") : "none yet";
+  return section("Jumps", note, (jumps.length ? typesBody(jumps, intro) : "") + list + (jumps.length ? trendBody(r) + turnsBody(jumps) : ""));
+}
+
+// One row per jump type: how many, and for case A the mean and best height.
+function typesBody(jumps, intro) {
+  const rows = TYPES.map(t => {
+    const list = jumps.filter(j => j.type === t[0]);
+    if (!list.length) return "";
+    const h = list.filter(j => j.case === "A" && j.height_ok).map(j => N(j.height_cm));
+    const mean = h.length ? num(h.reduce((m, v) => m + v, 0) / h.length, 1) + " cm" : "–";
+    const best = h.length ? num(Math.max(...h), 1) + " cm" : "–";
+    return `<p>${typeChip(list[0])}<b class="num">${list.length}</b><span class="num">${mean}</span><span class="num">${best}</span></p>`;
+  }).join("");
+  const other = jumps.filter(j => !TYPES.some(t => t[0] === j.type)).length;
+  return card("By type", "<p class='hint'>The type comes from the skate data. On 38 jumps of the session notes all types are right. Height only for loop and toe loop.</p>" +
+    "<div class='types'><p class='h'><span>Type</span><span>Jumps</span><span>Mean height</span><span>Best</span></p>" + rows + "</div>" +
+    (other ? "<p class='hint num'>" + pl(other, "jump", "jumps") + " without a type.</p>" : "") + intro);
+}
+
+// Height of the case A jumps over the training: does the skater jump lower
+// at the end? First third against last third, and a straight trend line.
+function trendBody(r) {
+  const a = (r.jumps || []).filter(j => j.case === "A" && j.height_ok);
+  const head = "<p class='hint'>Loop and toe loop only: their height is measured. Do the last jumps go lower than the first ones?</p>";
+  if (a.length < 6) return card("Height over the training", head + `<p class='empty'>Needs at least 6 loops or toe loops; this training has ${a.length}.</p>`, 1);
+  const hs = a.map(j => N(j.height_cm)), ts = a.map(j => N(j.t));
+  const n = hs.length, k = Math.floor(n / 3);
+  const avg = v => v.reduce((m, x) => m + x, 0) / v.length;
+  const first = avg(hs.slice(0, k)), last = avg(hs.slice(n - k));
+  const mean = avg(hs);
+  const spread = Math.sqrt(hs.reduce((m, h) => m + (h - mean) * (h - mean), 0) / (n - 1));
+  const tm = avg(ts);
+  const den = ts.reduce((m, t) => m + (t - tm) * (t - tm), 0);
+  const slope = den > 0 ? ts.reduce((m, t, i) => m + (t - tm) * (hs[i] - mean), 0) / den : 0;
+  const dur = Math.max(N(r.dur_s), ts[n - 1], 1);
+  const W = 340, L = 30, R = 8, T = 8, PH = 110, H = T + PH + 22;
+  const top = niceMax(Math.max(...hs), 5);
+  const x = t => L + (W - L - R) * Math.min(Math.max(t, 0), dur) / dur;
+  const y = v => T + PH - PH * Math.min(v, top) / top;
+  let s = "";
+  for (let v = 0; v <= top; v += top > 20 ? 10 : 5) {
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(232,241,246,${v ? .06 : .25})"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  }
+  const y0 = mean + slope * (0 - tm), y1 = mean + slope * (dur - tm);
+  s += `<line x1="${x(0)}" x2="${x(dur)}" y1="${y(y0)}" y2="${y(y1)}" stroke="#eaf3f8" stroke-opacity=".55" stroke-width="2" stroke-dasharray="5 4"/>`;
+  const tips = [];
+  a.forEach((j, i) => {
+    const toe = j.type === "toe_loop";
+    s += `<circle cx="${x(ts[i])}" cy="${y(hs[i])}" r="4.5" fill="${toe ? "#111a23" : C.A}" stroke="${C.A}" stroke-width="2"/>`;
+    s += `<rect data-k="ht" data-i="${i}" x="${x(ts[i]) - 8}" y="${T}" width="16" height="${PH}" fill="transparent"/>`;
+    tips.push(`<b>${typeName(j)}</b> at ${mmss(j.t)}: ${num(hs[i], 1)} cm, ${num(j.flight_s, 2)} s in the air.`);
+  });
+  s += `<text x="${L}" y="${H - 4}">0:00</text><text x="${W - R}" y="${H - 4}" text-anchor="end">${mmss(dur)}</text>`;
+  const change = last - first, pct = first > 0 ? 100 * change / first : 0;
+  const verdict = Math.abs(change) < spread / 2 ? "About the same height from start to end."
+    : change < 0 ? `The last jumps are ${num(-change, 1)} cm lower (${num(pct, 0)}%).` : `The last jumps are ${num(change, 1)} cm higher (+${num(pct, 0)}%).`;
+  return card("Height over the training", head + svg(W, H, "Height of each loop and toe loop over the training", s) +
+    "<p class='legend'><span><i style='background:" + C.A + ";border-radius:99px'></i>loop</span><span><i style='border:2px solid " + C.A + ";border-radius:99px;width:10px;height:10px;box-sizing:border-box'></i>toe loop</span><span>dashed: trend</span></p>" +
+    `<div class="pair num"><span><b>${num(first, 1)}</b>cm, first ${k}</span><span><b>${num(last, 1)}</b>cm, last ${k}</span></div>` +
+    `<p class="hint num">${verdict} Trend ${slope >= 0 ? "+" : "−"}${num(Math.abs(slope * 600), 1)} cm per 10 min. One jump differs from the next by about ±${num(spread, 1)} cm, so smaller changes are noise.</p>` +
+    readout("ht", tips, "Tap a jump for its height."), 1);
 }
 
 function turnsBody(jumps) {
-  const all = jumps.map((j, i) => Object.assign({ k: i + 1 }, j));
+  // "n": the jump number. "k" is taken: it is the event kind from /events.
+  const all = jumps.map((j, i) => Object.assign({}, j, { n: i + 1 }));
   const a = all.filter(j => j.case === "A");
-  const head = "<p class='hint'>Case A only. Green: turns in the air. Grey: the 0.8 s on the ice before takeoff, entry included. The dashed line is one turn.</p>";
+  const head = "<p class='hint'>Loop and toe loop only. Green: turns in the air. Grey: the 0.8 s on the ice before takeoff, entry included. The dashed line is one turn.</p>";
   if (!a.length) return card("Turns per jump", head + "<p class='empty'>No case A jumps.</p>", 1);
-  const W = 340, L = 82, R = 78, RH = 24, T = 4;
+  const W = 340, L = 100, R = 78, RH = 24, T = 4;
   const H = T + a.length * RH + 18;
   const top = niceMax(Math.max(1.5, ...a.map(j => N(j.turns) + N(j.turns_pre))), 0.5);
   const x = v => L + (W - L - R) * Math.min(v, top) / top;
@@ -357,16 +438,16 @@ function turnsBody(jumps) {
     const fl = N(j.turns), pre = N(j.turns_pre), yy = T + i * RH;
     s += hbar(L, yy + 7, x(fl) - L, RH - 14, C.A);
     if (pre > 0) s += hbar(x(fl) + 2, yy + 7, x(fl + pre) - x(fl) - 2, RH - 14, C.pre);
-    s += `<text x="4" y="${yy + RH / 2 + 4}" class="ink">${j.k}</text><text x="22" y="${yy + RH / 2 + 4}">A · ${mmss(j.t)}</text>`;
+    s += `<text x="4" y="${yy + RH / 2 + 4}" class="ink">${j.n}</text><text x="22" y="${yy + RH / 2 + 4}">${typeShort(j)} · ${mmss(j.t)}</text>`;
     s += `<text x="${W - 2}" y="${yy + RH / 2 + 4}" text-anchor="end"><tspan class="ink">${num(fl, 2)}</tspan> + ${num(pre, 2)}</text>`;
     s += `<rect data-k="turn" data-i="${i}" x="0" y="${yy}" width="${W}" height="${RH}" fill="transparent"/>`;
-    tips.push(`<b>Jump ${j.k}</b> at ${mmss(j.t)}: ${num(fl, 2)} turns in ${num(j.flight_s, 2)} s of flight, ${num(fl * 60 / Math.max(N(j.flight_s), 0.01), 0)} rpm. ${num(pre, 2)} turns in the 0.8 s before takeoff.` +
+    tips.push(`<b>Jump ${j.n}</b>, ${typeName(j).toLowerCase()}, at ${mmss(j.t)}: ${num(fl, 2)} turns in ${num(j.flight_s, 2)} s of flight, ${num(fl * 60 / Math.max(N(j.flight_s), 0.01), 0)} rpm. ${num(pre, 2)} turns in the 0.8 s before takeoff.` +
       (j.sat ? " The gyroscope hit full scale: lower bound." : ""));
   });
   const b = all.filter(j => j.case !== "A");
   return card("Turns per jump", head + svg(W, H, "Turns per case A jump", s) +
     "<p class='legend'><span>values: in the air + before takeoff</span></p>" + readout("turn", tips, "Tap a jump for its turns.") +
-    (b.length ? "<p class='hint num'>Case B, not measured: jump " + b.map(j => j.k).join(", ") + ".</p>" : ""), 1);
+    (b.length ? "<p class='hint num'>Waltz and salchow, not measured: jump " + b.map(j => j.n).join(", ") + ".</p>" : ""), 1);
 }
 
 function spinsSection(r) {
@@ -388,11 +469,12 @@ function spinsSection(r) {
     s += `<text x="${W - 2}" y="${yy + RH / 2 + 4}" text-anchor="end"><tspan class="ink">${num(p.turns, 1)}</tspan> · ${num(p.dur, 1)} s</text>`;
   });
   const total = spins.reduce((m, p) => m + N(p.turns), 0);
-  return section("Spins", pl(spins.length, "spin", "spins") + " · " + num(total, 0) + " turns",
-    card("Every spin", "<p class='hint'>Bar: turns. Right: turns · duration. Checked on 21 spins with counted turns, mean error about half a turn.</p>" +
+  const up = spins.filter(p => p.type === "upright").length, sit = spins.filter(p => p.type === "sit").length;
+  return section("Spins", (up ? up + " upright · " : "") + (sit ? sit + " sit · " : "") + num(total, 0) + " turns",
+    card("Every spin", "<p class='hint'>Bar: turns. Right: turns · duration. Checked on 21 spins with counted turns, mean error about half a turn. Upright or sit comes from the tilt of the free skate: 20 of 21 right on the session notes. A wide upright spin with the free foot held out level can read as sit.</p>" +
       svg(W, H, "Turns per spin", s) +
-      "<div class='rows spin num'><p class='h'><span>#</span><span>Start</span><span>Time</span><span>Turns</span><span>rpm</span><span>Peak</span></p>" +
-      spins.map((p, i) => `<p><span>${i + 1}</span><span>${mmss(p.t)}</span><span>${num(p.dur, 1)} s</span><span>${num(p.turns, 1)}${p.sat ? "+" : ""}</span><b>${num(p.rpm, 0)}</b><span>${num(p.rpm_peak, 0)}</span></p>`).join("") +
+      "<div class='rows spin num'><p class='h'><span>#</span><span>Type</span><span>Time</span><span>Turns</span><span>rpm</span><span>Peak</span></p>" +
+      spins.map((p, i) => `<p><span>${i + 1}</span><span>${spinName(p)}</span><span>${num(p.dur, 1)} s</span><span>${num(p.turns, 1)}${p.sat ? "+" : ""}</span><b>${num(p.rpm, 0)}</b><span>${num(p.rpm_peak, 0)}</span></p>`).join("") +
       "</div><p class='hint'>rpm: average turns per minute over the spin. Peak: the fastest second." +
       (spins.some(p => p.sat) ? " +: the gyroscope hit full scale, a lower bound." : "") + "</p>"));
 }
