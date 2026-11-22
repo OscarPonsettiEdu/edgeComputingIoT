@@ -5,224 +5,188 @@ const char kPage[] = R"page(<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#091017">
 <title>IceSense</title>
 <style>
-:root { --bg:#0c1218; --card:rgba(20,30,40,.92); --ink:#e7f2f8; --muted:#8ea3b5; --ice:#8fd4ff; --ice-2:#d8f3ff; --line:rgba(232,241,246,.1); --danger:#ff9b8e; --ok:#9ee6c3; }
+:root { --bg:#091017; --card:#111a23; --ink:#eaf3f8; --muted:#8fa3b4; --line:rgba(232,241,246,.09); --ice:#7cc8f5; --ice-2:#d8f3ff; --ok:#8fe0bc; --warn:#ffd08a; --danger:#ff9b8e; }
 * { box-sizing:border-box; }
-body { margin:0; color:var(--ink); font:16px/1.45 "Avenir Next","Segoe UI",sans-serif; background:radial-gradient(900px 420px at 50% -80px,#1c3c52 0%,rgba(12,18,24,0) 70%),var(--bg); }
-main { max-width:440px; margin:0 auto; padding:28px 20px 48px; }
-.top { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.tools { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
-.brand { display:flex; align-items:center; gap:8px; }
-.brand svg { width:30px; height:30px; }
-.brand p { margin:0; font-size:22px; font-weight:650; letter-spacing:-.045em; }
-.brand span { color:var(--ice); }
-.core, .activity { display:inline-flex; align-items:center; gap:6px; margin:0; padding:7px 9px; border-radius:999px; border:1px solid var(--line); color:var(--muted); font-size:12px; font-weight:700; }
-.core i, .activity i { width:7px; height:7px; border-radius:99px; background:currentColor; }
-.core.on, .activity.ready { color:var(--ok); background:rgba(158,230,195,.12); }
-.core.off, .activity.bad { color:var(--danger); }
-.activity.live { color:var(--ice-2); background:rgba(143,212,255,.16); }
-button { font:inherit; border-radius:14px; border:1px solid var(--line); background:transparent; color:var(--ink); min-height:48px; }
-#reboot, #power { min-height:36px; border:0; border-radius:999px; padding:8px 12px; font-size:13px; font-weight:700; }
-#reboot { background:#ffd400; color:#241c04; }
-#power { background:#ffb4a8; color:#2a1210; }
-.card { margin-top:14px; padding:16px; background:var(--card); border:1px solid var(--line); border-radius:18px; }
-.tag { display:inline-block; margin-left:0; padding:2px 8px; border-radius:99px; font-size:11px; font-weight:700; color:var(--muted); border:1px solid var(--line); }
-.tag.ok { color:var(--ok); }
-.tag.try { color:#ffe0b0; }
-h2 { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0 0 8px; font-size:15px; }
+body { margin:0; min-height:100vh; color:var(--ink); background-color:var(--bg); background-image:radial-gradient(130% 55% at 50% -12%,#173a52 0%,rgba(9,16,23,0) 62%); background-repeat:no-repeat; font:15px/1.45 -apple-system,"SF Pro Text","Avenir Next","Segoe UI",Roboto,sans-serif; -webkit-tap-highlight-color:transparent; }
+main { max-width:460px; margin:0 auto; padding:16px 16px 56px; }
 .num { font-variant-numeric:tabular-nums; }
-.hint, .empty { margin:0; color:var(--muted); font-size:13px; }
-.empty { margin-top:12px; }
-.stats, .fields { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
-.stats .stat:only-child, .fields p:last-child:nth-child(odd) { grid-column:1 / -1; }
-.stat, .fields p { min-width:0; margin:0; padding:10px 12px; border-radius:14px; background:rgba(143,212,255,.08); border:1px solid var(--line); }
-.stat b, .fields b { display:block; font-size:18px; font-weight:650; letter-spacing:-.03em; overflow-wrap:anywhere; }
-.stat span, .fields span { display:block; margin-top:2px; color:var(--muted); font-size:12px; line-height:1.3; }
-.event { margin-top:12px; padding:12px; border-radius:14px; border:1px solid var(--line); background:rgba(7,14,20,.45); }
-.event header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-.event header b { font-size:14px; }
-.when { margin:6px 0 0; color:var(--muted); font-size:13px; }
-.pill { font-style:normal; padding:3px 8px; border-radius:99px; font-size:11px; font-weight:700; }
-.pill.a { color:#08202c; background:var(--ok); }
-.pill.b { color:#2a2110; background:#ffe0b0; }
-.sheet { margin-top:12px; }
-.row { display:grid; grid-template-columns:28px 1fr 1fr 1fr; gap:8px; align-items:baseline; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px; }
-.row.head { color:var(--muted); font-size:11px; font-weight:700; }
-.track { height:8px; margin-top:10px; border-radius:99px; background:rgba(232,241,246,.08); }
-.track i { display:block; height:100%; border-radius:99px; background:var(--ice); }
-.track i.b { background:#ffe0b0; }
-.actions { display:grid; gap:10px; margin-top:18px; }
-#start, #newer { background:var(--ice); color:#08202c; border-color:var(--ice); font-weight:650; }
-.banner { margin-top:14px; padding:12px 14px; border-radius:12px; background:rgba(143,212,255,.12); color:var(--ice-2); }
-.axis { display:grid; grid-template-columns:18px 1fr; gap:8px; margin-top:6px; }
-.axis b { font-variant-numeric:tabular-nums; }
-a { color:var(--ice); }
-.group { margin:22px 4px 0; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+.top { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:4px 0 8px; }
+.brand { display:flex; align-items:center; gap:10px; }
+.brand svg { width:40px; height:40px; flex:none; filter:drop-shadow(0 6px 16px rgba(124,200,245,.32)); }
+.word { margin:0; font-size:21px; font-weight:700; letter-spacing:-.03em; line-height:1.1; }
+.word b { color:var(--ice); font-weight:800; }
+.word small { display:block; margin-top:1px; color:var(--muted); font-size:10.5px; font-weight:650; letter-spacing:.14em; text-transform:uppercase; }
+.chip { display:inline-flex; align-items:center; gap:7px; margin:0; padding:7px 11px; border-radius:999px; border:1px solid var(--line); color:var(--muted); font-size:12.5px; font-weight:700; white-space:nowrap; }
+.chip i { width:8px; height:8px; border-radius:99px; background:currentColor; }
+.chip.ready { color:var(--ice-2); }
+.chip.live { color:var(--ok); background:rgba(143,224,188,.1); }
+.chip.live i { animation:pulse 1.4s ease-in-out infinite; }
+.chip.done { color:var(--ok); }
+.chip.bad { color:var(--danger); }
+@keyframes pulse { 50% { opacity:.2; } }
+@media (prefers-reduced-motion:reduce) { .chip.live i { animation:none; } }
+.banner { margin:10px 0 0; padding:11px 14px; border-radius:14px; background:rgba(124,200,245,.12); color:var(--ice-2); font-size:14px; }
+.banner.bad { background:rgba(255,155,142,.12); color:var(--danger); }
+.hero { margin-top:8px; padding:20px 18px 18px; border-radius:22px; border:1px solid rgba(124,200,245,.18); background:linear-gradient(160deg,#18354b 0%,#111a23 70%); }
+.hero h1 { margin:0; color:var(--ice); font-size:12px; font-weight:750; letter-spacing:.13em; text-transform:uppercase; }
+.big { margin:6px 0 0; font-size:48px; line-height:1; font-weight:750; letter-spacing:-.045em; }
+.sub { margin:8px 0 0; color:var(--muted); font-size:14px; }
+.sub b { color:var(--ink); font-weight:650; }
+.tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:16px; }
+.tile { min-width:0; padding:10px 4px 9px; border-radius:14px; background:rgba(9,16,23,.5); border:1px solid var(--line); text-align:center; }
+.tile b { display:block; font-size:23px; font-weight:720; letter-spacing:-.03em; line-height:1.15; }
+.tile span { display:block; color:var(--muted); font-size:11.5px; }
+.best { display:grid; gap:6px; margin:14px 0 0; padding:0; list-style:none; font-size:13.5px; }
+.best li { display:flex; justify-content:space-between; gap:10px; padding-top:6px; border-top:1px solid var(--line); color:var(--muted); }
+.best li b { color:var(--ink); font-weight:650; }
+.steps { margin:14px 0 0; padding:0; list-style:none; counter-reset:s; }
+.steps li { position:relative; padding:0 0 12px 38px; color:var(--muted); font-size:14px; counter-increment:s; }
+.steps li b { display:block; color:var(--ink); font-size:15px; }
+.steps li::before { content:counter(s); position:absolute; left:0; top:1px; width:26px; height:26px; border-radius:99px; background:rgba(124,200,245,.16); color:var(--ice); font-weight:750; font-size:13px; line-height:26px; text-align:center; }
+button { font:inherit; color:var(--ink); cursor:pointer; }
+.primary, .secondary { display:block; width:100%; min-height:52px; margin-top:12px; border-radius:16px; font-size:16px; font-weight:720; }
+.primary { border:0; color:#04202f; background:linear-gradient(180deg,#a6e0ff,#5fb4ec); box-shadow:0 10px 26px rgba(95,180,236,.28); }
+.secondary { border:1px solid rgba(124,200,245,.35); background:transparent; color:var(--ice-2); }
+.sec { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin:30px 4px 0; }
+.sec h2 { margin:0; font-size:21px; letter-spacing:-.025em; }
+.sec span { color:var(--muted); font-size:13px; }
+.card { margin-top:12px; padding:16px; border-radius:18px; background:var(--card); border:1px solid var(--line); }
+.card h3 { display:flex; align-items:center; gap:8px; margin:0; font-size:15.5px; font-weight:680; }
+.tag { margin-left:auto; padding:2px 8px; border-radius:99px; background:rgba(255,208,138,.1); color:var(--warn); font-size:10.5px; font-weight:750; letter-spacing:.06em; text-transform:uppercase; }
+.hint { margin:6px 0 0; color:var(--muted); font-size:13px; }
+.empty { margin:12px 0 0; color:var(--muted); font-size:13.5px; }
 .chart { margin-top:12px; }
-.chart svg { display:block; width:100%; height:auto; font:12px "Avenir Next","Segoe UI",sans-serif; }
+.chart svg { display:block; width:100%; height:auto; font:12px -apple-system,"SF Pro Text","Avenir Next","Segoe UI",Roboto,sans-serif; }
 .chart text { fill:var(--muted); font-variant-numeric:tabular-nums; }
 .chart text.ink { fill:var(--ink); }
 .chart [data-k] { cursor:pointer; }
-.readout { margin:8px 0 0; min-height:2.9em; padding:8px 10px; border-radius:12px; background:rgba(7,14,20,.45); border:1px solid var(--line); font-size:13px; }
-.legend { display:flex; flex-wrap:wrap; gap:6px 14px; margin:8px 0 0; color:var(--muted); font-size:12px; }
+.readout { margin:10px 0 0; min-height:2.9em; padding:9px 11px; border-radius:12px; background:rgba(9,16,23,.55); border:1px solid var(--line); font-size:13px; }
+.readout b { font-weight:680; }
+.legend { display:flex; flex-wrap:wrap; gap:6px 14px; margin:10px 0 0; color:var(--muted); font-size:12px; }
 .legend i { display:inline-block; width:10px; height:10px; margin-right:5px; border-radius:3px; vertical-align:-1px; }
+.pill { display:inline-block; min-width:22px; padding:1px 6px; border-radius:7px; font-size:11.5px; font-weight:800; font-style:normal; text-align:center; color:#071510; }
+.pill.A { background:#2a9d74; }
+.pill.B { background:#c97d33; }
+.cases { display:grid; gap:8px; margin:12px 0 0; padding:0; list-style:none; font-size:13px; color:var(--muted); }
+.cases li { display:grid; grid-template-columns:34px 1fr; align-items:start; }
+.cases b { color:var(--ink); font-weight:650; }
+.jrow { display:grid; grid-template-columns:20px 40px 26px 1fr 62px; align-items:center; gap:8px; width:100%; min-height:46px; padding:6px 2px; border:0; border-top:1px solid var(--line); background:transparent; text-align:left; font-size:13.5px; }
+.jrow:first-of-type { border-top:0; }
+.jrow .n { color:var(--muted); font-weight:700; }
+.jrow .v { text-align:right; font-weight:680; line-height:1.15; }
+.jrow .v small { display:block; color:var(--muted); font-size:11.5px; font-weight:500; }
+.jrow.on { background:rgba(124,200,245,.06); }
+.bar { height:8px; border-radius:99px; background:rgba(232,241,246,.07); overflow:hidden; }
+.bar i { display:block; height:100%; border-radius:99px; background:#2a9d74; }
+.muted { color:var(--muted); font-size:12.5px; }
+.detail { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:4px 0 12px; }
+.detail p { min-width:0; margin:0; padding:9px 11px; border-radius:12px; background:rgba(9,16,23,.5); border:1px solid var(--line); }
+.detail p.wide { grid-column:1 / -1; }
+.detail span { display:block; color:var(--muted); font-size:11.5px; line-height:1.3; }
+.detail b { display:block; margin-top:2px; font-size:16px; font-weight:680; }
+.detail em { font-style:normal; color:var(--warn); font-size:10px; font-weight:750; letter-spacing:.06em; text-transform:uppercase; }
+.split { display:flex; gap:2px; height:14px; margin-top:14px; border-radius:99px; overflow:hidden; }
+.split i { display:block; height:100%; }
+.pair { display:flex; justify-content:space-between; gap:12px; margin-top:8px; font-size:13.5px; color:var(--muted); }
+.pair b { color:var(--ink); font-size:17px; font-weight:700; margin-right:4px; }
+.rows { margin-top:12px; font-size:13px; }
+.rows p { display:grid; grid-template-columns:24px 1fr 1fr 1fr; gap:8px; margin:0; padding:7px 0; border-top:1px solid var(--line); }
+.rows.spin p { grid-template-columns:20px 1fr 1fr 1fr 1fr 1fr; }
+.rows.spin b { font-weight:700; }
+.rows p.h { color:var(--muted); font-size:11px; font-weight:700; border-top:0; }
+details.board { padding:0; }
+details.board summary { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:15px 16px; font-weight:680; cursor:pointer; list-style:none; }
+details.board summary::-webkit-details-marker { display:none; }
+details.board summary span { color:var(--muted); font-size:13px; font-weight:500; }
+details.board summary::after { content:"›"; color:var(--muted); font-size:20px; line-height:1; transition:transform .2s; }
+details.board[open] summary::after { transform:rotate(90deg); }
+.board .in { padding:0 16px 16px; }
+.cores { display:flex; flex-wrap:wrap; gap:8px; }
+.cores .chip.on { color:var(--ok); }
+.cores .chip.off { color:var(--danger); }
+.gyro { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
+.gyro p { margin:0; padding:8px 10px; border-radius:12px; background:rgba(9,16,23,.5); border:1px solid var(--line); }
+.gyro span { display:block; color:var(--muted); font-size:11px; }
+.gyro b { font-size:15px; font-weight:650; }
+.btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+.btns button { min-height:42px; border-radius:12px; border:1px solid var(--line); background:rgba(9,16,23,.5); font-size:14px; font-weight:650; }
+#power { color:var(--danger); }
+a { color:var(--ice); }
+.foot { margin:12px 2px 0; color:var(--muted); font-size:12px; }
 </style>
 </head>
 <body>
 <main>
   <header class="top">
     <div class="brand">
-      <svg viewBox="0 0 32 32" aria-hidden="true">
-        <path d="M16 2.5 L28 9.4 V22.6 L16 29.5 L4 22.6 V9.4 Z" fill="rgba(143,212,255,.14)" stroke="#8fd4ff" stroke-width="1.6"/>
-        <path d="M16 7.5 V24.5 M9 12.2 L23 19.8 M23 12.2 L9 19.8" stroke="#d8f3ff" stroke-width="1.35" stroke-linecap="round"/>
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <defs>
+          <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c4efff"/><stop offset="1" stop-color="#3d93d8"/></linearGradient>
+        </defs>
+        <rect x="1" y="1" width="38" height="38" rx="12" fill="url(#lg)"/>
+        <path d="M7 19A13 8 0 0 1 28.5 9.5" fill="none" stroke="#06253a" stroke-width="2.2" stroke-linecap="round" opacity=".55"/>
+        <circle cx="29.6" cy="10.4" r="2.7" fill="#06253a"/>
+        <path d="M11.5 26.5V15.5Q11.5 14 13 14H17.5Q19 14 19 15.5V19.5L26.5 22.2Q29 23.1 29 25.4V26.5Z" fill="#06253a"/>
+        <path d="M7.5 30H28.5C31 30 32.5 28.6 32.5 26.8" fill="none" stroke="#06253a" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M13.5 26.5V30M26 26.5V30" stroke="#06253a" stroke-width="2"/>
       </svg>
-      <p><span>Ice</span> Sense</p>
+      <p class="word"><b>Ice</b>Sense<small>skate coach</small></p>
     </div>
-    <div class="tools">
-      <p class="core off" id="coreM4"><i></i><span>M4 Off</span></p>
-      <p class="core off" id="coreM7"><i></i><span>M7 Off</span></p>
-      <button id="reboot" type="button">reboot</button>
-      <button id="power" type="button">power off</button>
-      <p class="activity" id="activity"><i></i><span>Connecting…</span></p>
-    </div>
+    <p class="chip" id="chip"><i></i><span>Connecting…</span></p>
   </header>
   <p class="banner" id="banner" hidden></p>
-  <div class="actions">
-    <button id="start" type="button">Start training</button>
-    <button id="newer" type="button" hidden>New training session</button>
-  </div>
-  <p class="banner" id="live" hidden></p>
+  <div id="hero"></div>
   <div id="metrics"></div>
-  <section class="card">
-    <h2>Gyroscope</h2>
-    <div class="axis"><span>X</span><b id="gx">–</b></div>
-    <div class="axis"><span>Y</span><b id="gy">–</b></div>
-    <div class="axis"><span>Z</span><b id="gz">–</b></div>
-  </section>
-  <p><a id="rawlog" hidden href="/raw">Download raw log</a></p>
+  <details class="card board" id="board">
+    <summary>Board <span id="boardSum">–</span></summary>
+    <div class="in">
+      <div class="cores">
+        <p class="chip off" id="coreM4"><i></i><span>M4</span></p>
+        <p class="chip off" id="coreM7"><i></i><span>M7</span></p>
+        <p class="chip off" id="coreIMU"><i></i><span>Sensor</span></p>
+      </div>
+      <div class="gyro">
+        <p><span>Gyro X</span><b class="num" id="gx">–</b></p>
+        <p><span>Gyro Y</span><b class="num" id="gy">–</b></p>
+        <p><span>Gyro Z</span><b class="num" id="gz">–</b></p>
+      </div>
+      <div class="btns">
+        <button id="reboot" type="button">Reboot</button>
+        <button id="power" type="button">Power off</button>
+      </div>
+      <p class="foot"><a id="rawlog" hidden href="/raw">Download raw log</a></p>
+    </div>
+  </details>
 </main>
 <script>
-const specs = [
-  [0, "1 Active and still", "ok"],
-  [2, "3 Spins", "ok"],
-  [3, "4 Jumps", "ok"],
-  [6, "6 Flight and height", "ok"],
-  [1, "2 Push cadence, instrumented skate", "try"],
-  [4, "5 Landing", "try"],
-  [7, "7 Turns per jump", "try"]
-];
-let snap = {};
-let report = null;
+// Chart colors pass the palette check on the card surface. Case A and B also
+// carry their letter, so color is never the only cue.
+const C = { A:"#2a9d74", B:"#c97d33", pre:"#5d6f80", push:"#3987e5", spin:"#9085e9", move:"#3987e5", fall:"#eaf3f8", band:"rgba(232,241,246,.09)" };
+// Landing index of clean landings in sessions 1-3, in dps: single jumps,
+// outside combinations, without the two annotated bad landings (200 and 328 dps).
+// Case B settles about twice as high as case A, so each case has its own range.
+const cleanBand = { A:[30, 74], B:[36, 139] };
+// A combination cuts the window before the next takeoff. Under this it is not
+// comparable with a full 0.6 s window.
+const fullWindowS = 0.55;
+let snap = {}, report = {}, reportText = "", pick = {}, drawn = "", linkOk = true;
+const $ = id => document.getElementById(id);
 function lines(text) {
   const out = {};
   text.split("\n").forEach(line => { const i = line.indexOf("="); if (i > 0) out[line.slice(0, i)] = line.slice(i + 1); });
   return out;
 }
-function tag(kind) { return kind === "ok" ? "reliable" : "experimental"; }
-function num(v, d) { return (Number(v) || 0).toFixed(d); }
-function card(title, kind, body) {
-  return "<section class='card'><h2>" + title + "<span class='tag " + kind + "'>" + tag(kind) + "</span></h2>" + body + "</section>";
-}
-function stat(value, label) {
-  return "<div class='stat'><b class='num'>" + value + "</b><span>" + label + "</span></div>";
-}
-function field(value, label) {
-  return "<p><span>" + label + "</span><b class='num'>" + value + "</b></p>";
-}
-function activeBody(r) {
-  const pauses = r.pauses || [];
-  const rows = pauses.map((p, i) => {
-    const start = Number(p.t) || 0;
-    const dur = Number(p.dur) || 0;
-    return "<div class='row'><b>" + (i + 1) + "</b><span class='num'>" + num(start, 2) + " s</span><span class='num'>" + num(start + dur, 2) + " s</span><span class='num'>" + num(dur, 2) + " s</span></div>";
-  }).join("");
-  const list = pauses.length
-    ? "<div class='sheet'><div class='row head'><b>#</b><span>Start</span><span>End</span><span>Duration</span></div>" + rows + "</div>"
-    : "<p class='empty'>No pauses.</p>";
-  return "<p class='hint'>Seconds the skate was moving, seconds it was still, and every pause from start to end.</p><div class='stats'>" +
-    stat(num(r.active_s, 2) + " s", "Active") + stat(num(r.still_s, 2) + " s", "Still") + "</div>" + list;
-}
-function spinBody(r) {
-  const spins = r.spins || [];
-  const items = spins.map((s, i) => {
-    return "<article class='event'><header><b>Spin " + (i + 1) + "</b><span class='num'>start " + num(s.t, 2) + " s</span></header><div class='fields'>" +
-      field(num(s.dur, 2) + " s", "Duration") +
-      field(num(s.turns, 2), "Turns") +
-      field(num(s.rpm, 0), "Average rpm") +
-      field(num(s.rpm_peak, 0), "Peak rpm") +
-      field(num(s.w_max, 0) + " dps", "Peak rotation") +
-      field(s.sat ? "yes, turns are a lower bound" : "no", "Gyro at full scale") +
-      "</div></article>";
-  }).join("");
-  return "<p class='hint'>One box per spin. Turns and rpm are checked on 21 spins with counted turns, mean error 0.6 turns. Duration stays valid when the gyroscope saturates.</p><div class='stats'>" +
-    stat(String(spins.length), "Spins") + "</div>" + (items || "<p class='empty'>No spins.</p>");
-}
-function jumpBody(r) {
-  const jumps = r.jumps || [];
-  const falls = r.falls || [];
-  const items = jumps.map((j, i) => {
-    const caseA = j.case === "A";
-    const measured = caseA
-      ? field(num(j.flight_s, 3) + " s", "Flight") +
-        field(num(j.height_cm, 1) + " cm", j.height_ok ? "Height, case A" : "Height out of range, not reliable") +
-        field(num(j.turns, 2), "Turns in flight") +
-        field(num(j.turns_pre, 2), "Turns in the 0.8 s before takeoff")
-      : field("–", "Flight, height and turns: not measured in case B");
-    return "<article class='event'><header><b>Jump " + (i + 1) + "</b><i class='pill " + (caseA ? "a" : "b") + "'>case " + (j.case || "?") + "</i></header>" +
-      "<p class='when num'>Landing at " + num(j.t, 2) + " s</p><div class='fields'>" +
-      field((j.air_cap ? "≥ " : "") + num(j.skate_air_s, 2) + " s", j.air_cap ? "Instrumented skate off the ice, at the 1.4 s search limit" : "Instrumented skate off the ice") +
-      measured +
-      field(j.sat ? "yes, turns are a lower bound" : "no", "Gyro at full scale") +
-      field(num(j.land_index, 1) + " dps", "Landing index: rotation spread after the landing, lower is cleaner") +
-      field(num(j.land_energy, 4) + " g²", "Vibration in the first second, 5–20 Hz") +
-      field(num(j.land_peaks, 0), "Extra impacts above 6 g") +
-      "</div></article>";
-  }).join("");
-  const fallList = falls.length
-    ? "<p class='num'>Falls at " + falls.map(f => num(f.t, 2) + " s").join(", ") + ". A fall is not counted as a jump.</p>"
-    : "";
-  return "<p class='hint'>One box per jump. Case A: the instrumented skate left the ice last, so its time off the ice is the flight. Case B (waltz, salchow): that skate was already in the air at the takeoff, so flight, height and turns cannot be measured from it.</p><div class='stats'>" +
-    stat(String(jumps.length), "Jumps") + stat(String(falls.length), "Falls") + "</div>" + fallList + (items || "<p class='empty'>No jumps.</p>");
-}
-function flightBody(r) {
-  const jumps = r.jumps || [];
-  const maxFlight = jumps.reduce((m, j) => j.case === "A" ? Math.max(m, Number(j.flight_s) || 0) : m, 0);
-  const rows = jumps.map((j, i) => {
-    const caseA = j.case === "A";
-    const flight = caseA ? Number(j.flight_s) || 0 : 0;
-    const pct = maxFlight > 0 ? (100 * flight / maxFlight) : 0;
-    const values = caseA
-      ? field(num(j.flight_s, 3) + " s", "Flight") +
-        field(num(j.height_cm, 1) + " cm", j.height_ok ? "Height, case A" : "Height out of range, not reliable")
-      : field("–", "Not measured: the instrumented skate did not take off");
-    return "<article class='event'><header><b>Jump " + (i + 1) + "</b><span class='num'>" + num(j.t, 2) + " s</span></header>" +
-      "<div class='track'><i class='" + (caseA ? "a" : "b") + "' style='width:" + pct.toFixed(1) + "%'></i></div><div class='fields'>" +
-      values +
-      field(caseA ? "A, blade left last" : "B, skate already in the air", "Takeoff") +
-      "</div></article>";
-  }).join("");
-  return "<p class='hint'>Flight time and height of every case A jump. Bar length is flight time compared with the longest case A jump in this session. Case B jumps are listed without a value.</p>" +
-    (rows || "<p class='empty'>No jumps.</p>");
-}
-// Experimental charts. Colors pass the palette check on the card surface;
-// case A and B also carry their letter, so color is never the only cue.
-const caseColor = { A: "#2a9d74", B: "#c97d33" };
-const preColor = "#5d6f80";
-// Landing index of clean landings in sessions 1-3, in dps: single jumps,
-// outside combinations, without the two annotated bad landings (200 and 328 dps).
-// Case B settles about twice as high as case A, so each case has its own range.
-const cleanBand = { A: [30, 74], B: [36, 139] };
-// A combination cuts the window before the next takeoff. Under this it is not
-// comparable with a full 0.6 s window.
-const fullWindowS = 0.55;
-let pick = {};
+const N = v => Number(v) || 0;
+function num(v, d) { return N(v).toFixed(d); }
 function mmss(t) {
-  const s = Math.max(0, Math.round(Number(t) || 0));
+  const s = Math.max(0, Math.round(N(t)));
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 }
+function span(s) { return N(s) < 60 ? num(s, 1) + " s" : mmss(s); }
 function niceMax(v, step) { return Math.max(step, Math.ceil(v / step) * step); }
-// Bar with a rounded data end and a square end on the baseline.
 function vbar(x, y, w, h, fill) {
   if (h <= 0 || w <= 0) return "";
   const r = Math.min(3, w / 2, h);
@@ -233,192 +197,332 @@ function hbar(x, y, w, h, fill, extra) {
   const r = Math.min(3, w, h / 2);
   return `<path d="M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z" fill="${fill}" ${extra || ""}/>`;
 }
+function svg(w, h, label, body) { return `<div class="chart"><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">${body}</svg></div>`; }
 function readout(key, texts, idle) {
   const i = pick[key];
   return "<p class='readout num'>" + (i != null && texts[i] ? texts[i] : idle) + "</p>";
 }
-function pushBody(r) {
-  const c = r.cadence || {};
-  const n = c.n || [];
-  const step = Number(c.s) || 10;
-  const dur = Math.max(Number(r.dur_s) || n.length * step, 1);
-  const head = "<p class='hint'>Pushes of the instrumented skate only: the other skate is not seen. Doubling the count is not reliable, feet do not always alternate. Pushes are not counted during spins and for 2 s after a landing.</p><div class='stats'>" +
-    stat(String(r.pushes || 0), "Pushes, instrumented skate") + stat(num(r.push_per_min, 1), "Per minute of active time") + "</div>";
-  if (!n.length) return head + "<p class='empty'>No cadence yet.</p>";
-  const W = 340, L = 28, R = 6, T = 8, PH = 96, strip = T + PH + 10, H = strip + 30;
-  const x = t => L + (W - L - R) * Math.min(t, dur) / dur;
-  const span = i => i < n.length - 1 ? step : Math.max(dur - i * step, 1);
-  const rate = n.map((v, i) => v * 60 / span(i));
-  const top = niceMax(Math.max(...rate), 10);
-  const y = v => T + PH - PH * v / top;
-  let svg = "";
-  (r.pauses || []).forEach(p => {
-    svg += `<rect x="${x(p.t)}" y="${T}" width="${Math.max(x(p.t + p.dur) - x(p.t), 1)}" height="${PH}" fill="rgba(232,241,246,.06)"/>`;
-  });
-  [0, top / 2, top].forEach(v => {
-    svg += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(232,241,246,${v ? .08 : .25})"/>` +
-      `<text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
-  });
+function card(title, body, beta) {
+  return "<section class='card'><h3>" + title + (beta ? "<span class='tag'>experimental</span>" : "") + "</h3>" + body + "</section>";
+}
+function section(title, note, body) {
+  return "<div class='sec'><h2>" + title + "</h2><span>" + note + "</span></div>" + body;
+}
+function caseOf(j) { return j.case === "A" ? "A" : "B"; }
+function pl(n, one, many) { return n + " " + (n === 1 ? one : many); }
+
+function heroBody(state, r, elapsed) {
+  if (state === "ready") {
+    return "<section class='hero'><h1>Ready</h1><p class='big'>Let's skate</p>" +
+      "<ol class='steps'><li><b>Tap Start training</b>The Wi-Fi turns off and the board starts measuring.</li>" +
+      "<li><b>Skate</b>Jumps, spins and pushes are read from the skate with the sensor.</li>" +
+      "<li><b>Three toe taps to finish</b>Stand still, tap three times, then join the IceSense Wi-Fi again for the results.</li></ol>" +
+      "<button class='primary' id='start' type='button'>Start training</button></section>";
+  }
+  const jumps = r.jumps || [], spins = r.spins || [], falls = r.falls || [];
+  const tiles = "<div class='tiles'>" +
+    [[jumps.length, "jumps"], [spins.length, "spins"], [N(r.pushes), "pushes"], [falls.length, "falls"]]
+      .map(t => "<div class='tile'><b class='num'>" + t[0] + "</b><span>" + t[1] + "</span></div>").join("") + "</div>";
+  if (state === "training") {
+    return "<section class='hero'><h1>Training</h1><p class='big num'>" + mmss(elapsed) + "</p>" +
+      "<p class='sub'>" + (elapsed ? "Measuring. Three toe taps end the training." : "Waiting for the first samples.") + "</p>" + tiles + "</section>";
+  }
+  const best = [];
+  const tall = jumps.filter(j => j.case === "A" && j.height_ok).sort((a, b) => N(b.height_cm) - N(a.height_cm))[0];
+  if (tall) best.push(["Highest jump", num(tall.height_cm, 1) + " cm, " + num(tall.flight_s, 2) + " s in the air"]);
+  const longSpin = spins.slice().sort((a, b) => N(b.dur) - N(a.dur))[0];
+  if (longSpin) best.push(["Longest spin", num(longSpin.dur, 1) + " s, " + num(longSpin.turns, 1) + " turns"]);
+  const fast = spins.slice().sort((a, b) => N(b.rpm_peak) - N(a.rpm_peak))[0];
+  if (fast) best.push(["Fastest spin", num(fast.rpm_peak, 0) + " rpm at its peak"]);
+  return "<section class='hero'><h1>" + (state === "interrupted" ? "Partial results" : "Training results") + "</h1>" +
+    "<p class='big num'>" + mmss(r.dur_s) + "</p>" +
+    "<p class='sub num'><b>" + mmss(r.active_s) + "</b> moving · <b>" + mmss(r.still_s) + "</b> still</p>" + tiles +
+    (best.length ? "<ul class='best num'>" + best.map(b => "<li>" + b[0] + "<b>" + b[1] + "</b></li>").join("") + "</ul>" : "") +
+    "<button class='secondary' id='newer' type='button'>New training session</button></section>";
+}
+
+// The whole training on one time axis: when the skater moved, spun, jumped, fell.
+function timelineBody(r) {
+  const dur = Math.max(N(r.dur_s), 1);
+  const W = 340, L = 54, R = 8, T = 4, LH = 26, H = T + 3 * LH + 20;
+  const x = t => L + (W - L - R) * Math.min(Math.max(N(t), 0), dur) / dur;
+  const steps = [15, 30, 60, 120, 300, 600, 900, 1800, 3600];
+  const tick = steps.find(s => dur / s <= 5) || 3600;
+  let s = "";
+  for (let t = 0; t <= dur + 1e-6; t += tick) {
+    s += `<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${T + 3 * LH}" stroke="rgba(232,241,246,${t ? .06 : .2})"/><text x="${x(t)}" y="${H - 4}" text-anchor="${t ? "middle" : "start"}">${mmss(t)}</text>`;
+  }
+  ["Moving", "Spins", "Jumps"].forEach((name, i) => { s += `<text x="0" y="${T + i * LH + LH / 2 + 4}">${name}</text>`; });
   const tips = [];
-  n.forEach((v, i) => {
-    const x0 = x(i * step), x1 = x(i * step + span(i));
-    svg += vbar(x0 + 1, y(rate[i]), Math.max(x1 - x0 - 2, 1), T + PH - y(rate[i]), "#4fa3d9");
-    svg += `<rect data-k="cad" data-i="${i}" x="${x0}" y="${T}" width="${x1 - x0}" height="${PH + 22}" fill="transparent"><title>${mmss(i * step)}: ${v} push${v === 1 ? "" : "es"}</title></rect>`;
-    tips.push(`${mmss(i * step)}–${mmss(i * step + span(i))}: ${v} push${v === 1 ? "" : "es"}, ${num(rate[i], 0)} per minute.`);
+  const lane = i => T + i * LH + LH / 2;
+  const pauses = (r.pauses || []).slice().sort((a, b) => N(a.t) - N(b.t));
+  let from = 0;
+  const moving = [];
+  pauses.forEach(p => { if (N(p.t) > from) moving.push([from, N(p.t)]); from = N(p.t) + N(p.dur); });
+  if (from < dur) moving.push([from, dur]);
+  moving.forEach(m => { s += `<rect x="${x(m[0])}" y="${lane(0) - 5}" width="${Math.max(x(m[1]) - x(m[0]) - 1, 1)}" height="10" rx="5" fill="${C.move}"/>`; });
+  pauses.forEach(p => {
+    tips.push(`<b>Pause</b> ${mmss(p.t)}–${mmss(N(p.t) + N(p.dur))}, ${num(p.dur, 0)} s still.`);
+    s += `<rect data-k="tl" data-i="${tips.length - 1}" x="${x(p.t)}" y="${lane(0) - 12}" width="${Math.max(x(N(p.t) + N(p.dur)) - x(p.t), 14)}" height="24" fill="transparent"/>`;
   });
-  (r.spins || []).forEach(s => {
-    svg += `<rect x="${x(s.t)}" y="${strip - 3}" width="${Math.max(x(s.t + s.dur) - x(s.t), 3)}" height="6" rx="3" fill="#a9b8c6"/>`;
+  (r.spins || []).forEach((p, i) => {
+    tips.push(`<b>Spin ${i + 1}</b> at ${mmss(p.t)}: ${num(p.dur, 1)} s, ${num(p.turns, 1)} turns, ${num(p.rpm, 0)} rpm on average, ${num(p.rpm_peak, 0)} at the peak.`);
+    const w = Math.max(x(N(p.t) + N(p.dur)) - x(p.t), 5);
+    s += `<rect x="${x(p.t)}" y="${lane(1) - 5}" width="${w}" height="10" rx="5" fill="${C.spin}"/>`;
+    s += `<rect data-k="tl" data-i="${tips.length - 1}" x="${x(p.t) - 4}" y="${lane(1) - 12}" width="${w + 8}" height="24" fill="transparent"/>`;
   });
-  (r.jumps || []).forEach(j => {
-    svg += `<circle cx="${x(j.t)}" cy="${strip}" r="4" fill="${caseColor[j.case] || preColor}" stroke="#141e28" stroke-width="2"/>`;
+  (r.jumps || []).forEach((j, i) => {
+    const c = caseOf(j);
+    tips.push(`<b>Jump ${i + 1}</b> at ${mmss(j.t)}, case ${c}` + (c === "A" && j.height_ok ? `: ${num(j.height_cm, 1)} cm, ${num(j.flight_s, 2)} s in the air.` : "."));
+    s += `<circle cx="${x(j.t)}" cy="${lane(2)}" r="5" fill="${C[c]}" stroke="#111a23" stroke-width="2"/>`;
+    s += `<rect data-k="tl" data-i="${tips.length - 1}" x="${x(j.t) - 7}" y="${lane(2) - 12}" width="14" height="24" fill="transparent"/>`;
   });
   (r.falls || []).forEach(f => {
-    svg += `<path d="M${x(f.t) - 4},${strip - 4}l8,8m0,-8l-8,8" stroke="#ff9b8e" stroke-width="2"/>`;
+    tips.push(`<b>Fall</b> at ${mmss(f.t)}. Not counted as a jump.`);
+    const cx = x(f.t), cy = lane(2);
+    s += `<path d="M${cx - 5},${cy - 5}l10,10m0,-10l-10,10" stroke="${C.fall}" stroke-width="2.4" stroke-linecap="round"/>`;
+    s += `<rect data-k="tl" data-i="${tips.length - 1}" x="${cx - 7}" y="${cy - 12}" width="14" height="24" fill="transparent"/>`;
   });
-  svg += `<text x="${L}" y="${H - 4}">0:00</text><text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle">${mmss(dur / 2)}</text><text x="${W - R}" y="${H - 4}" text-anchor="end">${mmss(dur)}</text>`;
-  return head + `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Pushes per minute in ${step} s steps over the training">${svg}</svg></div>` +
-    "<p class='legend'><span><i style='background:#4fa3d9'></i>pushes / min, " + step + " s steps</span>" +
-    ((r.spins || []).length ? "<span><i style='background:#a9b8c6'></i>spin</span>" : "") +
-    ["A", "B"].filter(c => (r.jumps || []).some(j => (j.case === "A" ? "A" : "B") === c))
-      .map(c => "<span><i style='background:" + caseColor[c] + ";border-radius:99px'></i>jump " + c + "</span>").join("") +
-    ((r.falls || []).length ? "<span><i style='background:#ff9b8e'></i>fall</span>" : "") +
-    ((r.pauses || []).length ? "<span><i style='background:rgba(232,241,246,.18)'></i>pause</span>" : "") + "</p>" +
-    readout("cad", tips, "Tap a bar for its pushes.");
-}
-function landBody(r) {
   const jumps = r.jumps || [];
-  const head = "<p class='hint'>Rotation spread 0.4–1 s after the landing, in dps: how much the body still swings once the blade is down. Lower is cleaner. Compare a jump only with its own case: clean case B landings settle about twice as high as case A. The grey band is the range of clean landings in sessions 1–3. No threshold yet.</p>";
-  if (!jumps.length) return head + "<p class='empty'>No jumps.</p>";
-  const W = 340, L = 80, R = 40, RH = 24, T = 4;
+  const legend = "<p class='legend'>" +
+    ["A", "B"].filter(c => jumps.some(j => caseOf(j) === c)).map(c => `<span><i style="background:${C[c]};border-radius:99px"></i>jump ${c}</span>`).join("") +
+    ((r.falls || []).length ? `<span><i style="background:${C.fall}"></i>fall</span>` : "") +
+    (pauses.length ? "<span>gaps in Moving are pauses</span>" : "") + "</p>";
+  return card("Timeline", svg(W, H, "Training timeline", s) + legend + readout("tl", tips, "Tap a spin, a jump or a pause."));
+}
+
+function jumpsSection(r) {
+  const jumps = r.jumps || [], falls = r.falls || [];
+  const intro = "<ul class='cases'><li><i class='pill A'>A</i><span><b>Takeoff from the sensor skate</b> (loop, toe loop). Flight, height and turns are measured.</span></li>" +
+    "<li><i class='pill B'>B</i><span><b>Takeoff from the other skate</b> (waltz, salchow). Counted, but flight, height and turns cannot be measured.</span></li></ul>";
+  const tallest = jumps.reduce((m, j) => j.case === "A" && j.height_ok ? Math.max(m, N(j.height_cm)) : m, 0);
+  const rows = jumps.map((j, i) => {
+    const c = caseOf(j), on = pick.jump === i;
+    const ok = c === "A" && j.height_ok;
+    const bar = ok ? `<div class="bar"><i style="width:${(100 * N(j.height_cm) / Math.max(tallest, 1)).toFixed(1)}%"></i></div>`
+      : `<span class="muted">${c === "A" ? "height out of range" : "not measured"}</span>`;
+    const val = ok ? `${num(j.height_cm, 1)} cm<small>${num(j.flight_s, 2)} s</small>` : "–";
+    let out = `<button class="jrow${on ? " on" : ""}" type="button" data-k="jump" data-i="${i}" aria-expanded="${on}"><span class="n">${i + 1}</span><span class="num">${mmss(j.t)}</span><i class="pill ${c}">${c}</i>${bar}<span class="v num">${val}</span></button>`;
+    if (on) {
+      const f = (v, label, beta, wide) => `<p${wide ? " class='wide'" : ""}><span>${label}${beta ? " <em>exp.</em>" : ""}</span><b class="num">${v}</b></p>`;
+      const band = cleanBand[c];
+      const li = N(j.land_index);
+      out += "<div class='detail'>" +
+        f((j.air_cap ? "≥ " : "") + num(j.skate_air_s, 2) + " s", "Sensor skate off the ice") +
+        (c === "A" ? f(num(j.flight_s, 3) + " s", "Flight") + f(j.height_ok ? num(j.height_cm, 1) + " cm" : "–", "Height") +
+          f(num(j.turns, 2), "Turns in flight", 1) + f(num(j.turns_pre, 2), "Turns before takeoff", 1) : "") +
+        f(num(li, 0) + " dps" + (li > band[1] ? " ↑" : ""), "Landing index, clean " + c + ": " + band[0] + "–" + band[1], 1, c === "B") +
+        (j.sat ? f("yes", "Gyro at full scale, turns are a lower bound", 0, 1) : "") + "</div>";
+    }
+    return out;
+  }).join("");
+  const fallNote = falls.length ? "<p class='hint num'>" + pl(falls.length, "fall", "falls") + " at " + falls.map(f => mmss(f.t)).join(", ") + ", not counted as jumps.</p>" : "";
+  const list = card("Every jump", "<p class='hint'>Bar: height against the highest jump. Tap a jump for its details.</p>" + intro +
+    (rows ? "<div style='margin-top:12px'>" + rows + "</div>" : "<p class='empty'>No jumps.</p>") + fallNote);
+  const note = jumps.length ? pl(jumps.length, "jump", "jumps") + (falls.length ? " · " + pl(falls.length, "fall", "falls") : "") : "none yet";
+  return section("Jumps", note, list + (jumps.length ? landBody(jumps) + turnsBody(jumps) : ""));
+}
+
+function landBody(jumps) {
+  const head = "<p class='hint'>How much the body still swings 0.4–1 s after the landing, in dps. Lower is cleaner. Compare a jump only with its own case: the grey band is the range of clean landings of that case.</p>";
+  const W = 340, L = 82, R = 44, RH = 24, T = 4;
   const H = T + jumps.length * RH + 18;
-  const top = niceMax(Math.max(200, ...jumps.map(j => Number(j.land_index) || 0)), 50);
+  const top = niceMax(Math.max(200, ...jumps.map(j => N(j.land_index))), 50);
   const x = v => L + (W - L - R) * Math.min(v, top) / top;
-  let svg = "";
+  let s = "";
   for (let v = 0; v <= top; v += top > 300 ? 100 : 50) {
-    svg += `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - 16}" stroke="rgba(232,241,246,${v ? .06 : .25})"/><text x="${x(v)}" y="${H - 3}" text-anchor="middle">${v}</text>`;
+    s += `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - 16}" stroke="rgba(232,241,246,${v ? .06 : .25})"/><text x="${x(v)}" y="${H - 3}" text-anchor="middle">${v}</text>`;
   }
   const tips = [];
   jumps.forEach((j, i) => {
-    const c = j.case === "A" ? "A" : "B";
-    const band = cleanBand[c];
-    const v = Number(j.land_index) || 0;
-    const win = j.land_win_s == null ? 0.6 : Number(j.land_win_s);
+    const c = caseOf(j), band = cleanBand[c], v = N(j.land_index);
+    const win = j.land_win_s == null ? 0.6 : N(j.land_win_s);
     const short = win < fullWindowS;
     const yy = T + i * RH;
-    svg += `<rect x="${x(band[0])}" y="${yy + 4}" width="${x(band[1]) - x(band[0])}" height="${RH - 8}" rx="3" fill="rgba(232,241,246,.09)"/>`;
-    svg += hbar(L, yy + 8, x(v) - L, RH - 16, caseColor[c], short ? "fill-opacity='.4'" : "");
-    svg += `<text x="4" y="${yy + RH / 2 + 4}" class="ink">${i + 1}</text><text x="22" y="${yy + RH / 2 + 4}">${c} · ${mmss(j.t)}</text>`;
-    svg += `<text x="${W - 2}" y="${yy + RH / 2 + 4}" text-anchor="end" class="ink">${num(v, 0)}${v > band[1] ? " ↑" : ""}${short ? "*" : ""}</text>`;
-    svg += `<rect data-k="land" data-i="${i}" x="0" y="${yy}" width="${W}" height="${RH}" fill="transparent"><title>Jump ${i + 1}: ${num(v, 0)} dps</title></rect>`;
-    tips.push(`Jump ${i + 1}, case ${c}, landing at ${mmss(j.t)}: ${num(v, 0)} dps. Clean case ${c} landings: ${band[0]}–${band[1]} dps.` +
+    s += `<rect x="${x(band[0])}" y="${yy + 4}" width="${x(band[1]) - x(band[0])}" height="${RH - 8}" rx="3" fill="${C.band}"/>`;
+    s += hbar(L, yy + 8, x(v) - L, RH - 16, C[c], short ? "fill-opacity='.4'" : "");
+    s += `<text x="4" y="${yy + RH / 2 + 4}" class="ink">${i + 1}</text><text x="22" y="${yy + RH / 2 + 4}">${c} · ${mmss(j.t)}</text>`;
+    s += `<text x="${W - 2}" y="${yy + RH / 2 + 4}" text-anchor="end" class="ink">${num(v, 0)}${v > band[1] ? " ↑" : ""}${short ? "*" : ""}</text>`;
+    s += `<rect data-k="land" data-i="${i}" x="0" y="${yy}" width="${W}" height="${RH}" fill="transparent"/>`;
+    tips.push(`<b>Jump ${i + 1}</b>, case ${c}, at ${mmss(j.t)}: ${num(v, 0)} dps. Clean case ${c} landings: ${band[0]}–${band[1]} dps.` +
       (v > band[1] ? " Above that range." : "") +
-      (short ? ` Window ${num(win, 2)} s, cut by the next takeoff of a combination: not comparable.` : ""));
+      (short ? ` Window ${num(win, 2)} s, cut by the next jump of a combination: not comparable.` : ""));
   });
-  const anyShort = jumps.some(j => j.land_win_s != null && Number(j.land_win_s) < fullWindowS);
-  return head + `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Landing index per jump">${svg}</svg></div>` +
-    "<p class='legend'><span><i style='background:" + caseColor.A + "'></i>case A</span><span><i style='background:" + caseColor.B + "'></i>case B</span><span><i style='background:rgba(232,241,246,.18)'></i>clean range of the case</span><span>↑ above it</span>" +
-    (anyShort ? "<span>* faded: window cut by a combination</span>" : "") + "</p>" +
-    readout("land", tips, "Tap a jump for its landing.");
+  const anyShort = jumps.some(j => j.land_win_s != null && N(j.land_win_s) < fullWindowS);
+  return card("Landing", head + svg(W, H, "Landing index per jump", s) +
+    "<p class='legend'><span><i style='background:" + C.band.replace(".09", ".2") + "'></i>clean range of the case</span><span>↑ above it</span>" +
+    (anyShort ? "<span>* faded: cut by a combination</span>" : "") + "</p>" +
+    readout("land", tips, "Tap a jump for its landing."), 1);
 }
-function turnsBody(r) {
-  const jumps = (r.jumps || []).map((j, i) => Object.assign({ k: i + 1 }, j));
-  const a = jumps.filter(j => j.case === "A");
-  const b = jumps.filter(j => j.case !== "A");
-  const head = "<p class='hint'>Case A jumps only. In flight: rotation from takeoff to landing. Before takeoff: the 0.8 s on the ice before the blade leaves, entry and wind-up included. The line marks one turn, a single.</p>";
-  const rest = b.length ? "<p class='hint num' style='margin-top:8px'>Case B, not measured: jump " + b.map(j => j.k).join(", ") + ".</p>" : "";
-  if (!a.length) return head + "<p class='empty'>No case A jumps.</p>" + rest;
-  const W = 340, L = 80, R = 76, RH = 24, T = 4;
+
+function turnsBody(jumps) {
+  const all = jumps.map((j, i) => Object.assign({ k: i + 1 }, j));
+  const a = all.filter(j => j.case === "A");
+  const head = "<p class='hint'>Case A only. Green: turns in the air. Grey: the 0.8 s on the ice before takeoff, entry included. The dashed line is one turn.</p>";
+  if (!a.length) return card("Turns per jump", head + "<p class='empty'>No case A jumps.</p>", 1);
+  const W = 340, L = 82, R = 78, RH = 24, T = 4;
   const H = T + a.length * RH + 18;
-  const top = niceMax(Math.max(1.5, ...a.map(j => (Number(j.turns) || 0) + (Number(j.turns_pre) || 0))), 0.5);
+  const top = niceMax(Math.max(1.5, ...a.map(j => N(j.turns) + N(j.turns_pre))), 0.5);
   const x = v => L + (W - L - R) * Math.min(v, top) / top;
-  let svg = "";
+  let s = "";
   for (let v = 0; v <= top + 1e-6; v += 0.5) {
-    svg += `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - 16}" stroke="rgba(232,241,246,${v === 1 ? .45 : v ? .06 : .25})"${v === 1 ? " stroke-dasharray='3 3'" : ""}/><text x="${x(v)}" y="${H - 3}" text-anchor="middle">${v}</text>`;
+    s += `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - 16}" stroke="rgba(232,241,246,${v === 1 ? .45 : v ? .06 : .25})"${v === 1 ? " stroke-dasharray='3 3'" : ""}/><text x="${x(v)}" y="${H - 3}" text-anchor="middle">${v}</text>`;
   }
   const tips = [];
   a.forEach((j, i) => {
-    const fl = Number(j.turns) || 0, pre = Number(j.turns_pre) || 0;
-    const yy = T + i * RH;
-    svg += hbar(L, yy + 7, x(fl) - L, RH - 14, caseColor.A);
-    if (pre > 0) svg += hbar(x(fl) + 2, yy + 7, x(fl + pre) - x(fl) - 2, RH - 14, preColor);
-    svg += `<text x="4" y="${yy + RH / 2 + 4}" class="ink">${j.k}</text><text x="22" y="${yy + RH / 2 + 4}">A · ${mmss(j.t)}</text>`;
-    svg += `<text x="${W - 2}" y="${yy + RH / 2 + 4}" text-anchor="end"><tspan class="ink">${num(fl, 2)}</tspan> + ${num(pre, 2)}</text>`;
-    svg += `<rect data-k="turn" data-i="${i}" x="0" y="${yy}" width="${W}" height="${RH}" fill="transparent"><title>Jump ${j.k}: ${num(fl, 2)} turns in flight</title></rect>`;
-    tips.push(`Jump ${j.k} at ${mmss(j.t)}: ${num(fl, 2)} turns in ${num(j.flight_s, 2)} s of flight, ${num(fl * 60 / Math.max(Number(j.flight_s) || 1, 0.01), 0)} rpm. ${num(pre, 2)} turns in the 0.8 s before takeoff.` +
+    const fl = N(j.turns), pre = N(j.turns_pre), yy = T + i * RH;
+    s += hbar(L, yy + 7, x(fl) - L, RH - 14, C.A);
+    if (pre > 0) s += hbar(x(fl) + 2, yy + 7, x(fl + pre) - x(fl) - 2, RH - 14, C.pre);
+    s += `<text x="4" y="${yy + RH / 2 + 4}" class="ink">${j.k}</text><text x="22" y="${yy + RH / 2 + 4}">A · ${mmss(j.t)}</text>`;
+    s += `<text x="${W - 2}" y="${yy + RH / 2 + 4}" text-anchor="end"><tspan class="ink">${num(fl, 2)}</tspan> + ${num(pre, 2)}</text>`;
+    s += `<rect data-k="turn" data-i="${i}" x="0" y="${yy}" width="${W}" height="${RH}" fill="transparent"/>`;
+    tips.push(`<b>Jump ${j.k}</b> at ${mmss(j.t)}: ${num(fl, 2)} turns in ${num(j.flight_s, 2)} s of flight, ${num(fl * 60 / Math.max(N(j.flight_s), 0.01), 0)} rpm. ${num(pre, 2)} turns in the 0.8 s before takeoff.` +
       (j.sat ? " The gyroscope hit full scale: lower bound." : ""));
   });
-  return head + `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Turns per case A jump">${svg}</svg></div>` +
-    "<p class='legend'><span><i style='background:" + caseColor.A + "'></i>in flight</span><span><i style='background:" + preColor + "'></i>0.8 s before takeoff</span><span>values: flight + before</span></p>" +
-    readout("turn", tips, "Tap a jump for its turns.") + rest;
+  const b = all.filter(j => j.case !== "A");
+  return card("Turns per jump", head + svg(W, H, "Turns per case A jump", s) +
+    "<p class='legend'><span>values: in the air + before takeoff</span></p>" + readout("turn", tips, "Tap a jump for its turns.") +
+    (b.length ? "<p class='hint num'>Case B, not measured: jump " + b.map(j => j.k).join(", ") + ".</p>" : ""), 1);
 }
-function draw() {
-  const state = snap.state || "ready";
-  const banner = document.getElementById("banner");
-  if (state === "interrupted" && banner.hidden) {
-    banner.hidden = false;
-    banner.textContent = "The previous session was cut off. This report is partial. New training session replaces it.";
+
+function spinsSection(r) {
+  const spins = r.spins || [];
+  if (!spins.length) return section("Spins", "none yet", card("Every spin", "<p class='empty'>No spins.</p>"));
+  const W = 340, L = 62, R = 64, RH = 26, T = 4;
+  const H = T + spins.length * RH + 18;
+  const top = niceMax(Math.max(...spins.map(p => N(p.turns))), 2);
+  const x = v => L + (W - L - R) * Math.min(v, top) / top;
+  let s = "";
+  const stepV = top > 10 ? 5 : 2;
+  for (let v = 0; v <= top; v += stepV) {
+    s += `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - 16}" stroke="rgba(232,241,246,${v ? .06 : .25})"/><text x="${x(v)}" y="${H - 3}" text-anchor="middle">${v}</text>`;
   }
-  const act = document.getElementById("activity");
-  act.className = "activity " + (state === "training" ? "live" : state === "results" || state === "interrupted" ? "ready" : "");
-  const elapsed = snap.fed ? Math.round(Number(snap.fed) / 500) : 0;
-  act.querySelector("span").textContent = state === "training" ? "training " + elapsed + " s" : state;
-  const live = document.getElementById("live");
-  if (state === "training") {
-    live.hidden = false;
-    live.textContent = elapsed ? "Receiving samples, " + elapsed + " s" : "Training is on. Waiting for the first samples.";
-  } else {
-    live.hidden = true;
-  }
-  ["M4", "M7"].forEach(name => {
-    const on = snap[name.toLowerCase()] === "1";
-    const el = document.getElementById("core" + name);
-    el.className = "core " + (on ? "on" : "off");
-    el.querySelector("span").textContent = name + (on ? " On" : " Off");
+  spins.forEach((p, i) => {
+    const yy = T + i * RH;
+    s += hbar(L, yy + 7, x(N(p.turns)) - L, RH - 14, C.spin);
+    s += `<text x="4" y="${yy + RH / 2 + 4}" class="ink">${i + 1}</text><text x="20" y="${yy + RH / 2 + 4}">${mmss(p.t)}</text>`;
+    s += `<text x="${W - 2}" y="${yy + RH / 2 + 4}" text-anchor="end"><tspan class="ink">${num(p.turns, 1)}</tspan> · ${num(p.dur, 1)} s</text>`;
   });
-  const raw = document.getElementById("rawlog");
-  raw.hidden = snap.raw !== "1" || !(Number(snap.raw_bytes) > 0);
-  document.getElementById("start").hidden = state === "training" || state === "results" || state === "interrupted";
-  document.getElementById("newer").hidden = state !== "results" && state !== "interrupted";
+  const total = spins.reduce((m, p) => m + N(p.turns), 0);
+  return section("Spins", pl(spins.length, "spin", "spins") + " · " + num(total, 0) + " turns",
+    card("Every spin", "<p class='hint'>Bar: turns. Right: turns · duration. Checked on 21 spins with counted turns, mean error about half a turn.</p>" +
+      svg(W, H, "Turns per spin", s) +
+      "<div class='rows spin num'><p class='h'><span>#</span><span>Start</span><span>Time</span><span>Turns</span><span>rpm</span><span>Peak</span></p>" +
+      spins.map((p, i) => `<p><span>${i + 1}</span><span>${mmss(p.t)}</span><span>${num(p.dur, 1)} s</span><span>${num(p.turns, 1)}${p.sat ? "+" : ""}</span><b>${num(p.rpm, 0)}</b><span>${num(p.rpm_peak, 0)}</span></p>`).join("") +
+      "</div><p class='hint'>rpm: average turns per minute over the spin. Peak: the fastest second." +
+      (spins.some(p => p.sat) ? " +: the gyroscope hit full scale, a lower bound." : "") + "</p>"));
+}
+
+function skatingSection(r) {
+  const act = N(r.active_s), still = N(r.still_s), tot = Math.max(act + still, 1);
+  const pauses = r.pauses || [];
+  const move = card("Moving and still",
+    "<p class='hint'>Every 2 s of the training is moving or still. Ten still seconds in a row make a pause.</p>" +
+    `<div class="split"><i style="width:${(100 * act / tot).toFixed(1)}%;background:${C.move}"></i><i style="flex:1;background:rgba(232,241,246,.16)"></i></div>` +
+    `<div class="pair num"><span><b>${mmss(act)}</b>moving</span><span><b>${mmss(still)}</b>still</span></div>` +
+    (pauses.length ? "<div class='rows num'><p class='h'><span>#</span><span>From</span><span>To</span><span>Length</span></p>" +
+      pauses.map((p, i) => `<p><span>${i + 1}</span><span>${mmss(p.t)}</span><span>${mmss(N(p.t) + N(p.dur))}</span><span>${num(p.dur, 0)} s</span></p>`).join("") + "</div>"
+      : "<p class='empty'>No pauses.</p>"));
+  return section("Skating", pl(N(r.pushes), "push", "pushes"), move + pushBody(r));
+}
+
+function pushBody(r) {
+  const c = r.cadence || {};
+  const n = c.n || [];
+  const step = N(c.s) || 10;
+  const dur = Math.max(N(r.dur_s) || n.length * step, 1);
+  const head = "<p class='hint'>Only the skate with the sensor: the other skate's pushes are not seen, and doubling is not reliable. Not counted in spins and for 2 s after a landing.</p>" +
+    `<div class="pair num"><span><b>${N(r.pushes)}</b>pushes</span><span><b>${num(r.push_per_min, 1)}</b>per minute moving</span></div>`;
+  if (!n.length) return card("Pushes", head + "<p class='empty'>No pushes yet.</p>", 1);
+  const W = 340, L = 28, R = 6, T = 8, PH = 96, H = T + PH + 20;
+  const x = t => L + (W - L - R) * Math.min(t, dur) / dur;
+  const len = i => i < n.length - 1 ? step : Math.max(dur - i * step, 1);
+  const rate = n.map((v, i) => v * 60 / len(i));
+  const top = niceMax(Math.max(...rate), 10);
+  const y = v => T + PH - PH * v / top;
+  let s = "";
+  (r.pauses || []).forEach(p => {
+    s += `<rect x="${x(p.t)}" y="${T}" width="${Math.max(x(N(p.t) + N(p.dur)) - x(p.t), 1)}" height="${PH}" fill="rgba(232,241,246,.06)"/>`;
+  });
+  [0, top / 2, top].forEach(v => {
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(232,241,246,${v ? .08 : .25})"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  });
+  const tips = [];
+  n.forEach((v, i) => {
+    const x0 = x(i * step), x1 = x(i * step + len(i));
+    s += vbar(x0 + 1, y(rate[i]), Math.max(x1 - x0 - 2, 1), T + PH - y(rate[i]), C.push);
+    s += `<rect data-k="cad" data-i="${i}" x="${x0}" y="${T}" width="${x1 - x0}" height="${PH}" fill="transparent"/>`;
+    tips.push(`<b>${mmss(i * step)}–${mmss(i * step + len(i))}</b>: ${pl(v, "push", "pushes")}, ${num(rate[i], 0)} per minute.`);
+  });
+  s += `<text x="${L}" y="${H - 4}">0:00</text><text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle">${mmss(dur / 2)}</text><text x="${W - R}" y="${H - 4}" text-anchor="end">${mmss(dur)}</text>`;
+  return card("Pushes", head + svg(W, H, "Pushes per minute over the training", s) +
+    "<p class='legend'><span><i style='background:" + C.push + "'></i>pushes per minute, " + step + " s steps</span>" +
+    ((r.pauses || []).length ? "<span><i style='background:rgba(232,241,246,.18)'></i>pause</span>" : "") + "</p>" +
+    readout("cad", tips, "Tap a bar for its pushes."), 1);
+}
+
+function draw() {
+  const state = linkOk ? snap.state || "ready" : "nolink";
+  const elapsed = snap.fed ? Math.round(N(snap.fed) / 500) : 0;
+  const chip = $("chip");
+  chip.className = "chip " + ({ ready:"ready", training:"live", results:"done", interrupted:"bad", nolink:"bad" }[state] || "");
+  chip.querySelector("span").textContent = { ready:"Ready", training:"Training " + mmss(elapsed), results:"Results", interrupted:"Interrupted", nolink:"No link" }[state] || state;
+  const m4 = snap.m4 === "1", m7 = snap.m7 === "1", imu = snap.sensor === "1";
+  [["coreM4", m4], ["coreM7", m7], ["coreIMU", imu]].forEach(c => { $(c[0]).className = "chip " + (c[1] ? "on" : "off"); });
+  $("boardSum").textContent = linkOk ? [m4 ? "M4 on" : "M4 off", m7 ? "M7 on" : "M7 off", imu ? "sensor ok" : "no sensor"].join(" · ") : "no link";
+  $("rawlog").hidden = snap.raw !== "1" || !(N(snap.raw_bytes) > 0);
+  if (state === "nolink") return;
+  const key = state + "|" + (state === "training" ? elapsed : "") + "|" + reportText + "|" + JSON.stringify(pick);
+  if (key === drawn) return;
+  drawn = key;
   const r = report || {};
-  const body = { 0: activeBody, 1: pushBody, 2: spinBody, 3: jumpBody, 4: landBody, 6: flightBody, 7: turnsBody };
-  const cards = kind => specs.filter(spec => (spec[2] === "ok") === (kind === "ok")).map(spec => card(spec[1], spec[2], body[spec[0]](r))).join("");
-  const reliable = cards("ok");
-  const experimental = cards("try");
-  document.getElementById("metrics").innerHTML =
-    "<h2 class='group'>Reliable</h2>" + reliable + "<h2 class='group'>Experimental</h2>" + experimental;
+  $("hero").innerHTML = heroBody(state, r, elapsed);
+  const has = state !== "ready" && N(r.dur_s) > 0;
+  $("metrics").innerHTML = has ? timelineBody(r) + jumpsSection(r) + spinsSection(r) + skatingSection(r) : "";
+  if ($("start")) $("start").onclick = () => post("/start");
+  if ($("newer")) $("newer").onclick = () => { if (confirm("Start a new training session? This report is deleted.")) post("/new"); };
 }
 async function post(path) {
-  const res = await fetch(path, {method: "POST"});
-  const text = await res.text();
-  const banner = document.getElementById("banner");
+  const banner = $("banner");
+  try {
+    const res = await fetch(path, { method:"POST" });
+    banner.className = "banner";
+    banner.textContent = await res.text();
+  } catch (err) {
+    banner.className = "banner bad";
+    banner.textContent = "The board did not answer.";
+  }
   banner.hidden = false;
-  banner.textContent = text;
 }
 async function tick() {
   try {
-    const status = await fetch("/status");
-    snap = lines(await status.text());
+    snap = lines(await (await fetch("/status")).text());
     const body = await (await fetch("/report")).text();
-    try { report = JSON.parse(body); } catch (err) { report = report || {}; }
+    if (body !== reportText) { try { report = JSON.parse(body); reportText = body; } catch (err) {} }
     const preview = lines(await (await fetch("/preview")).text());
-    document.getElementById("gx").textContent = preview.gx || "–";
-    document.getElementById("gy").textContent = preview.gy || "–";
-    document.getElementById("gz").textContent = preview.gz || "–";
-    draw();
+    $("gx").textContent = preview.gx || "–";
+    $("gy").textContent = preview.gy || "–";
+    $("gz").textContent = preview.gz || "–";
+    linkOk = true;
+    if (snap.state === "interrupted") {
+      $("banner").hidden = false;
+      $("banner").className = "banner bad";
+      $("banner").textContent = "The previous session was cut off, so this report is partial. A new training session replaces it.";
+    }
   } catch (err) {
-    document.getElementById("activity").querySelector("span").textContent = "No link";
+    linkOk = false;
   }
+  draw();
 }
-document.getElementById("metrics").addEventListener("click", e => {
+$("metrics").addEventListener("click", e => {
   const hit = e.target.closest("[data-k]");
   if (!hit) return;
-  pick[hit.dataset.k] = Number(hit.dataset.i);
+  const k = hit.dataset.k, i = Number(hit.dataset.i);
+  if (pick[k] === i && k === "jump") delete pick[k]; else pick[k] = i;
   draw();
 });
-document.getElementById("start").onclick = () => post("/start");
-document.getElementById("newer").onclick = () => post("/new");
-document.getElementById("reboot").onclick = () => post("/reboot");
-document.getElementById("power").onclick = () => post("/poweroff");
+$("reboot").onclick = () => { if (confirm("Reboot the board?")) post("/reboot"); };
+$("power").onclick = () => { if (confirm("Power the board off?")) post("/poweroff"); };
 draw();
 setInterval(tick, 1000);
 tick();
