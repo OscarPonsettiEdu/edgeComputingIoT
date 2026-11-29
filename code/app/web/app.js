@@ -11,6 +11,10 @@ function readTheme() {
 }
 readTheme();
 let snap = {}, report = {}, reportText = "", pick = {}, drawn = "", linkOk = true;
+// Until the first answer of the board (status, summary and events) the page
+// shows neither Ready nor the results: a reload of a finished training used
+// to show Start training for a few seconds first.
+let loaded = false;
 // The board sends the report without its events, and the events apart, from
 // flash, a page at a time. Only the new ones are fetched, so any length works.
 let summary = {}, sumText = "", sid = null, evN = 0;
@@ -94,6 +98,10 @@ function measured(j) { return j.case === "A" && j.height_ok; }
 // ---------- top of the page ----------
 function heroBody(state, r, elapsed) {
   const live = snap.live === "1", usb = snap.usb === "1";
+  if (state === "loading") {
+    return "<section class='score'>" + skater("pose") + "<p class='kicker'>IceSense</p>" +
+      "<p class='big' style='font-size:40px'>Loading…</p><p class='lead soft'>Reading the training from the board.</p></section>";
+  }
   if (state === "ready") {
     const end = live || usb ? "Three taps or Stop to finish" : "Three taps to finish";
     return "<section class='score'>" + skater("pose") + "<p class='kicker'>Ready</p><p class='big' style='font-size:44px'>Let's skate</p>" +
@@ -434,13 +442,13 @@ function downloads(state) {
   const waiting = state === "training" && snap.waiting === "1";
   const reportOk = linkOk && (state === "results" || state === "interrupted" || (state === "training" && !waiting));
   const rawOn = snap.raw === "1", rawBytes = N(snap.raw_bytes);
-  const rawOk = linkOk && rawOn && state !== "training" && rawBytes > 64;
+  const rawOk = linkOk && rawOn && (state === "results" || state === "interrupted" || state === "ready") && rawBytes > 64;
   $("dlReport").className = "btn" + (reportOk ? "" : " off");
   $("dlRaw").className = "btn" + (rawOk ? "" : " off");
   $("dlReport").setAttribute("aria-disabled", reportOk ? "false" : "true");
   $("dlRaw").setAttribute("aria-disabled", rawOk ? "false" : "true");
   let note = "";
-  if (!linkOk) note = "";
+  if (!linkOk || state === "loading") note = "";
   else if (!rawOn) note = "Raw log off in this firmware: flash it with raw to keep it.";
   else if (state === "training") note = "The raw log is ready when the training ends.";
   else if (rawBytes > 64) note = "Raw log " + (rawBytes / 1048576).toFixed(1) + " MB, " + mmss((rawBytes - 64) / 12 / 500) + " at 500 Hz.";
@@ -449,28 +457,94 @@ function downloads(state) {
   $("dlNote").textContent = note;
 }
 
+// The splash covers the page until the board has answered once (or did not
+// answer at all), and stays at least a moment so it never just flickers.
+const splashFrom = Date.now();
+let splashGoing = false;
+function hideSplash() {
+  const splash = $("splash");
+  if (!splash || splashGoing) return;
+  splashGoing = true;
+  const wait = Math.max(0, 700 - (Date.now() - splashFrom));
+  setTimeout(() => {
+    splash.classList.add("out");
+    document.body.classList.remove("booting");
+    setTimeout(() => splash.remove(), 700);
+  }, wait);
+}
+
+// The page is redrawn every second during a live training. Writing innerHTML
+// rebuilt every card, icon and chart each time, and the blurred cards flashed.
+// patch() keeps the nodes that are already there and changes only the text
+// and the attributes that differ; a node is replaced only when its kind changes.
+const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const plainNumber = /^-?\d+(\.\d+)?$/;
+// A number in a .num element counts from its old value to the new one; the
+// clock (m:ss) and any other text change at once.
+function setText(node, value) {
+  if (node._to === value) return;
+  const from = node.nodeValue;
+  const parent = node.parentNode;
+  node._to = value;
+  if (reduceMotion || !parent || !parent.classList || !parent.classList.contains("num") ||
+      !plainNumber.test(value) || !plainNumber.test(from)) {
+    node.nodeValue = value;
+    return;
+  }
+  const a = parseFloat(from), b = parseFloat(value), dec = (value.split(".")[1] || "").length, t0 = performance.now();
+  const step = now => {
+    if (node._to !== value) return;
+    const k = Math.min(1, (now - t0) / 500), e = 1 - Math.pow(1 - k, 3);
+    node.nodeValue = k < 1 ? (a + (b - a) * e).toFixed(dec) : value;
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function patchAttrs(cur, next) {
+  for (const at of Array.from(cur.attributes)) if (!next.hasAttribute(at.name)) cur.removeAttribute(at.name);
+  for (const at of Array.from(next.attributes)) if (cur.getAttribute(at.name) !== at.value) cur.setAttribute(at.name, at.value);
+}
+function patchChildren(cur, next) {
+  const a = Array.from(cur.childNodes), b = Array.from(next.childNodes);
+  b.forEach((n, i) => {
+    const o = a[i];
+    if (!o) cur.appendChild(n.cloneNode(true));
+    else if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) cur.replaceChild(n.cloneNode(true), o);
+    else if (n.nodeType === 3) { if (o.nodeValue !== n.nodeValue || o._to !== undefined) setText(o, n.nodeValue); }
+    else if (n.nodeType === 1) { patchAttrs(o, n); patchChildren(o, n); }
+    else if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue;
+  });
+  for (let i = a.length - 1; i >= b.length; --i) cur.removeChild(a[i]);
+}
+function patch(el, html) {
+  const next = document.createElement("div");
+  next.innerHTML = html;
+  patchChildren(el, next);
+}
+
 function draw() {
-  const state = linkOk ? snap.state || "ready" : "nolink";
+  const state = !linkOk ? "nolink" : loaded ? snap.state || "ready" : "loading";
   const elapsed = snap.fed ? Math.round(N(snap.fed) / 500) : 0;
   const chip = $("chip");
   chip.className = "chip " + ({ ready:"ready", training:"live", results:"done", interrupted:"bad", nolink:"bad" }[state] || "");
-  chip.querySelector("span").textContent = { ready:"Ready", training:snap.waiting === "1" ? "Waiting for taps" : "Live " + mmss(elapsed), results:"Results", interrupted:"Partial", nolink:"No link" }[state] || state;
+  chip.querySelector("span").textContent = { loading:"Connecting…", ready:"Ready", training:snap.waiting === "1" ? "Waiting for taps" : "Live " + mmss(elapsed), results:"Results", interrupted:"Partial", nolink:"No link" }[state] || state;
   const m4 = snap.m4 === "1", m7 = snap.m7 === "1", imu = snap.sensor === "1";
   [["coreM4", m4], ["coreM7", m7], ["coreIMU", imu]].forEach(c => { $(c[0]).className = "chip " + (c[1] ? "on" : "off"); });
   $("boardSum").textContent = linkOk ? [m4 ? "M4 on" : "M4 off", m7 ? "M7 on" : "M7 off", imu ? "sensor ok" : "no sensor"].join(" · ") : "no link";
   downloads(state);
+  if (state !== "loading") hideSplash();
   if (state === "nolink") return;
   const key = state + "|" + (state === "training" ? elapsed + "|" + snap.waiting : "") + "|" + reportText + "|" + JSON.stringify(pick);
   if (key === drawn) return;
   drawn = key;
   const r = report || {};
-  $("hero").innerHTML = heroBody(state, r, elapsed);
+  patch($("hero"), heroBody(state, r, elapsed));
   const has = state !== "ready" && !(state === "training" && snap.waiting === "1") && N(r.dur_s) > 0;
-  $("best").innerHTML = has ? bestBody(r) : "";
-  $("metrics").innerHTML = has
+  patch($("best"), has ? bestBody(r) : "");
+  patch($("metrics"), has
     ? section("Overview") + "<div class='grid2'>" + jumpTypesBody(r) + spinsBody(r) + "</div>" + timelineBody(r) +
       section("Details") + "<div class='grid2'>" + trendBody(r) + turnsBody(r.jumps || []) + strideBody(r) + movingBody(r) + "</div>" + everyJumpBody(r)
-    : "";
+    : "");
   if ($("start")) $("start").onclick = () => { unlockVoice(); post("/start"); };
   if ($("stop")) $("stop").onclick = () => { if (confirm(snap.waiting === "1" ? "Cancel the training?" : "Stop the training?")) post("/stop"); };
   if ($("newer")) $("newer").onclick = () => { unlockVoice(); if (confirm("Start a new training? This one is deleted.")) post("/new"); };
@@ -562,6 +636,7 @@ async function tick() {
     }
     report = Object.assign({}, summary, ev);
     reportText = sumText + "|" + evN;
+    loaded = true;
     const preview = lines(await (await fetch("/preview")).text());
     $("gx").textContent = preview.gx || "–";
     $("gy").textContent = preview.gy || "–";

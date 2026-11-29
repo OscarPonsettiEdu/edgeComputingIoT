@@ -53,7 +53,20 @@ svg.i { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stro
 .chip.bad { color:var(--danger); }
 @keyframes pulse { 50% { opacity:.2; } }
 @keyframes tap { 0%, 100% { transform:scale(.7); opacity:.35; } 30% { transform:scale(1); opacity:1; } }
-@media (prefers-reduced-motion:reduce) { .chip.live i, .taps i { animation:none !important; } }
+/* splash: a spinning skater until the board answers, then a fade */
+.splash { position:fixed; inset:0; z-index:50; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; background-color:var(--bg); background-image:radial-gradient(110% 45% at 50% -8%,var(--bg-hi) 0%,transparent 70%),linear-gradient(180deg,var(--bg) 0%,var(--bg-lo) 100%); transition:opacity .6s ease, visibility .6s; }
+.splash.out { opacity:0; visibility:hidden; pointer-events:none; }
+.splash-stage { position:relative; display:grid; place-items:center; width:180px; height:200px; }
+.splash-sk { height:170px; width:auto; color:var(--ice); filter:drop-shadow(0 10px 22px rgba(23,105,196,.35)); animation:splash-spin 1.8s cubic-bezier(.45,0,.55,1) infinite; }
+.splash-ice { position:absolute; bottom:4px; width:120px; height:12px; border-radius:50%; background:radial-gradient(closest-side,rgba(124,196,255,.45),transparent); animation:splash-ice 1.8s ease-in-out infinite; }
+.splash .word { font-size:30px; text-align:center; }
+.splash .word small { font-size:11px; }
+.splash-note { margin:6px 0 0; color:var(--muted); font-size:13px; font-weight:600; animation:pulse 1.8s ease-in-out infinite; }
+main, .backdrop { transition:opacity .6s ease; }
+body.booting main, body.booting .backdrop { opacity:0; }
+@keyframes splash-spin { 0%, 100% { transform:scaleX(1); } 50% { transform:scaleX(-1); } }
+@keyframes splash-ice { 0%, 100% { transform:scaleX(1); opacity:.9; } 50% { transform:scaleX(.55); opacity:.5; } }
+@media (prefers-reduced-motion:reduce) { .chip.live i, .taps i, .splash-sk, .splash-ice, .splash-note { animation:none !important; } }
 .banner { margin:0 0 12px; padding:11px 14px; border-radius:14px; background:var(--banner-bg); color:var(--banner-ink); font-size:14px; font-weight:600; }
 .banner.bad { background:var(--bad-bg); color:var(--danger); }
 /* scoreboard: the rink at night */
@@ -186,6 +199,11 @@ details.board[open] summary::after { transform:rotate(90deg); }
 .btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
 .btns button { min-height:42px; border-radius:12px; border:1px solid var(--line); background:var(--sunk); font-size:14px; font-weight:650; }
 #power { color:var(--danger); }
+/* downloads: the report of the engine and the raw 500 Hz log */
+.dl { margin-top:16px; }
+.dl .btns { margin-top:0; }
+.btns .btn { display:flex; align-items:center; justify-content:center; min-height:42px; padding:0 10px; border-radius:12px; border:1px solid var(--line); background:var(--sunk); color:var(--ink); font-size:14px; font-weight:650; text-align:center; text-decoration:none; }
+.btns .btn.off { opacity:.45; pointer-events:none; }
 a { color:var(--ice); }
 .foot { margin:12px 2px 0; color:var(--muted); font-size:12px; }
 
@@ -197,7 +215,8 @@ a { color:var(--ice); }
   .top, #banner { grid-column:1 / -1; }
   #hero { grid-column:1; grid-row:3; }
   #best { grid-column:1; grid-row:4; }
-  #board { grid-column:1; grid-row:5; }
+  #downloads { grid-column:1; grid-row:5; }
+  #board { grid-column:1; grid-row:6; }
   #metrics { grid-column:2; grid-row:3 / 7; min-width:0; }
   #metrics > .sec:first-child { margin-top:2px; }
   .big { font-size:64px; }
@@ -208,7 +227,7 @@ a { color:var(--ice); }
 }
 </style>
 </head>
-<body>
+<body class="booting">
 <!-- Skater silhouettes traced from four reference images (tools: OpenCV contours): spiral, Biellmann spin, pose, glide. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="sk-spiral" viewBox="0 0 362 477"><path fill="currentColor" fill-rule="evenodd" d="M14.3 5.7Q13 4 12 5.2Q11 6.3 9.5 14Q8 21.7 6 26Q4 30.3 4 33Q4 35.7 5.5 37.5Q7 39.3 7.2 41.8Q7.3 44.3 9.5 45.8Q11.7 47.3 17.2 47.5Q22.7 47.7 25.7 50.2Q28.7 52.7 31.8 57.8Q35 63 37.3 64.2Q39.7 65.3 45.3 65.8Q51 66.3 58.7 76.8Q66.3 87.3 76.5 97.5Q86.7 107.7 93.5 120Q100.3 132.3 110 143.5Q119.7 154.7 131.7 171.2Q143.7 187.7 137.8 198.2Q132 208.7 134.8 211.2Q137.7 213.7 139.8 217.5Q142 221.3 145.5 244.5Q149 267.7 155.5 287.5Q162 307.3 162.5 316.5Q163 325.7 160.5 337Q158 348.3 157.5 356Q157 363.7 160 375.5Q163 387.3 163.8 394.5Q164.7 401.7 163.3 411.2Q162 420.7 158.5 429Q155 437.3 155.5 446Q156 454.7 157 457.7Q158 460.7 157 461.7Q156 462.7 153.3 462.7Q150.7 462.7 149.3 464.2Q148 465.7 150.8 467Q153.7 468.3 174.2 470.8Q194.7 473.3 207.3 473.3Q220 473.3 221.7 471.8Q223.3 470.3 223.5 469.3Q223.7 468.3 221.7 465.5Q219.7 462.7 220.7 459.5Q221.7 456.3 220.5 453.5Q219.3 450.7 210.2 445Q201 439.3 194.5 432.3Q188 425.3 187.3 420.8Q186.7 416.3 187.7 413.8Q188.7 411.3 187.2 408.3Q185.7 405.3 184.2 405Q182.7 404.7 183.7 373.5Q184.7 342.3 188.7 332Q192.7 321.7 191.2 308.5Q189.7 295.3 190.5 294.3Q191.3 293.3 191 290.3Q190.7 287.3 192.7 278.8Q194.7 270.3 197.2 268.3Q199.7 266.3 220.7 258.3Q241.7 250.3 251.8 251.3Q262 252.3 267 250.8Q272 249.3 274.8 247.7Q277.7 246 281.3 242.3Q285 238.7 291.3 235.8Q297.7 233 300.5 230.7Q303.3 228.3 303.5 222.8Q303.7 217.3 304.3 216.5Q305 215.7 317.3 209.5Q329.7 203.3 331.7 202.8Q333.7 202.3 340.2 202.7Q346.7 203 348.7 199.3Q350.7 195.7 349.8 194.3Q349 193 350.5 192.7Q352 192.3 352.5 190.5Q353 188.7 355.3 186.7Q357.7 184.7 355.2 179.7Q352.7 174.7 352.2 168Q351.7 161.3 349 156Q346.3 150.7 341.7 147.7Q337 144.7 335 144.2Q333 143.7 324.8 144.2Q316.7 144.7 314.2 146.5Q311.7 148.3 309.8 148.2Q308 148 306 149.8Q304 151.7 301.3 151.2Q298.7 150.7 296 152.7Q293.3 154.7 292.2 159.7Q291 164.7 293.5 168.3Q296 172 298 172.7Q300 173.3 299.5 176Q299 178.7 298 179Q297 179.3 295 177.8Q293 176.3 290.8 173.2Q288.7 170 281.3 166.7Q274 163.3 270 160.3Q266 157.3 262.5 153.3Q259 149.3 256.2 144Q253.3 138.7 247.2 133Q241 127.3 235.8 120.5Q230.7 113.7 231.7 110Q232.7 106.3 230.7 96.3Q228.7 86.3 227.3 86.3Q226 86.3 226 88.5Q226 90.7 224.5 91.7Q223 92.7 217.8 89.7Q212.7 86.7 213 88.5Q213.3 90.3 215.7 92.8Q218 95.3 217 99Q216 102.7 217.5 108.2Q219 113.7 225.2 125.5Q231.3 137.3 236.3 145.3Q241.3 153.3 251.5 164.5Q261.7 175.7 255.7 180.5Q249.7 185.3 245.3 187.5Q241 189.7 236.8 189.7Q232.7 189.7 229.7 188.7Q226.7 187.7 223.3 184.5Q220 181.3 216.7 174.5Q213.3 167.7 208.5 163.3Q203.7 159 188.8 152.8Q174 146.7 171.8 146.7Q169.7 146.7 167.2 147.7Q164.7 148.7 144.3 134Q124 119.3 117.5 112.3Q111 105.3 104.7 95Q98.3 84.7 90.5 77.8Q82.7 71 71.8 64.2Q61 57.3 53.5 49.8Q46 42.3 45.3 40.3Q44.7 38.3 42.7 37Q40.7 35.7 33.2 26.8Q25.7 18 24.3 17.3Q23 16.7 21.3 17.2Q19.7 17.7 18.8 17Q18 16.3 16.8 14Q15.7 11.7 15.7 9.5Q15.7 7.3 14.3 5.7ZM217 466.5Q217 467.7 211.8 468.2Q206.7 468.7 204.7 467Q202.7 465.3 208.8 464.3Q215 463.3 216 464.3Q217 465.3 217 466.5ZM164.3 461.8Q163.7 460.3 169.8 457.8Q176 455.3 182.8 459.3Q189.7 463.3 192.2 463.5Q194.7 463.7 195.2 464.5Q195.7 465.3 194.8 466Q194 466.7 181.8 466.2Q169.7 465.7 167.3 464.5Q165 463.3 164.3 461.8ZM204.8 247.2Q203.7 246.7 203.7 245Q203.7 243.3 204.7 241.8Q205.7 240.3 209.8 241.3Q214 242.3 210 245Q206 247.7 204.8 247.2ZM7.2 30.5Q7.7 29.3 9.2 30.5Q10.7 31.7 10 33Q9.3 34.3 8 33Q6.7 31.7 7.2 30.5ZM10.2 23.5Q10.7 22.3 12.7 24Q14.7 25.7 14.2 27Q13.7 28.3 12.2 27.5Q10.7 26.7 10.2 25.7Q9.7 24.7 10.2 23.5Z"/></symbol>
@@ -216,6 +235,15 @@ a { color:var(--ice); }
   <symbol id="sk-pose" viewBox="0 0 113 349"><path fill="currentColor" fill-rule="evenodd" d="M19.5 10Q19 5.3 17.3 11Q15.7 16.7 11 20.8Q6.3 25 5.2 27.3Q4 29.7 4 45.8Q4 62 5 66Q6 70 12.2 80.3Q18.3 90.7 24.3 98.7Q30.3 106.7 35 110.8Q39.7 115 41.5 119.8Q43.3 124.7 49 130.8Q54.7 137 56.3 140.3Q58 143.7 57.5 147.8Q57 152 51.7 160Q46.3 168 43.7 173.3Q41 178.7 39 185.2Q37 191.7 38.8 192.8Q40.7 194 40.7 195.3Q40.7 196.7 43.3 197.7Q46 198.7 51 217.2Q56 235.7 56 237.8Q56 240 50.5 248.3Q45 256.7 41.5 270.3Q38 284 35.3 286.8Q32.7 289.7 29.3 290.5Q26 291.3 23.7 293.7Q21.3 296 19.5 299.8Q17.7 303.7 16.7 303.8Q15.7 304 14.3 302.5Q13 301 12 301.5Q11 302 20.2 314.3Q29.3 326.7 34.7 332Q40 337.3 42 337.5Q44 337.7 44.3 336.2Q44.7 334.7 46.7 332.8Q48.7 331 47.2 323.8Q45.7 316.7 46.2 313.2Q46.7 309.7 49.5 303.2Q52.3 296.7 50.5 293.7Q48.7 290.7 54.2 281Q59.7 271.3 60.8 277.7Q62 284 65 292.8Q68 301.7 67 305.8Q66 310 67.5 312.8Q69 315.7 69.5 326.3Q70 337 71.8 338.8Q73.7 340.7 75.2 340.3Q76.7 340 77.3 342Q78 344 79 344.3Q80 344.7 84.8 341.2Q89.7 337.7 88.7 335.8Q87.7 334 88.2 332.3Q88.7 330.7 87.7 328.8Q86.7 327 86.7 322.8Q86.7 318.7 82.8 310.7Q79 302.7 79.3 289.7Q79.7 276.7 78.7 269.3Q77.7 262 77.7 249.3Q77.7 236.7 82.2 228.8Q86.7 221 88.7 216Q90.7 211 91.8 205Q93 199 96.3 197.2Q99.7 195.3 102 193Q104.3 190.7 104.5 189.7Q104.7 188.7 103.7 187.8Q102.7 187 103.2 186.3Q103.7 185.7 105.3 185.7Q107 185.7 107.8 184.8Q108.7 184 105.7 170.3Q102.7 156.7 100.7 154.3Q98.7 152 98.7 138.8Q98.7 125.7 97.7 120.7Q96.7 115.7 93.7 108.3Q90.7 101 94.7 81.5Q98.7 62 98.7 56.3Q98.7 50.7 92 38.8Q85.3 27 81.2 21.5Q77 16 67.7 11.2Q58.3 6.3 59 7.7Q59.7 9 59.2 9.5Q58.7 10 54.8 7.2Q51 4.3 50.5 5.2Q50 6 51 8Q52 10 50.7 10.8Q49.3 11.7 54.7 14.7Q60 17.7 59.8 18.7Q59.7 19.7 56.7 21.3Q53.7 23 53.3 24Q53 25 62.5 24.3Q72 23.7 73.3 24.8Q74.7 26 77.3 31.8Q80 37.7 83 48.3Q86 59 84.5 62.8Q83 66.7 83 69.8Q83 73 77.5 82.8Q72 92.7 69.3 88.8Q66.7 85 69.7 81Q72.7 77 72.7 75.8Q72.7 74.7 70.7 71.3Q68.7 68 68.3 65.5Q68 63 65.5 62.3Q63 61.7 59.8 58Q56.7 54.3 54.8 53.7Q53 53 49.8 53.5Q46.7 54 42.3 56.5Q38 59 35.5 58Q33 57 31 57.7Q29 58.3 27.5 60.5Q26 62.7 26 66.8Q26 71 29.3 74Q32.7 77 34.5 81.3Q36.3 85.7 37.7 87Q39 88.3 41.3 89.5Q43.7 90.7 45.3 90.7Q47 90.7 48 91.7Q49 92.7 48.5 94.3Q48 96 46 95.3Q44 94.7 38 90.2Q32 85.7 25.5 77.7Q19 69.7 17.8 67.3Q16.7 65 14.7 49.3Q12.7 33.7 19 29.7Q25.3 25.7 22 25.2Q18.7 24.7 24.7 18.3Q30.7 12 29.2 11Q27.7 10 23.8 12.3Q20 14.7 19.5 10ZM83.3 336.7Q85 335.7 85.5 337.3Q86 339 84.8 340Q83.7 341 82.7 339.3Q81.7 337.7 83.3 336.7ZM20.2 308.3Q20.7 307.7 23.3 308.2Q26 308.7 27.8 309.8Q29.7 311 31 317.3Q32.3 323.7 30.2 322.2Q28 320.7 23.8 314.8Q19.7 309 20.2 308.3Z"/></symbol>
   <symbol id="sk-glide" viewBox="0 0 402 466"><path fill="currentColor" fill-rule="evenodd" d="M25 4.2Q19 4.3 13.7 9.7Q8.3 15 6.2 18.8Q4 22.7 4 23.8Q4 25 5.5 25.8Q7 26.7 7.5 28.5Q8 30.3 10.8 30.3Q13.7 30.3 18.2 25Q22.7 19.7 23.2 20.2Q23.7 20.7 21.8 23.2Q20 25.7 20.3 26.7Q20.7 27.7 25.7 24.2Q30.7 20.7 37.8 20.2Q45 19.7 56.5 29.5Q68 39.3 80.3 46.7Q92.7 54 99.7 59Q106.7 64 115.8 71.7Q125 79.3 130.8 83.2Q136.7 87 137.8 89.3Q139 91.7 138.3 93.7Q137.7 95.7 133 99.8Q128.3 104 124.8 109Q121.3 114 118.7 119.3Q116 124.7 114 131.2Q112 137.7 109.5 150.3Q107 163 101.5 181Q96 199 93 203.8Q90 208.7 86.3 218.7Q82.7 228.7 79.3 233.7Q76 238.7 76.5 244.3Q77 250 73 262.8Q69 275.7 69 277.8Q69 280 72.8 282Q76.7 284 75.8 287.5Q75 291 76 291.8Q77 292.7 77.5 294.5Q78 296.3 83.5 297.5Q89 298.7 90 299.8Q91 301 90 306Q89 311 84.5 321.8Q80 332.7 79 336.7Q78 340.7 77 351.3Q76 362 75 366Q74 370 71.8 374.8Q69.7 379.7 67 381.5Q64.3 383.3 64.7 384.2Q65 385 60 395.3Q55 405.7 55 410.8Q55 416 58 424.3Q61 432.7 61.5 437.3Q62 442 65 444.3Q68 446.7 67 449.2Q66 451.7 66.2 453.7Q66.3 455.7 72 458.7Q77.7 461.7 84.8 461.7Q92 461.7 92.8 460.8Q93.7 460 92.8 455.5Q92 451 95.8 448Q99.7 445 99.7 441.8Q99.7 438.7 97.2 434.8Q94.7 431 91.8 423.8Q89 416.7 88.8 412.7Q88.7 408.7 87.2 405.2Q85.7 401.7 87 399.7Q88.3 397.7 87.7 395.8Q87 394 88.3 392.5Q89.7 391 89.2 390Q88.7 389 89.2 385.8Q89.7 382.7 99.5 366.2Q109.3 349.7 112 343.8Q114.7 338 116.2 328.8Q117.7 319.7 119.5 315.8Q121.3 312 140.7 339.2Q160 366.3 163.8 368.5Q167.7 370.7 172.8 371.7Q178 372.7 181.3 374.3Q184.7 376 206.7 394Q228.7 412 229.8 413.8Q231 415.7 230.5 417.3Q230 419 225.3 419.5Q220.7 420 217 422Q213.3 424 212.2 427Q211 430 213 433.7Q215 437.3 223.3 441.5Q231.7 445.7 236.8 445.7Q242 445.7 252.8 448.2Q263.7 450.7 271.8 450.7Q280 450.7 283.8 449.2Q287.7 447.7 293.2 448Q298.7 448.3 299.2 447.7Q299.7 447 299.2 445.2Q298.7 443.3 292.2 441.7Q285.7 440 285 437.5Q284.3 435 276.5 425.7Q268.7 416.3 263.3 415Q258 413.7 254.5 410.2Q251 406.7 238.2 388.3Q225.3 370 222 366.7Q218.7 363.3 203.3 353.5Q188 343.7 182.5 336.7Q177 329.7 173.3 315.7Q169.7 301.7 178.3 299.2Q187 296.7 188.8 295.2Q190.7 293.7 193.2 293.5Q195.7 293.3 196.2 292.7Q196.7 292 195.7 287.5Q194.7 283 195.2 280.3Q195.7 277.7 191.7 255.7Q187.7 233.7 184.5 227.3Q181.3 221 174.2 213.3Q167 205.7 165.8 203.3Q164.7 201 164.7 197.8Q164.7 194.7 168.8 188.3Q173 182 176.5 178.5Q180 175 184.3 172.7Q188.7 170.3 191.8 166.7Q195 163 203.8 158.3Q212.7 153.7 217.8 153.2Q223 152.7 227 153.7Q231 154.7 240.8 159.7Q250.7 164.7 266.3 170.7Q282 176.7 301.5 188Q321 199.3 341.8 208.7Q362.7 218 364.3 220.7Q366 223.3 374.3 230.2Q382.7 237 382.3 242Q382 247 382.8 247.7Q383.7 248.3 385.2 246.5Q386.7 244.7 387.7 245.3Q388.7 246 388.3 250Q388 254 389.5 256.7Q391 259.3 392.3 258Q393.7 256.7 395.2 257Q396.7 257.3 397.2 256.7Q397.7 256 397.7 247.8Q397.7 239.7 396.5 234.3Q395.3 229 383 218.7Q370.7 208.3 364.3 204.5Q358 200.7 339.3 187Q320.7 173.3 307.3 167Q294 160.7 279.5 152.2Q265 143.7 259.8 138.5Q254.7 133.3 246.7 127.3Q238.7 121.3 234.3 119.2Q230 117 225.8 116.5Q221.7 116 219.8 114.8Q218 113.7 217 110.7Q216 107.7 217 105.3Q218 103 220.3 101.3Q222.7 99.7 225.7 100.7Q228.7 101.7 231.8 101.7Q235 101.7 241.8 99Q248.7 96.3 251.3 92.7Q254 89 261.2 81.8Q268.3 74.7 269.5 70.8Q270.7 67 270.7 63.3Q270.7 59.7 268.5 54.8Q266.3 50 263.5 46.7Q260.7 43.3 254.3 41.2Q248 39 237 39.7Q226 40.3 218.7 47.7Q211.3 55 210.7 58.5Q210 62 208.2 63Q206.3 64 205.5 67.3Q204.7 70.7 201.2 73.7Q197.7 76.7 191.2 80.3Q184.7 84 179.8 81.3Q175 78.7 169.3 72.5Q163.7 66.3 160.7 64.3Q157.7 62.3 150.8 59.7Q144 57 137.3 55.5Q130.7 54 117.3 46.3Q104 38.7 97.8 33.5Q91.7 28.3 69.8 17.7Q48 7 39.5 5.5Q31 4 25 4.2ZM86.2 452.8Q86.7 451.7 88.3 452.7Q90 453.7 90.3 455.2Q90.7 456.7 89.7 457.7Q88.7 458.7 87.2 456.3Q85.7 454 86.2 452.8ZM75.2 453.8Q72.7 451.7 73.2 451.2Q73.7 450.7 77.3 451.2Q81 451.7 81.5 453.3Q82 455 79.8 455.5Q77.7 456 75.2 453.8ZM251.8 446.2Q251 445.3 252.5 445Q254 444.7 255.2 445.7Q256.3 446.7 254.5 446.8Q252.7 447 251.8 446.2Z"/></symbol>
 </svg>
+<!-- Shown until the first answer of the board, then it fades and the page appears whole. -->
+<div class="splash" id="splash" aria-hidden="true">
+  <div class="splash-stage">
+    <svg class="splash-sk" viewBox="0 0 166 516"><use href="#sk-biellmann"/></svg>
+    <i class="splash-ice"></i>
+  </div>
+  <p class="word"><b>Ice</b>Sense<small>skate coach</small></p>
+  <p class="splash-note">Reading the training from the board</p>
+</div>
 <svg class="backdrop right" viewBox="0 0 362 477" aria-hidden="true"><use href="#sk-spiral"/></svg>
 <svg class="backdrop left" viewBox="0 0 402 466" aria-hidden="true"><use href="#sk-glide"/></svg>
 <main>
@@ -240,6 +268,13 @@ a { color:var(--ice); }
   <div id="hero"></div>
   <div id="best"></div>
   <div id="metrics"></div>
+  <section class="dl" id="downloads">
+    <div class="btns">
+      <a class="btn" id="dlReport" href="/report.json" download>Download report</a>
+      <a class="btn" id="dlRaw" href="/raw" download>Download raw log</a>
+    </div>
+    <p class="foot" id="dlNote"></p>
+  </section>
   <details class="card board" id="board">
     <summary>Board <span id="boardSum">–</span></summary>
     <div class="in">
@@ -257,7 +292,6 @@ a { color:var(--ice); }
         <button id="reboot" type="button">Reboot</button>
         <button id="power" type="button">Power off</button>
       </div>
-      <p class="foot"><a id="rawlog" hidden href="/raw">Download raw log</a></p>
     </div>
   </details>
 </main>
@@ -275,6 +309,10 @@ function readTheme() {
 }
 readTheme();
 let snap = {}, report = {}, reportText = "", pick = {}, drawn = "", linkOk = true;
+// Until the first answer of the board (status, summary and events) the page
+// shows neither Ready nor the results: a reload of a finished training used
+// to show Start training for a few seconds first.
+let loaded = false;
 // The board sends the report without its events, and the events apart, from
 // flash, a page at a time. Only the new ones are fetched, so any length works.
 let summary = {}, sumText = "", sid = null, evN = 0;
@@ -358,6 +396,10 @@ function measured(j) { return j.case === "A" && j.height_ok; }
 // ---------- top of the page ----------
 function heroBody(state, r, elapsed) {
   const live = snap.live === "1", usb = snap.usb === "1";
+  if (state === "loading") {
+    return "<section class='score'>" + skater("pose") + "<p class='kicker'>IceSense</p>" +
+      "<p class='big' style='font-size:40px'>Loading…</p><p class='lead soft'>Reading the training from the board.</p></section>";
+  }
   if (state === "ready") {
     const end = live || usb ? "Three taps or Stop to finish" : "Three taps to finish";
     return "<section class='score'>" + skater("pose") + "<p class='kicker'>Ready</p><p class='big' style='font-size:44px'>Let's skate</p>" +
@@ -690,28 +732,117 @@ function movingBody(r) {
       : "<p class='note'>No pauses.</p>"));
 }
 
+// Two files: the report the engine made (summary and every event, JSON) and
+// the raw log, every 500 Hz sample the engine got, as code/logger writes it.
+// The raw log exists only in a firmware flashed with raw, and only once the
+// training is closed.
+function downloads(state) {
+  const waiting = state === "training" && snap.waiting === "1";
+  const reportOk = linkOk && (state === "results" || state === "interrupted" || (state === "training" && !waiting));
+  const rawOn = snap.raw === "1", rawBytes = N(snap.raw_bytes);
+  const rawOk = linkOk && rawOn && (state === "results" || state === "interrupted" || state === "ready") && rawBytes > 64;
+  $("dlReport").className = "btn" + (reportOk ? "" : " off");
+  $("dlRaw").className = "btn" + (rawOk ? "" : " off");
+  $("dlReport").setAttribute("aria-disabled", reportOk ? "false" : "true");
+  $("dlRaw").setAttribute("aria-disabled", rawOk ? "false" : "true");
+  let note = "";
+  if (!linkOk || state === "loading") note = "";
+  else if (!rawOn) note = "Raw log off in this firmware: flash it with raw to keep it.";
+  else if (state === "training") note = "The raw log is ready when the training ends.";
+  else if (rawBytes > 64) note = "Raw log " + (rawBytes / 1048576).toFixed(1) + " MB, " + mmss((rawBytes - 64) / 12 / 500) + " at 500 Hz.";
+  else note = "No raw log yet.";
+  if (rawOn && snap.raw_note) note += " " + snap.raw_note.charAt(0).toUpperCase() + snap.raw_note.slice(1) + ".";
+  $("dlNote").textContent = note;
+}
+
+// The splash covers the page until the board has answered once (or did not
+// answer at all), and stays at least a moment so it never just flickers.
+const splashFrom = Date.now();
+let splashGoing = false;
+function hideSplash() {
+  const splash = $("splash");
+  if (!splash || splashGoing) return;
+  splashGoing = true;
+  const wait = Math.max(0, 700 - (Date.now() - splashFrom));
+  setTimeout(() => {
+    splash.classList.add("out");
+    document.body.classList.remove("booting");
+    setTimeout(() => splash.remove(), 700);
+  }, wait);
+}
+
+// The page is redrawn every second during a live training. Writing innerHTML
+// rebuilt every card, icon and chart each time, and the blurred cards flashed.
+// patch() keeps the nodes that are already there and changes only the text
+// and the attributes that differ; a node is replaced only when its kind changes.
+const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const plainNumber = /^-?\d+(\.\d+)?$/;
+// A number in a .num element counts from its old value to the new one; the
+// clock (m:ss) and any other text change at once.
+function setText(node, value) {
+  if (node._to === value) return;
+  const from = node.nodeValue;
+  const parent = node.parentNode;
+  node._to = value;
+  if (reduceMotion || !parent || !parent.classList || !parent.classList.contains("num") ||
+      !plainNumber.test(value) || !plainNumber.test(from)) {
+    node.nodeValue = value;
+    return;
+  }
+  const a = parseFloat(from), b = parseFloat(value), dec = (value.split(".")[1] || "").length, t0 = performance.now();
+  const step = now => {
+    if (node._to !== value) return;
+    const k = Math.min(1, (now - t0) / 500), e = 1 - Math.pow(1 - k, 3);
+    node.nodeValue = k < 1 ? (a + (b - a) * e).toFixed(dec) : value;
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function patchAttrs(cur, next) {
+  for (const at of Array.from(cur.attributes)) if (!next.hasAttribute(at.name)) cur.removeAttribute(at.name);
+  for (const at of Array.from(next.attributes)) if (cur.getAttribute(at.name) !== at.value) cur.setAttribute(at.name, at.value);
+}
+function patchChildren(cur, next) {
+  const a = Array.from(cur.childNodes), b = Array.from(next.childNodes);
+  b.forEach((n, i) => {
+    const o = a[i];
+    if (!o) cur.appendChild(n.cloneNode(true));
+    else if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) cur.replaceChild(n.cloneNode(true), o);
+    else if (n.nodeType === 3) { if (o.nodeValue !== n.nodeValue || o._to !== undefined) setText(o, n.nodeValue); }
+    else if (n.nodeType === 1) { patchAttrs(o, n); patchChildren(o, n); }
+    else if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue;
+  });
+  for (let i = a.length - 1; i >= b.length; --i) cur.removeChild(a[i]);
+}
+function patch(el, html) {
+  const next = document.createElement("div");
+  next.innerHTML = html;
+  patchChildren(el, next);
+}
+
 function draw() {
-  const state = linkOk ? snap.state || "ready" : "nolink";
+  const state = !linkOk ? "nolink" : loaded ? snap.state || "ready" : "loading";
   const elapsed = snap.fed ? Math.round(N(snap.fed) / 500) : 0;
   const chip = $("chip");
   chip.className = "chip " + ({ ready:"ready", training:"live", results:"done", interrupted:"bad", nolink:"bad" }[state] || "");
-  chip.querySelector("span").textContent = { ready:"Ready", training:snap.waiting === "1" ? "Waiting for taps" : "Live " + mmss(elapsed), results:"Results", interrupted:"Partial", nolink:"No link" }[state] || state;
+  chip.querySelector("span").textContent = { loading:"Connecting…", ready:"Ready", training:snap.waiting === "1" ? "Waiting for taps" : "Live " + mmss(elapsed), results:"Results", interrupted:"Partial", nolink:"No link" }[state] || state;
   const m4 = snap.m4 === "1", m7 = snap.m7 === "1", imu = snap.sensor === "1";
   [["coreM4", m4], ["coreM7", m7], ["coreIMU", imu]].forEach(c => { $(c[0]).className = "chip " + (c[1] ? "on" : "off"); });
   $("boardSum").textContent = linkOk ? [m4 ? "M4 on" : "M4 off", m7 ? "M7 on" : "M7 off", imu ? "sensor ok" : "no sensor"].join(" · ") : "no link";
-  $("rawlog").hidden = snap.raw !== "1" || !(N(snap.raw_bytes) > 0);
+  downloads(state);
+  if (state !== "loading") hideSplash();
   if (state === "nolink") return;
   const key = state + "|" + (state === "training" ? elapsed + "|" + snap.waiting : "") + "|" + reportText + "|" + JSON.stringify(pick);
   if (key === drawn) return;
   drawn = key;
   const r = report || {};
-  $("hero").innerHTML = heroBody(state, r, elapsed);
+  patch($("hero"), heroBody(state, r, elapsed));
   const has = state !== "ready" && !(state === "training" && snap.waiting === "1") && N(r.dur_s) > 0;
-  $("best").innerHTML = has ? bestBody(r) : "";
-  $("metrics").innerHTML = has
+  patch($("best"), has ? bestBody(r) : "");
+  patch($("metrics"), has
     ? section("Overview") + "<div class='grid2'>" + jumpTypesBody(r) + spinsBody(r) + "</div>" + timelineBody(r) +
       section("Details") + "<div class='grid2'>" + trendBody(r) + turnsBody(r.jumps || []) + strideBody(r) + movingBody(r) + "</div>" + everyJumpBody(r)
-    : "";
+    : "");
   if ($("start")) $("start").onclick = () => { unlockVoice(); post("/start"); };
   if ($("stop")) $("stop").onclick = () => { if (confirm(snap.waiting === "1" ? "Cancel the training?" : "Stop the training?")) post("/stop"); };
   if ($("newer")) $("newer").onclick = () => { unlockVoice(); if (confirm("Start a new training? This one is deleted.")) post("/new"); };
@@ -803,6 +934,7 @@ async function tick() {
     }
     report = Object.assign({}, summary, ev);
     reportText = sumText + "|" + evN;
+    loaded = true;
     const preview = lines(await (await fetch("/preview")).text());
     $("gx").textContent = preview.gx || "–";
     $("gy").textContent = preview.gy || "–";

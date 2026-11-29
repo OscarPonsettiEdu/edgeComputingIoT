@@ -39,7 +39,20 @@ svg.i { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stro
 .chip.bad { color:var(--danger); }
 @keyframes pulse { 50% { opacity:.2; } }
 @keyframes tap { 0%, 100% { transform:scale(.7); opacity:.35; } 30% { transform:scale(1); opacity:1; } }
-@media (prefers-reduced-motion:reduce) { .chip.live i, .taps i { animation:none !important; } }
+/* splash: a spinning skater until the board answers, then a fade */
+.splash { position:fixed; inset:0; z-index:50; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; background-color:var(--bg); background-image:radial-gradient(110% 45% at 50% -8%,var(--bg-hi) 0%,transparent 70%),linear-gradient(180deg,var(--bg) 0%,var(--bg-lo) 100%); transition:opacity .6s ease, visibility .6s; }
+.splash.out { opacity:0; visibility:hidden; pointer-events:none; }
+.splash-stage { position:relative; display:grid; place-items:center; width:180px; height:200px; }
+.splash-sk { height:170px; width:auto; color:var(--ice); filter:drop-shadow(0 10px 22px rgba(23,105,196,.35)); animation:splash-spin 1.8s cubic-bezier(.45,0,.55,1) infinite; }
+.splash-ice { position:absolute; bottom:4px; width:120px; height:12px; border-radius:50%; background:radial-gradient(closest-side,rgba(124,196,255,.45),transparent); animation:splash-ice 1.8s ease-in-out infinite; }
+.splash .word { font-size:30px; text-align:center; }
+.splash .word small { font-size:11px; }
+.splash-note { margin:6px 0 0; color:var(--muted); font-size:13px; font-weight:600; animation:pulse 1.8s ease-in-out infinite; }
+main, .backdrop { transition:opacity .6s ease; }
+body.booting main, body.booting .backdrop { opacity:0; }
+@keyframes splash-spin { 0%, 100% { transform:scaleX(1); } 50% { transform:scaleX(-1); } }
+@keyframes splash-ice { 0%, 100% { transform:scaleX(1); opacity:.9; } 50% { transform:scaleX(.55); opacity:.5; } }
+@media (prefers-reduced-motion:reduce) { .chip.live i, .taps i, .splash-sk, .splash-ice, .splash-note { animation:none !important; } }
 .banner { margin:0 0 12px; padding:11px 14px; border-radius:14px; background:var(--banner-bg); color:var(--banner-ink); font-size:14px; font-weight:600; }
 .banner.bad { background:var(--bad-bg); color:var(--danger); }
 /* scoreboard: the rink at night */
