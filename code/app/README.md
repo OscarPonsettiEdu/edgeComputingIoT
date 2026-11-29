@@ -1,6 +1,6 @@
 # IceSense app
 
-The app is the training firmware for the Portenta H7. It replaces `code/logger`. The board stores a training report, not a raw log. The phone page runs on the M7, the same way the logger page does, and is online as soon as the board powers on. Start training on the page arms the board, and three toe taps on the ice start the training. Three more toe taps end it. The build in use is the live one (below): the Wi-Fi stays on, and Stop training on the page can end the training too. The product build turns the Wi-Fi off on the ice.
+The app is the training firmware for the Portenta H7. It replaces `code/logger`. The board stores a training report, and, in a firmware flashed with `raw`, also the raw log (see *Raw log*). The phone page runs on the M7, the same way the logger page does, and is online as soon as the board powers on. Start training on the page arms the board, and three toe taps on the ice start the training. Three more toe taps end it. The build in use is the live one (below): the Wi-Fi stays on, and Stop training on the page can end the training too. The product build turns the Wi-Fi off on the ice.
 
 How to flash the board and use the scripts in `tools/` (hardware in the loop, phone test, tap check) is in the README at the repo root, section *App test session*.
 
@@ -71,6 +71,20 @@ The USB build (hardware in the loop) runs the same training, with the samples fr
 The report and the Wi-Fi share one QSPI device, the default one. mbed allows one `QSPIFBlockDevice` per chip select: a second one on the same pins fails to init with -4006, and until this fix the report was never written to flash. The Wi-Fi still uses the QSPI for a moment after it starts: a mount right then fails with -4001 and leaves the driver unusable until the next reset. So the flash is mounted 5 s after the Wi-Fi starts, and a Start pressed earlier waits for it.
 
 Cancel before the three taps goes back to Ready, without a report. In the USB build a stream closed with `E` before the taps still gets its empty report back.
+
+### Raw log
+
+A firmware flashed with `raw` (`inject_real_data.py flash usb raw`, `flash imu raw`) keeps the raw log next to the report, on the HITL build as on the ice. It is the `session.bin` of `code/logger`, written the way the logger writes it:
+
+- every sample the engine gets, as the int16 values came from the sensor or the USB stream, so a replay of the file gives the same report;
+- ICESLOG1, a blank 64-byte header on flash and the real one in `session.hdr`, written on close: rewriting byte 0 of a long LittleFS file copies every block;
+- append only, a 32 KB stdio buffer and a flush every 2 s: a power loss costs the last 2 s, and the download then makes the header from the file size with `clean_stop` 0;
+- it stops 256 KB before the partition is full, so the report always has room; the training goes on and the page says so;
+- the download opens the file once and streams it in 1 KB chunks, sending every byte (`writeAll`).
+
+The page has two buttons under the results. **Download report** saves `icesense-<id>-report.json`: the summary and every event, the same JSON the USB sender gets (`GET /report.json`). **Download raw log** saves `icesense-<id>-raw.bin` (`GET /raw`) once the training is closed; it stays grey in a firmware without `raw`. A new training deletes both, so download them first.
+
+At 6000 bytes per second the 14.5 MB partition holds about 40 minutes of raw log per training. `tools/check_raw.py` checks a downloaded file: header, overflows, and with `--source` the samples against the log sent over USB, byte for byte.
 
 ### No limit on the training
 

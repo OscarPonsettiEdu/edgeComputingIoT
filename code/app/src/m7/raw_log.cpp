@@ -50,6 +50,9 @@ uint32_t gSamples = 0;
 uint32_t gMaxSamples = 0;
 uint32_t gBytes = 0;
 uint32_t gSyncAt = 0;
+// A file was started by rawBegin and not yet closed by rawEnd.
+bool gStarted = false;
+// A write failed: the header says clean_stop 0.
 bool gFailed = false;
 const char* gNote = "";
 
@@ -94,9 +97,10 @@ bool writeHeader() {
   return ok;
 }
 
-// The file stays as it is: what was written before the error is kept.
-void stopWriting(const char* note) {
-  gFailed = true;
+// The file stays as it is: what was written before is kept. A full flash is
+// not a failure: the file is whole, it only ends early.
+void stopWriting(const char* note, bool failed) {
+  gFailed = gFailed || failed;
   gNote = note;
   if (gFile != nullptr) {
     fclose(gFile);
@@ -109,6 +113,7 @@ void stopWriting(const char* note) {
 bool rawBegin(uint8_t whoami) {
   gSamples = 0;
   gBytes = 0;
+  gStarted = false;
   gFailed = false;
   gNote = "";
   if (!kRawLog) {
@@ -143,6 +148,7 @@ bool rawBegin(uint8_t whoami) {
   }
   gBytes = kHeaderBytes;
   gSyncAt = millis();
+  gStarted = true;
   return true;
 }
 
@@ -151,18 +157,18 @@ void rawWrite(const RawSample& sample) {
     return;
   }
   if (gSamples >= gMaxSamples) {
-    stopWriting("raw log full, the report goes on");
+    stopWriting("raw log full, the report goes on", false);
     return;
   }
   if (fwrite(&sample, kSampleBytes, 1, gFile) != 1) {
-    stopWriting("raw log write failed");
+    stopWriting("raw log write failed", true);
     return;
   }
   ++gSamples;
   gBytes = kHeaderBytes + gSamples * kSampleBytes;
   if (millis() - gSyncAt >= kSyncMs) {
     if (fflush(gFile) != 0) {
-      stopWriting("raw log write failed");
+      stopWriting("raw log write failed", true);
       return;
     }
     gSyncAt = millis();
@@ -170,17 +176,15 @@ void rawWrite(const RawSample& sample) {
 }
 
 void rawEnd(uint32_t overflow) {
-  if (!kRawLog) {
+  if (!kRawLog || !gStarted) {
     return;
   }
+  gStarted = false;
   bool clean = !gFailed;
   if (gFile != nullptr) {
     clean = fflush(gFile) == 0 && clean;
     clean = fclose(gFile) == 0 && clean;
     gFile = nullptr;
-  } else if (!gFailed) {
-    // rawBegin did not start a file: nothing to close.
-    return;
   }
   gHeader.sample_count = gSamples;
   gHeader.overflow_count = overflow;
@@ -199,6 +203,7 @@ void rawDiscard() {
     fclose(gFile);
     gFile = nullptr;
   }
+  gStarted = false;
   remove(kPath);
   remove(kHeaderPath);
   gSamples = 0;
