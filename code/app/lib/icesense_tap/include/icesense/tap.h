@@ -53,7 +53,10 @@ class TapDetector {
   static constexpr int kCalmN = 250;          // 0.5 s before the first, after the third
   static constexpr float kCalmPeakG = 6.f;    // no impact in a calm window
   static constexpr float kCalmW = 200.f;      // dps, mean, bias removed; real taps 20-91
-  static constexpr float kBetweenW = 150.f;   // dps, mean; real taps 82-106, pushes pass at 250
+  // dps, mean. Real taps 82-107 (bench session 31 too); the closest non-taps
+  // are skating at 75.1 s of session2 (153) and floor hops of session 31
+  // (151). 130 is the middle.
+  static constexpr float kBetweenW = 130.f;
 
   float biasX_;
   float biasY_;
