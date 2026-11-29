@@ -3,8 +3,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// SRAM4 holds the command and the status, one cache line each so the two
-// cores never write the same line. The sample ring lives in SRAM D2.
+// SRAM4 (D3, 0x38000000, 64 KB) holds the command and the status, one cache
+// line each so the two cores never write the same line, and the sample ring.
+// Not SRAM D2: 0x30000000 is the same memory as 0x10000000, where the M4 keeps
+// its vector table and its data, and the M7 puts lwIP there (.lwip_sec). A
+// ring there overwrote the M4 vectors with the first samples and the M4
+// stopped after 4. The ring takes the OpenAMP area of SRAM4, unused: the app
+// has no RPC.
 
 constexpr uint32_t kShareMagic = 0x31454349u;
 constexpr uint32_t kCmdStart = 1;
@@ -80,7 +85,12 @@ inline ShareCmd* shareCmd() { return reinterpret_cast<ShareCmd*>(0x38000000); }
 
 inline ShareState* shareState() { return reinterpret_cast<ShareState*>(0x38000020); }
 
-inline RawSample* sampleRing() { return reinterpret_cast<RawSample*>(0x30000000); }
+constexpr uint32_t kRingAddress = 0x38000400;  // __OPENAMP_region_start__
+constexpr uint32_t kRingEnd = 0x38010000;      // __OPENAMP_region_end__, end of SRAM4
+static_assert(kRingAddress + kRingSamples * 12 <= kRingEnd, "the sample ring fits in SRAM4");
+static_assert(0x38000020 + sizeof(ShareState) <= kRingAddress, "the status ends before the ring");
+
+inline RawSample* sampleRing() { return reinterpret_cast<RawSample*>(kRingAddress); }
 
 #if defined(CORE_CM7)
 #include "stm32h7xx.h"
