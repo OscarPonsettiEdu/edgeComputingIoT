@@ -463,21 +463,23 @@ void ledOff() {
   digitalWrite(LEDB, HIGH);
 }
 
+// Active-low RGB. The LED breathes while the board is on, so the build can be
+// told at a glance: blue with the sensor (the ice), red on the USB build
+// (hardware in the loop). The USB build also blinks fast while sample bytes
+// arrive.
 void ledMain() {
-  // Active-low RGB. USB mode breathes green while it waits and blinks red
-  // only while sample bytes are arriving.
+  const int pin = kSourceUsb ? LEDR : LEDB;
   while (true) {
-    if (gLedStop || !kSourceUsb) {
+    if (gLedStop) {
       ledOff();
       rtos::ThisThread::sleep_for(std::chrono::milliseconds(50));
       continue;
     }
     const uint32_t now = millis();
-    if (usbReceiving(now)) {
+    if (kSourceUsb && usbReceiving(now)) {
       const bool on = ((now / 40) % 2) == 0;
-      digitalWrite(LEDR, on ? LOW : HIGH);
-      digitalWrite(LEDG, HIGH);
-      digitalWrite(LEDB, HIGH);
+      ledOff();
+      digitalWrite(pin, on ? LOW : HIGH);
       rtos::ThisThread::sleep_for(std::chrono::milliseconds(10));
       continue;
     }
@@ -485,12 +487,11 @@ void ledMain() {
     const uint32_t rise = phase < 1200 ? phase : 2400 - phase;
     const int duty = 2 + static_cast<int>(rise * 14 / 1200);
     for (int step = 0; step < 16; ++step) {
-      if (gLedStop || usbReceiving(millis())) {
+      if (gLedStop || (kSourceUsb && usbReceiving(millis()))) {
         break;
       }
-      digitalWrite(LEDG, step < duty ? LOW : HIGH);
-      digitalWrite(LEDR, HIGH);
-      digitalWrite(LEDB, HIGH);
+      ledOff();
+      digitalWrite(pin, step < duty ? LOW : HIGH);
       rtos::ThisThread::sleep_for(std::chrono::milliseconds(1));
     }
   }
@@ -620,9 +621,7 @@ void setup() {
   httpBegin();
   waitForM4();
   gTrain.start(mbed::callback(trainMain));
-  if (kSourceUsb) {
-    gLed.start(mbed::callback(ledMain));
-  }
+  gLed.start(mbed::callback(ledMain));
 }
 
 void loop() {

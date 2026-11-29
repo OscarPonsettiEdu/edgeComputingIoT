@@ -308,7 +308,7 @@ def command_send() -> None:
     name = port_name()
     print(f"\nPorta {name}.")
     print("Lo start training parte da qui, la pagina non serve.")
-    print("In attesa il LED respira verde. Mentre arrivano i dati lampeggia rosso.\n")
+    print("Il LED respira rosso (build USB). Mentre arrivano i dati lampeggia veloce.\n")
     with open_port(name) as port:
         count = len(files)
         for index, path in enumerate(files, start=1):
