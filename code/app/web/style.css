@@ -172,6 +172,11 @@ details.board[open] summary::after { transform:rotate(90deg); }
 .btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
 .btns button { min-height:42px; border-radius:12px; border:1px solid var(--line); background:var(--sunk); font-size:14px; font-weight:650; }
 #power { color:var(--danger); }
+/* downloads: the report of the engine and the raw 500 Hz log */
+.dl { margin-top:16px; }
+.dl .btns { margin-top:0; }
+.btns .btn { display:flex; align-items:center; justify-content:center; min-height:42px; padding:0 10px; border-radius:12px; border:1px solid var(--line); background:var(--sunk); color:var(--ink); font-size:14px; font-weight:650; text-align:center; text-decoration:none; }
+.btns .btn.off { opacity:.45; pointer-events:none; }
 a { color:var(--ice); }
 .foot { margin:12px 2px 0; color:var(--muted); font-size:12px; }
 
@@ -183,7 +188,8 @@ a { color:var(--ice); }
   .top, #banner { grid-column:1 / -1; }
   #hero { grid-column:1; grid-row:3; }
   #best { grid-column:1; grid-row:4; }
-  #board { grid-column:1; grid-row:5; }
+  #downloads { grid-column:1; grid-row:5; }
+  #board { grid-column:1; grid-row:6; }
   #metrics { grid-column:2; grid-row:3 / 7; min-width:0; }
   #metrics > .sec:first-child { margin-top:2px; }
   .big { font-size:64px; }

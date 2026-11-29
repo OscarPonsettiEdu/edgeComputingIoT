@@ -2,13 +2,14 @@
 """Preview the phone page on the computer, without flashing.
 
 It serves web/ as it is (index.html, style.css, app.js) and answers the board's
-requests (/status, /report, /events, /preview, the buttons). Edit a file in
+requests (/status, /report, /events, /preview, /report.json, the buttons). Edit a file in
 web/, reload the browser, see the change.
 
   python3 tools/web_preview.py                         sample report, results
   python3 tools/web_preview.py report.json             any full report: tools/reports/...
   python3 tools/web_preview.py --state training        ready, waiting, training, results
   python3 tools/web_preview.py --play 20               replays the training 20x faster
+  python3 tools/web_preview.py --raw                   a firmware flashed with raw
   python3 tools/web_preview.py --board 192.168.4.1     data from the real board
 
 Then open http://localhost:8000 (a narrow window for the phone layout, a
@@ -34,14 +35,16 @@ WEB = ROOT / "web"
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".js": "text/javascript; charset=utf-8", ".json": "application/json"}
 KINDS = (("p", "pauses"), ("s", "spins"), ("j", "jumps"), ("f", "falls"))
-API = ("/status", "/report", "/events", "/preview", "/start", "/new", "/stop", "/reboot", "/poweroff", "/raw")
+API = ("/status", "/report", "/events", "/preview", "/start", "/new", "/stop", "/reboot", "/poweroff", "/raw",
+       "/report.json")
 
 
 class Board:
     """The board's answers, built from one full report."""
 
-    def __init__(self, report: dict, state: str, play: float):
+    def __init__(self, report: dict, state: str, play: float, raw: bool = False):
         self.full = report
+        self.raw = raw
         self.state = state
         self.play = play
         self.t0 = time.time()
@@ -70,8 +73,9 @@ class Board:
         waiting = phase == "waiting"
         state = "training" if waiting else phase
         fed = int(self.clock() * 500) if state == "training" else 0
+        raw_bytes = 64 + int(self.clock() * 500) * 12 if self.raw and phase != "ready" else 0
         return (f"state={state}\nm4=1\nm7=1\nsensor=1\nusb=0\nlive=1\nflash=1\nwaiting={int(waiting)}\n"
-                f"fed={fed}\nraw=0\nraw_bytes=0\ntap_end=0\n")
+                f"fed={fed}\nraw={int(self.raw)}\nraw_bytes={raw_bytes}\nraw_note=\nsid=7\ntap_end=0\n")
 
     def summary(self) -> dict:
         if self.phase() == "ready":
@@ -135,6 +139,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/events":
                 start = int(self.path.split("from=")[1]) if "from=" in self.path else 0
                 return self.send(200, json.dumps(b.page(start)).encode(), "application/json")
+            if path == "/report.json":
+                return self.send(200, json.dumps(b.full, indent=2).encode(), "application/json")
             if path == "/preview":
                 return self.send(200, b"gx=0.12\ngy=-0.20\ngz=0.31\n", "text/plain")
             return self.send(404, b"not in the preview", "text/plain")
@@ -158,13 +164,14 @@ def main() -> None:
     parser.add_argument("--state", default="results", choices=("ready", "waiting", "training", "results", "interrupted"))
     parser.add_argument("--play", type=float, default=0, help="replay the training this many times faster")
     parser.add_argument("--board", help="address of the real board, e.g. 192.168.4.1")
+    parser.add_argument("--raw", action="store_true", help="the board keeps the raw log (the file is not served)")
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
     if args.board:
         Handler.remote = args.board if args.board.startswith("http") else "http://" + args.board
         print(f"Data from {Handler.remote}")
     else:
-        Handler.board = Board(json.loads(Path(args.report).read_text()), args.state, args.play)
+        Handler.board = Board(json.loads(Path(args.report).read_text()), args.state, args.play, args.raw)
         print(f"Report {args.report}, " + (f"replay {args.play:g}x" if args.play else f"state {args.state}"))
     print(f"Open http://localhost:{args.port}")
     ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()

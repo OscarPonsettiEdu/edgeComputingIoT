@@ -6,9 +6,14 @@ With no arguments it asks for a folder under log/, then a file.
 training on the board over USB, so the page is not needed.
 
   python3 tools/inject_real_data.py
-  python3 tools/inject_real_data.py flash usb
+  python3 tools/inject_real_data.py flash usb [raw]
   python3 tools/inject_real_data.py flash imu [raw]
   python3 tools/inject_real_data.py report [file]
+
+raw flashes a firmware that also keeps the raw log: every 500 Hz sample the
+engine gets, the same session.bin as code/logger, on the HITL build (usb) as
+on the ice (imu). The page then has two downloads, the report and the raw log.
+tools/check_raw.py checks a downloaded raw log against the log sent.
 """
 
 from __future__ import annotations
@@ -346,6 +351,7 @@ def command_flash(source: str, raw: bool) -> None:
         if raw:
             INI.write_text(original, encoding="utf-8")
     print("\nFatto. Rete IceSense, password icesense, pagina http://192.168.4.1")
+    print("Log grezzo " + ("acceso: la pagina scarica report e log grezzo." if raw else "spento: la pagina scarica solo il report."))
 
 
 def command_report(path: str | None) -> None:
@@ -360,9 +366,9 @@ def main() -> None:
         return
     command = args[0]
     if command == "flash":
-        if len(args) < 2 or len(args) > 3:
+        if len(args) < 2 or len(args) > 3 or (len(args) == 3 and args[2] != "raw"):
             raise SystemExit("uso: inject_real_data.py flash imu|usb [raw]")
-        command_flash(args[1], len(args) == 3 and args[2] == "raw")
+        command_flash(args[1], len(args) == 3)
     elif command == "send":
         command_send()
     elif command == "report":

@@ -129,20 +129,25 @@ int eventsJson(int from, char* dest, int cap) {
   return used;
 }
 
-// The whole report for the USB sender: the summary, then every stored event
-// grouped by kind, read back from flash.
-void printFullReport() {
+// The whole report: the summary, then every stored event grouped by kind,
+// read back from flash. The USB sender gets it after each training and the
+// page downloads it as report.json. Main thread only: the copy of the summary
+// is taken under the lock, so a slow Wi-Fi client never holds the train thread.
+char gFullJson[4096];
+
+void writeFullReport(Print& out) {
   gJsonMu.lock();
-  const size_t len = strlen(gJson);
-  Serial.print("REPORT\n");
-  Serial.write(reinterpret_cast<const uint8_t*>(gJson), len > 0 ? len - 1 : 0);
+  std::memcpy(gFullJson, gJson, sizeof(gFullJson));
   gJsonMu.unlock();
+  gFullJson[sizeof(gFullJson) - 1] = '\0';
+  const size_t len = strlen(gFullJson);
+  out.write(reinterpret_cast<const uint8_t*>(gFullJson), len > 0 ? len - 1 : 0);
   const char* names[4] = {"pauses", "spins", "jumps", "falls"};
   const int total = reportEvents();
   for (int kind = 1; kind <= 4; ++kind) {
-    Serial.print(",\"");
-    Serial.print(names[kind - 1]);
-    Serial.print("\":[");
+    out.print(",\"");
+    out.print(names[kind - 1]);
+    out.print("\":[");
     bool first = true;
     icesense::Event batch[8];
     for (int at = 0; at < total;) {
@@ -159,16 +164,22 @@ void printFullReport() {
           continue;
         }
         if (!first) {
-          Serial.print(",");
+          out.print(",");
         }
-        Serial.print(one);
+        out.print(one);
         first = false;
       }
       at += got;
     }
-    Serial.print("]");
+    out.print("]");
   }
-  Serial.print("}\nEND\n");
+  out.print("}");
+}
+
+void printFullReport() {
+  Serial.print("REPORT\n");
+  writeFullReport(Serial);
+  Serial.print("\nEND\n");
 }
 
 void refreshJson() {
@@ -254,10 +265,10 @@ bool feedSource() {
   if (read != write) {
     shareInvalidate(sampleRing(), static_cast<uint32_t>(kRingSamples * sizeof(RawSample)));
     while (read != write) {
-      const icesense::Sample sample = decode(sampleRing()[read % kRingSamples]);
-      gEngine.feed(sample);
+      const RawSample& raw = sampleRing()[read % kRingSamples];
+      gEngine.feed(decode(raw));
       storeEvents();
-      rawWrite(sample);
+      rawWrite(raw);
       ++read;
     }
     rememberRead(read);
@@ -357,9 +368,6 @@ void beginTraining() {
   // A new training starts a new event list: the old report always goes.
   reportErase();
   ++gSid;
-  if (!kSourceUsb) {
-    rawBegin();
-  }
   rememberRead(0);
   if (!reportSave(gEngine.report(), false, gSid)) {
     failStart("report was not created");
@@ -380,6 +388,9 @@ void beginTraining() {
   gSavedSpins = 0;
   gSavedJumps = 0;
   gError[0] = '\0';
+  // Both builds keep the raw log when it is on: every sample the engine gets.
+  pullM4();
+  rawBegin(kSourceUsb || !gM4 ? 0 : static_cast<uint8_t>(shareState()->whoami));
   publishLive();
   gState = kTraining;
 }
@@ -390,16 +401,15 @@ void closeTraining() {
   // stream that ends with 'E' still gets its (empty) report back.
   if (gEngine.sampleCount() == 0 && (gStopAsk || !kSourceUsb)) {
     post(kCmdStop);
+    rawDiscard();
     reportErase();
     std::memset(&gReport, 0, sizeof(gReport));
     gState = kReady;
     refreshJson();
     return;
   }
-  if (!kSourceUsb) {
-    pullM4();
-    rawEnd(gEngine.sampleCount(), gM4 ? shareState()->overflow : 0);
-  }
+  pullM4();
+  rawEnd(!kSourceUsb && gM4 ? shareState()->overflow : 0);
   reportSave(gReport, true, gSid);
   post(kCmdStop);
   gState = kResults;
@@ -505,14 +515,6 @@ void powerOff() {
   enterStandby();
 }
 
-int readRaw(uint32_t offset, uint8_t* dest, uint32_t cap) {
-  uint32_t got = 0;
-  if (!rawRead(offset, dest, cap, &got)) {
-    return -1;
-  }
-  return static_cast<int>(got);
-}
-
 bool prepareRaw() {
   return gState != kTraining && reportMounted();
 }
@@ -564,6 +566,8 @@ HttpSnapshot makeSnapshot() {
   snapshot.reportJson = gHttpJson;
   snapshot.raw = kRawLog;
   snapshot.rawBytes = rawBytes();
+  snapshot.rawNote = rawNote();
+  snapshot.sid = gSid;
   return snapshot;
 }
 
@@ -610,7 +614,8 @@ void setup() {
   refreshJson();
   httpSetHooks(askStart, askNewPage, powerOff);
   httpSetStop(askStop);
-  httpSetRaw(readRaw, prepareRaw);
+  httpSetRaw(rawStream, prepareRaw);
+  httpSetFull(writeFullReport);
   httpSetEvents(eventsJson);
   httpBegin();
   waitForM4();

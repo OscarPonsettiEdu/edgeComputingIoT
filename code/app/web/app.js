@@ -426,6 +426,29 @@ function movingBody(r) {
       : "<p class='note'>No pauses.</p>"));
 }
 
+// Two files: the report the engine made (summary and every event, JSON) and
+// the raw log, every 500 Hz sample the engine got, as code/logger writes it.
+// The raw log exists only in a firmware flashed with raw, and only once the
+// training is closed.
+function downloads(state) {
+  const waiting = state === "training" && snap.waiting === "1";
+  const reportOk = linkOk && (state === "results" || state === "interrupted" || (state === "training" && !waiting));
+  const rawOn = snap.raw === "1", rawBytes = N(snap.raw_bytes);
+  const rawOk = linkOk && rawOn && state !== "training" && rawBytes > 64;
+  $("dlReport").className = "btn" + (reportOk ? "" : " off");
+  $("dlRaw").className = "btn" + (rawOk ? "" : " off");
+  $("dlReport").setAttribute("aria-disabled", reportOk ? "false" : "true");
+  $("dlRaw").setAttribute("aria-disabled", rawOk ? "false" : "true");
+  let note = "";
+  if (!linkOk) note = "";
+  else if (!rawOn) note = "Raw log off in this firmware: flash it with raw to keep it.";
+  else if (state === "training") note = "The raw log is ready when the training ends.";
+  else if (rawBytes > 64) note = "Raw log " + (rawBytes / 1048576).toFixed(1) + " MB, " + mmss((rawBytes - 64) / 12 / 500) + " at 500 Hz.";
+  else note = "No raw log yet.";
+  if (rawOn && snap.raw_note) note += " " + snap.raw_note.charAt(0).toUpperCase() + snap.raw_note.slice(1) + ".";
+  $("dlNote").textContent = note;
+}
+
 function draw() {
   const state = linkOk ? snap.state || "ready" : "nolink";
   const elapsed = snap.fed ? Math.round(N(snap.fed) / 500) : 0;
@@ -435,7 +458,7 @@ function draw() {
   const m4 = snap.m4 === "1", m7 = snap.m7 === "1", imu = snap.sensor === "1";
   [["coreM4", m4], ["coreM7", m7], ["coreIMU", imu]].forEach(c => { $(c[0]).className = "chip " + (c[1] ? "on" : "off"); });
   $("boardSum").textContent = linkOk ? [m4 ? "M4 on" : "M4 off", m7 ? "M7 on" : "M7 off", imu ? "sensor ok" : "no sensor"].join(" · ") : "no link";
-  $("rawlog").hidden = snap.raw !== "1" || !(N(snap.raw_bytes) > 0);
+  downloads(state);
   if (state === "nolink") return;
   const key = state + "|" + (state === "training" ? elapsed + "|" + snap.waiting : "") + "|" + reportText + "|" + JSON.stringify(pick);
   if (key === drawn) return;

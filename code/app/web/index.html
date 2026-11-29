@@ -41,6 +41,13 @@
   <div id="hero"></div>
   <div id="best"></div>
   <div id="metrics"></div>
+  <section class="dl" id="downloads">
+    <div class="btns">
+      <a class="btn" id="dlReport" href="/report.json" download>Download report</a>
+      <a class="btn" id="dlRaw" href="/raw" download>Download raw log</a>
+    </div>
+    <p class="foot" id="dlNote"></p>
+  </section>
   <details class="card board" id="board">
     <summary>Board <span id="boardSum">–</span></summary>
     <div class="in">
@@ -58,7 +65,6 @@
         <button id="reboot" type="button">Reboot</button>
         <button id="power" type="button">Power off</button>
       </div>
-      <p class="foot"><a id="rawlog" hidden href="/raw">Download raw log</a></p>
     </div>
   </details>
 </main>

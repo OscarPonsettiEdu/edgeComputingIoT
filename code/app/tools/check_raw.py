@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Check a raw log downloaded from the board (firmware flashed with raw).
+
+1. Header. ICESLOG1, 64 bytes, 12-byte samples at 500 Hz, closed cleanly, no
+   M4 overflow, and as many samples as the file holds.
+2. With --source, the samples must be the log that was sent to the board,
+   byte for byte. inject_real_data.py starts at the first sample of the log;
+   stream_imu.py starts after the three toe taps: the start is found in the
+   log. A log at 1000 Hz is taken one sample in two, as the sender does.
+
+Without a file it downloads /raw from the board first, and the report too,
+into tools/raw/. The computer must be on the IceSense Wi-Fi.
+
+  python3 tools/check_raw.py --source "log/firstRealLog/session3/session7.bin"
+  python3 tools/check_raw.py icesense-3-raw.bin --source ...
+  python3 tools/check_raw.py icesense-3-raw.bin          header only (the ice)
+
+Exit code 1 when a check fails.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import struct
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from inject_real_data import LOGS, ROOT, SAMPLE, load_bin  # noqa: E402
+
+OUT = ROOT / "tools" / "raw"
+HEADER = struct.Struct("<8sHHHHHHHBBIII4I12s")
+RATE = 500
+
+
+def fetch(board: str, path: str) -> tuple[Path, float]:
+    url = (board if board.startswith("http") else "http://" + board) + path
+    started = time.perf_counter()
+    with urllib.request.urlopen(url, timeout=30) as res:
+        body = res.read()
+        disposition = res.headers.get("Content-Disposition", "")
+    seconds = time.perf_counter() - started
+    found = re.search(r'filename="([^"]+)"', disposition)
+    name = found.group(1) if found else Path(path).name or "download"
+    OUT.mkdir(parents=True, exist_ok=True)
+    dest = OUT / name
+    dest.write_bytes(body)
+    print(f"Scaricato {dest.relative_to(ROOT)}: {len(body)} byte in {seconds:.1f} s "
+          f"({len(body) / 1024 / max(seconds, 1e-3):.0f} KB/s)")
+    return dest, seconds
+
+
+def check_header(blob: bytes) -> tuple[list[str], int]:
+    problems = []
+    if len(blob) < 64:
+        return [f"file di {len(blob)} byte, manca l'header"], 0
+    (magic, header_bytes, sample_bytes, odr, gyro_fs, accel_fs, gyro_bw, accel_bw, whoami, clean,
+     t0, count, overflow, *rest) = HEADER.unpack_from(blob, 0)
+    body = len(blob) - 64
+    print(f"Header: odr {odr} Hz, gyro {gyro_fs} dps, accel {accel_fs} g, whoami 0x{whoami:02X}, "
+          f"clean_stop {clean}, campioni {count}, overflow {overflow}")
+    if magic != b"ICESLOG1":
+        problems.append(f"magic {magic!r} invece di ICESLOG1")
+    if header_bytes != 64 or sample_bytes != 12:
+        problems.append(f"header {header_bytes} e campione {sample_bytes} byte invece di 64 e 12")
+    if odr != RATE:
+        problems.append(f"frequenza {odr} Hz invece di {RATE}")
+    if clean != 1:
+        problems.append("clean_stop 0: il log non è stato chiuso (scheda spenta o errore di scrittura)")
+    if overflow != 0:
+        problems.append(f"{overflow} overflow dell'M4: mancano campioni")
+    if body % 12 != 0:
+        problems.append(f"{body % 12} byte in più dopo l'ultimo campione")
+    if count != body // 12:
+        problems.append(f"l'header dice {count} campioni, il file ne ha {body // 12}")
+    return problems, body // 12
+
+
+def check_source(blob: bytes, source: Path) -> list[str]:
+    sent = b"".join(SAMPLE.pack(*sample) for sample in load_bin(source))
+    got = blob[64:]
+    if not got:
+        return ["il log grezzo non ha campioni"]
+    probe = got[: 12 * 250]
+    start = -1
+    at = sent.find(probe)
+    while at >= 0:
+        if at % 12 == 0:
+            start = at
+            break
+        at = sent.find(probe, at + 1)
+    if start < 0:
+        return [f"i primi campioni non sono in {source.name}: non è il log inviato"]
+    n = len(got) // 12
+    print(f"Inizia al campione {start // 12} di {source.name} ({start / 12 / RATE:.2f} s), "
+          f"{n} campioni ({n / RATE:.1f} s)")
+    expected = sent[start : start + len(got)]
+    if got == expected:
+        return []
+    if len(expected) < len(got):
+        return [f"il log grezzo ha {(len(got) - len(expected)) // 12} campioni oltre la fine di {source.name}"]
+    first = next(i for i in range(0, len(got), 12) if got[i : i + 12] != expected[i : i + 12])
+    wrong = sum(1 for i in range(0, len(got), 12) if got[i : i + 12] != expected[i : i + 12])
+    return [f"{wrong} campioni diversi, il primo al {first // 12} ({first / 12 / RATE:.2f} s dall'inizio)"]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("file", nargs="?", help="raw log scaricato; senza, lo scarica dalla scheda")
+    parser.add_argument("--source", help="il log mandato alla scheda, per il confronto byte per byte")
+    parser.add_argument("--board", default="192.168.4.1", help="indirizzo della scheda")
+    args = parser.parse_args()
+    if args.file:
+        path = Path(args.file)
+    else:
+        path, _ = fetch(args.board, "/raw")
+        fetch(args.board, "/report.json")
+    blob = path.read_bytes()
+    problems, _ = check_header(blob)
+    if args.source:
+        source = Path(args.source)
+        if not source.is_file():
+            source = LOGS / args.source
+        problems += check_source(blob, source)
+    if problems:
+        for problem in problems:
+            print(f"  FAIL  {problem}")
+        return 1
+    print("Tutto come atteso.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

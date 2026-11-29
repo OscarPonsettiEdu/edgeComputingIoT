@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <cstring>
 
+#include "raw_log.h"
 #include "shared.h"
 
 namespace {
@@ -81,6 +82,10 @@ void consume(icesense::Engine& engine, icesense::TapDetector& taps) {
     }
     if (!gTaps) {
       engine.feed(sample);
+      // The raw log keeps the bytes as they came: a replay of it is this stream.
+      RawSample raw;
+      std::memcpy(&raw, gRaw + i * 12, sizeof(raw));
+      rawWrite(raw);
       if (gTapEnd && taps.feed(tap)) {
         gTaps = true;
         gCut = engine.sampleCount() - 1 - taps.sinceFirst() - icesense::TapDetector::kCutMargin;

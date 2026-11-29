@@ -45,7 +45,7 @@ static_assert(sizeof(RawSample) == kSampleBytes, "ICESLOG1 sample is 12 bytes");
 FILE* gFile = nullptr;
 IcesHeader gHeader = {};
 // The stdio buffer of the open file. Static: 32 KB do not fit a thread stack.
-uint8_t gIoBuf[32768];
+uint8_t gIoBuf[kRawLog ? 32768 : 1];
 uint32_t gSamples = 0;
 uint32_t gMaxSamples = 0;
 uint32_t gBytes = 0;

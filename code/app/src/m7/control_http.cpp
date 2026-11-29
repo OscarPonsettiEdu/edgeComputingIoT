@@ -14,8 +14,9 @@ VoidFn gStart = nullptr;
 VoidFn gNewer = nullptr;
 VoidFn gPower = nullptr;
 VoidFn gStop = nullptr;
-ReadFn gRead = nullptr;
+RawFn gRaw = nullptr;
 PrepareFn gPrepare = nullptr;
+FullFn gFull = nullptr;
 EventsFn gEvents = nullptr;
 char gEventsBody[8192];
 bool gReboot = false;
@@ -39,6 +40,55 @@ void sendText(WiFiClient& client, int code, const char* reason, const char* body
   const size_t length = strlen(body);
   sendHeaders(client, code, reason, "text/plain; charset=utf-8", length);
   client.write(reinterpret_cast<const uint8_t*>(body), length);
+}
+
+// Sends every byte, as the logger does: client.write can take only part of
+// a buffer, and dropping the rest would cut the file without a sign.
+bool writeAll(const uint8_t* data, size_t length, void* context) {
+  WiFiClient* client = static_cast<WiFiClient*>(context);
+  size_t left = length;
+  while (left > 0) {
+    const size_t wrote = client->write(data, left);
+    if (wrote == 0) {
+      return false;
+    }
+    data += wrote;
+    left -= wrote;
+  }
+  return true;
+}
+
+// The whole report goes out through Print, in small pieces.
+class ClientOut : public Print {
+ public:
+  explicit ClientOut(WiFiClient& client) : client_(client) {}
+  size_t write(uint8_t byte) override { return write(&byte, 1); }
+  size_t write(const uint8_t* data, size_t length) override {
+    if (failed_ || !writeAll(data, length, &client_)) {
+      failed_ = true;
+      return 0;
+    }
+    return length;
+  }
+
+ private:
+  WiFiClient& client_;
+  bool failed_ = false;
+};
+
+void sendAttachment(WiFiClient& client, const char* type, const char* name, uint32_t sid, long length) {
+  client.print("HTTP/1.1 200 OK\r\nContent-Type: ");
+  client.print(type);
+  client.print("\r\nContent-Disposition: attachment; filename=\"icesense-");
+  client.print(static_cast<unsigned long>(sid));
+  client.print(name);
+  client.print("\"\r\n");
+  if (length >= 0) {
+    client.print("Content-Length: ");
+    client.print(length);
+    client.print("\r\n");
+  }
+  client.print("Connection: close\r\nCache-Control: no-store\r\n\r\n");
 }
 
 void sendPage(WiFiClient& client) {
@@ -107,12 +157,13 @@ bool readRequestLine(WiFiClient& client, char* line, size_t length) {
 void statusText(const HttpSnapshot& snapshot, char* dest, size_t length) {
   snprintf(dest, length,
            "state=%s\nm4=%d\nm7=1\nsensor=%d\nusb=%d\nlive=%d\nflash=%d\nwhoami=%u\noverflow=%lu\nfed=%lu\nerror=%s\n"
-           "raw=%d\nraw_bytes=%lu\nwaiting=%d\ntap_end=%d\n",
+           "raw=%d\nraw_bytes=%lu\nraw_note=%s\nsid=%lu\nwaiting=%d\ntap_end=%d\n",
            snapshot.state != nullptr ? snapshot.state : "ready", snapshot.m4 ? 1 : 0,
            snapshot.sensor ? 1 : 0, snapshot.usb ? 1 : 0, snapshot.live ? 1 : 0, snapshot.flash ? 1 : 0, snapshot.whoami,
            static_cast<unsigned long>(snapshot.overflow), static_cast<unsigned long>(snapshot.fed),
            snapshot.error != nullptr ? snapshot.error : "", snapshot.raw ? 1 : 0,
-           static_cast<unsigned long>(snapshot.rawBytes), snapshot.waiting ? 1 : 0, snapshot.tapEnd ? 1 : 0);
+           static_cast<unsigned long>(snapshot.rawBytes), snapshot.rawNote != nullptr ? snapshot.rawNote : "",
+           static_cast<unsigned long>(snapshot.sid), snapshot.waiting ? 1 : 0, snapshot.tapEnd ? 1 : 0);
 }
 
 void previewText(const HttpSnapshot& snapshot, char* dest, size_t length) {
@@ -135,10 +186,12 @@ void httpSetStop(VoidFn stopFn) { gStop = stopFn; }
 
 void httpSetEvents(EventsFn eventsFn) { gEvents = eventsFn; }
 
-void httpSetRaw(ReadFn readFn, PrepareFn prepareFn) {
-  gRead = readFn;
+void httpSetRaw(RawFn rawFn, PrepareFn prepareFn) {
+  gRaw = rawFn;
   gPrepare = prepareFn;
 }
+
+void httpSetFull(FullFn fullFn) { gFull = fullFn; }
 
 bool httpConsumeReboot() {
   if (!gReboot) {
@@ -232,25 +285,28 @@ bool httpPoll(const HttpSnapshot& snapshot) {
     sendText(client, 200, "OK", "powering off");
     gPowerAsked = true;
   } else if (strcmp(target, "/raw") == 0 && get) {
-    if (!snapshot.raw || snapshot.rawBytes == 0 || gRead == nullptr) {
-      sendText(client, 409, "Conflict", "raw log is off");
+    if (!snapshot.raw || gRaw == nullptr) {
+      sendText(client, 409, "Conflict", "raw log is off: flash with raw");
+    } else if (strcmp(snapshot.state, "training") == 0) {
+      sendText(client, 409, "Conflict", "the raw log is ready when the training ends");
+    } else if (snapshot.rawBytes <= 64) {
+      sendText(client, 409, "Conflict", "no raw log yet");
     } else if (gPrepare != nullptr && !gPrepare()) {
       sendText(client, 409, "Conflict", "raw log is not mounted");
     } else {
-      client.print("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n");
-      client.print("Content-Disposition: attachment; filename=\"session.bin\"\r\nContent-Length: ");
-      client.print(snapshot.rawBytes);
-      client.print("\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n");
-      uint8_t chunk[512];
-      uint32_t offset = 0;
-      while (offset < snapshot.rawBytes) {
-        const int got = gRead(offset, chunk, sizeof(chunk));
-        if (got <= 0) {
-          break;
-        }
-        client.write(chunk, static_cast<size_t>(got));
-        offset += static_cast<uint32_t>(got);
-      }
+      sendAttachment(client, "application/octet-stream", "-raw.bin", snapshot.sid,
+                     static_cast<long>(snapshot.rawBytes));
+      gRaw(writeAll, &client);
+    }
+  } else if (strcmp(target, "/report.json") == 0 && get) {
+    if (gFull == nullptr) {
+      sendText(client, 409, "Conflict", "no report");
+    } else {
+      // The length is not known before the events are read from flash: the
+      // file ends when the connection closes.
+      sendAttachment(client, "application/json", "-report.json", snapshot.sid, -1);
+      ClientOut out(client);
+      gFull(out);
     }
   } else {
     sendText(client, 404, "Not Found", "not found");

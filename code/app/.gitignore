@@ -4,3 +4,6 @@
 
 # Reports written by tools/inject_real_data.py, one set per machine
 tools/reports/
+
+# Raw logs downloaded by tools/check_raw.py
+tools/raw/
