@@ -22,3 +22,5 @@ int reportEvents();
 int reportReadEvents(int from, icesense::Event* out, int max);
 // A new training: removes the report, its events and the raw log.
 bool reportErase();
+// Free bytes on the partition, for the raw log. False when not mounted.
+bool reportFreeBytes(uint64_t& freeBytes);

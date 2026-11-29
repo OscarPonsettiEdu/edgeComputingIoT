@@ -1,15 +1,26 @@
 #include "raw_log.h"
 
+#include <Arduino.h>
 #include <cstring>
 #include <stdio.h>
 
-#include "shared.h"
+#include "report_store.h"
 
 namespace {
 
 constexpr const char* kPath = "/user/session.bin";
 constexpr const char* kHeaderPath = "/user/session.hdr";
+constexpr uint32_t kHeaderBytes = 64;
+constexpr uint32_t kSampleBytes = 12;
+// Left free for the report: its summary is rewritten every 10 s and its
+// events are appended, so the raw log must never fill the partition.
+constexpr uint64_t kReserveBytes = 256 * 1024;
+constexpr uint32_t kSyncMs = 2000;
 
+// Same layout as code/logger/src/session_log.h. Offsets: magic 0,
+// header_bytes 8, sample_bytes 10, odr 12, gyro_fs 14, accel_fs 16,
+// gyro_bw 18, accel_bw 20, whoami 22, clean_stop 23, t0_ms 24,
+// sample_count 28, overflow_count 32, hole_index[4] 36, reserved 52.
 struct __attribute__((packed)) IcesHeader {
   char magic[8];
   uint16_t header_bytes;
@@ -28,51 +39,159 @@ struct __attribute__((packed)) IcesHeader {
   uint8_t reserved[12];
 };
 
-static_assert(sizeof(IcesHeader) == 64, "ICESLOG1 header is 64 bytes");
+static_assert(sizeof(IcesHeader) == kHeaderBytes, "ICESLOG1 header is 64 bytes");
+static_assert(sizeof(RawSample) == kSampleBytes, "ICESLOG1 sample is 12 bytes");
 
 FILE* gFile = nullptr;
+IcesHeader gHeader = {};
+// The stdio buffer of the open file. Static: 32 KB do not fit a thread stack.
+uint8_t gIoBuf[32768];
 uint32_t gSamples = 0;
+uint32_t gMaxSamples = 0;
 uint32_t gBytes = 0;
+uint32_t gSyncAt = 0;
+bool gFailed = false;
+const char* gNote = "";
 
-int16_t code(float value, float lsb) {
-  int coded = static_cast<int>(value * lsb);
-  if (coded > 32767) {
-    coded = 32767;
+void fillHeader(uint8_t whoami) {
+  memset(&gHeader, 0, sizeof(gHeader));
+  memcpy(gHeader.magic, "ICESLOG1", 8);
+  gHeader.header_bytes = kHeaderBytes;
+  gHeader.sample_bytes = kSampleBytes;
+  gHeader.odr_hz = 500;
+  gHeader.gyro_fs_dps = 2000;
+  gHeader.accel_fs_g = 16;
+  gHeader.gyro_bw_hz = 176;
+  gHeader.accel_bw_hz = 218;
+  gHeader.whoami = whoami;
+  gHeader.t0_ms = millis();
+  for (int i = 0; i < 4; ++i) {
+    gHeader.hole_index[i] = 0xFFFFFFFFu;
   }
-  if (coded < -32768) {
-    coded = -32768;
+}
+
+bool readHeader(IcesHeader& out) {
+  FILE* file = fopen(kHeaderPath, "rb");
+  if (file == nullptr) {
+    return false;
   }
-  return static_cast<int16_t>(coded);
+  const bool ok = fread(&out, 1, sizeof(out), file) == sizeof(out) && memcmp(out.magic, "ICESLOG1", 8) == 0;
+  fclose(file);
+  return ok;
+}
+
+bool writeHeader() {
+  FILE* file = fopen(kHeaderPath, "wb");
+  if (file == nullptr) {
+    return false;
+  }
+  bool ok = fwrite(&gHeader, 1, sizeof(gHeader), file) == sizeof(gHeader);
+  ok = fflush(file) == 0 && ok;
+  ok = fclose(file) == 0 && ok;
+  if (!ok) {
+    remove(kHeaderPath);
+  }
+  return ok;
+}
+
+// The file stays as it is: what was written before the error is kept.
+void stopWriting(const char* note) {
+  gFailed = true;
+  gNote = note;
+  if (gFile != nullptr) {
+    fclose(gFile);
+    gFile = nullptr;
+  }
 }
 
 }  // namespace
 
-void rawBegin() {
-  if (!kRawLog) {
-    return;
-  }
+bool rawBegin(uint8_t whoami) {
   gSamples = 0;
   gBytes = 0;
-  gFile = fopen(kPath, "wb");
-  if (gFile == nullptr) {
-    return;
+  gFailed = false;
+  gNote = "";
+  if (!kRawLog) {
+    return false;
   }
-  uint8_t blank[64] = {};
-  fwrite(blank, 1, sizeof(blank), gFile);
+  if (gFile != nullptr) {
+    fclose(gFile);
+    gFile = nullptr;
+  }
+  uint64_t freeBytes = 0;
+  if (!reportFreeBytes(freeBytes) || freeBytes < kReserveBytes + sizeof(gIoBuf)) {
+    gNote = "no room on the flash";
+    return false;
+  }
+  const uint64_t room = (freeBytes - kReserveBytes - kHeaderBytes) / kSampleBytes;
+  gMaxSamples = room > 0xFFFFFFFFull ? 0xFFFFFFFFu : static_cast<uint32_t>(room);
+  remove(kHeaderPath);
+  gFile = fopen(kPath, "w+b");
+  if (gFile == nullptr) {
+    gNote = "raw log did not open";
+    return false;
+  }
+  setvbuf(gFile, reinterpret_cast<char*>(gIoBuf), _IOFBF, sizeof(gIoBuf));
+  fillHeader(whoami);
+  uint8_t blank[kHeaderBytes] = {};
+  if (fwrite(blank, 1, sizeof(blank), gFile) != sizeof(blank)) {
+    fclose(gFile);
+    gFile = nullptr;
+    remove(kPath);
+    gNote = "raw log did not open";
+    return false;
+  }
+  gBytes = kHeaderBytes;
+  gSyncAt = millis();
+  return true;
 }
 
-void rawWrite(const icesense::Sample& sample) {
+void rawWrite(const RawSample& sample) {
   if (!kRawLog || gFile == nullptr) {
     return;
   }
-  int16_t frame[6] = {code(sample.ax, 2048.f),     code(sample.ay, 2048.f),
-                      code(sample.az, 2048.f),     code(sample.gx, 16.384f),
-                      code(sample.gy, 16.384f),    code(sample.gz, 16.384f)};
-  fwrite(frame, sizeof(frame), 1, gFile);
+  if (gSamples >= gMaxSamples) {
+    stopWriting("raw log full, the report goes on");
+    return;
+  }
+  if (fwrite(&sample, kSampleBytes, 1, gFile) != 1) {
+    stopWriting("raw log write failed");
+    return;
+  }
   ++gSamples;
+  gBytes = kHeaderBytes + gSamples * kSampleBytes;
+  if (millis() - gSyncAt >= kSyncMs) {
+    if (fflush(gFile) != 0) {
+      stopWriting("raw log write failed");
+      return;
+    }
+    gSyncAt = millis();
+  }
 }
 
-void rawEnd(uint32_t samples, uint32_t overflow) {
+void rawEnd(uint32_t overflow) {
+  if (!kRawLog) {
+    return;
+  }
+  bool clean = !gFailed;
+  if (gFile != nullptr) {
+    clean = fflush(gFile) == 0 && clean;
+    clean = fclose(gFile) == 0 && clean;
+    gFile = nullptr;
+  } else if (!gFailed) {
+    // rawBegin did not start a file: nothing to close.
+    return;
+  }
+  gHeader.sample_count = gSamples;
+  gHeader.overflow_count = overflow;
+  gHeader.clean_stop = clean ? 1 : 0;
+  gBytes = kHeaderBytes + gSamples * kSampleBytes;
+  if (!writeHeader() && gNote[0] == '\0') {
+    gNote = "raw log header not written";
+  }
+}
+
+void rawDiscard() {
   if (!kRawLog) {
     return;
   }
@@ -80,30 +199,14 @@ void rawEnd(uint32_t samples, uint32_t overflow) {
     fclose(gFile);
     gFile = nullptr;
   }
-  IcesHeader header = {};
-  memcpy(header.magic, "ICESLOG1", 8);
-  header.header_bytes = 64;
-  header.sample_bytes = 12;
-  header.odr_hz = 500;
-  header.gyro_fs_dps = 2000;
-  header.accel_fs_g = 16;
-  header.gyro_bw_hz = 176;
-  header.accel_bw_hz = 218;
-  header.clean_stop = 1;
-  header.sample_count = samples == 0 ? gSamples : samples;
-  header.overflow_count = overflow;
-  gBytes = 64u + header.sample_count * 12u;
-  for (int i = 0; i < 4; ++i) {
-    header.hole_index[i] = 0xFFFFFFFFu;
-  }
-  FILE* sidecar = fopen(kHeaderPath, "wb");
-  if (sidecar != nullptr) {
-    fwrite(&header, sizeof(header), 1, sidecar);
-    fclose(sidecar);
-  }
+  remove(kPath);
+  remove(kHeaderPath);
+  gSamples = 0;
+  gBytes = 0;
 }
 
 void rawNoteSize() {
+  gBytes = 0;
   if (!kRawLog) {
     return;
   }
@@ -113,8 +216,10 @@ void rawNoteSize() {
   }
   if (fseek(file, 0, SEEK_END) == 0) {
     const long size = ftell(file);
-    if (size > 0) {
-      gBytes = static_cast<uint32_t>(size);
+    // Whole samples only: a power loss can cut the last one.
+    if (size >= static_cast<long>(kHeaderBytes)) {
+      const uint32_t samples = (static_cast<uint32_t>(size) - kHeaderBytes) / kSampleBytes;
+      gBytes = kHeaderBytes + samples * kSampleBytes;
     }
   }
   fclose(file);
@@ -122,36 +227,42 @@ void rawNoteSize() {
 
 uint32_t rawBytes() { return kRawLog ? gBytes : 0; }
 
-bool rawRead(uint32_t offset, uint8_t* dest, uint32_t length, uint32_t* got) {
-  *got = 0;
-  if (!kRawLog) {
+const char* rawNote() { return gNote; }
+
+bool rawStream(RawSink sink, void* context) {
+  if (!kRawLog || gFile != nullptr || sink == nullptr || gBytes < kHeaderBytes) {
     return false;
   }
-  if (offset < 64) {
-    FILE* sidecar = fopen(kHeaderPath, "rb");
-    if (sidecar == nullptr) {
-      return false;
+  FILE* input = fopen(kPath, "rb");
+  if (input == nullptr) {
+    return false;
+  }
+  IcesHeader header = {};
+  const uint32_t samples = (gBytes - kHeaderBytes) / kSampleBytes;
+  if (!readHeader(header)) {
+    // Cut by a power loss: the header file was never written.
+    fillHeader(0);
+    header = gHeader;
+    header.clean_stop = 0;
+  }
+  header.sample_count = samples;
+  uint8_t chunk[1024];
+  bool ok = true;
+  uint32_t offset = 0;
+  while (ok && offset < gBytes) {
+    const uint32_t want = gBytes - offset < sizeof(chunk) ? gBytes - offset : sizeof(chunk);
+    const size_t got = fread(chunk, 1, want, input);
+    if (got == 0) {
+      break;
     }
-    uint8_t header[64];
-    const bool ok = fread(header, 1, 64, sidecar) == 64;
-    fclose(sidecar);
-    if (!ok) {
-      return false;
+    if (offset < kHeaderBytes) {
+      const uint32_t end = offset + got < kHeaderBytes ? offset + static_cast<uint32_t>(got) : kHeaderBytes;
+      memcpy(chunk, reinterpret_cast<const uint8_t*>(&header) + offset, end - offset);
     }
-    const uint32_t n = length < 64 - offset ? length : 64 - offset;
-    memcpy(dest, header + offset, n);
-    *got = n;
-    return true;
+    ok = sink(chunk, got, context);
+    offset += static_cast<uint32_t>(got);
   }
-  FILE* file = fopen(kPath, "rb");
-  if (file == nullptr) {
-    return false;
-  }
-  if (fseek(file, static_cast<long>(offset), SEEK_SET) != 0) {
-    fclose(file);
-    return false;
-  }
-  *got = static_cast<uint32_t>(fread(dest, 1, length, file));
-  fclose(file);
-  return true;
+  const bool erred = ferror(input) != 0;
+  fclose(input);
+  return ok && !erred && offset == gBytes;
 }

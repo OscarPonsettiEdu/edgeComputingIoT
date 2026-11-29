@@ -318,3 +318,17 @@ bool reportErase() {
   gLock.unlock();
   return true;
 }
+
+bool reportFreeBytes(uint64_t& freeBytes) {
+  freeBytes = 0;
+  if (!gMounted || gFs == nullptr) {
+    return false;
+  }
+  struct statvfs stats = {};
+  if (gFs->statvfs("/", &stats) != 0 || stats.f_bsize == 0) {
+    return false;
+  }
+  const uint64_t unit = stats.f_frsize != 0 ? stats.f_frsize : stats.f_bsize;
+  freeBytes = static_cast<uint64_t>(stats.f_bavail) * unit;
+  return true;
+}
