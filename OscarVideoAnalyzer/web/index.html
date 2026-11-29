@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oscar Video Analyzer</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<!-- ============================================================ home -->
+<section class="screen" id="home">
+  <div class="hero">
+    <img src="/logo.svg" alt="">
+    <h1>Oscar <span>Video Analyzer</span></h1>
+    <p>From a skating video to a reviewed session recap.</p>
+    <button class="primary big" id="chooseBtn">Choose a video…</button>
+    <div class="pathrow">
+      <input type="text" id="pathInput" placeholder="…or paste the path of a video and press Enter">
+      <button id="pathBtn">Open</button>
+    </div>
+    <div class="err" id="homeErr"></div>
+  </div>
+  <div class="recent" id="recentBox">
+    <h3>Recent videos</h3>
+    <div id="recent"></div>
+  </div>
+</section>
+
+<!-- ============================================================ pick skater -->
+<section class="screen col" id="pick">
+  <header>
+    <a class="brand" href="#" data-home><img src="/logo.svg" alt=""><b>Oscar</b><span>Video Analyzer</span></a>
+    <span class="vname" id="pickName"></span>
+    <span class="sp"></span>
+    <button data-home>← Videos</button>
+  </header>
+  <div class="pickbody">
+    <div class="stage">
+      <div class="vbox"><video id="pv" preload="auto" playsinline muted></video><canvas id="pickOverlay"></canvas></div>
+      <div class="bar">
+        <button id="pvPlay">▶︎</button>
+        <input type="range" id="pvRange" min="0" max="1000" value="0" step="1">
+        <span id="pvClock" class="dim">0:00</span>
+      </div>
+    </div>
+    <div class="side">
+      <h2>Who is the skater?</h2>
+      <ol class="steps">
+        <li><b>Move the slider</b> to a moment where the skater is clearly visible.</li>
+        <li><b>Click on her</b> in the video. A green box shows who was picked.</li>
+        <li><b>Start the analysis.</b> It runs on this Mac and takes about 2 minutes per minute of video.</li>
+      </ol>
+      <div id="pickMsg" class="dim"></div>
+      <button class="primary big" id="startBtn" disabled>Start analysis</button>
+      <button id="autoBtn">Skip: pick the skater automatically</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ analyzing -->
+<section class="screen col" id="analyzing">
+  <header>
+    <a class="brand" href="#" data-home><img src="/logo.svg" alt=""><b>Oscar</b><span>Video Analyzer</span></a>
+    <span class="vname" id="anaName"></span>
+  </header>
+  <div class="center">
+    <div id="anaPct">0%</div>
+    <div class="progress"><div id="anaBar"></div></div>
+    <div id="anaMsg" class="dim">Starting…</div>
+    <div id="anaEta" class="dim"></div>
+    <div class="err" id="anaErr"></div>
+    <button id="cancelBtn">Cancel</button>
+  </div>
+</section>
+
+<!-- ============================================================ review -->
+<section class="screen col" id="review">
+  <header>
+    <a class="brand" href="#" data-home><img src="/logo.svg" alt=""><b>Oscar</b><span>Video Analyzer</span></a>
+    <span class="vname" id="revName"></span>
+    <span class="sp"></span>
+    <span class="dim" id="progress"></span>
+    <span class="dim" id="saved"></span>
+    <div class="exportwrap">
+      <button class="primary" id="exportBtn">⤓ Export analysis</button>
+      <button id="exportJson" title="Export the same analysis as JSON">JSON</button>
+    </div>
+    <button data-home>← Videos</button>
+  </header>
+  <div class="rbody">
+    <div class="rleft">
+      <div class="vbox"><video id="v" preload="auto" playsinline></video></div>
+      <div class="bar">
+        <button id="play">▶︎</button>
+        <button data-step="-10">−10 frames</button><button data-step="-1">−1</button>
+        <button data-step="1">+1</button><button data-step="10">+10 frames</button>
+        <span id="clock">0:00.000 · frame 0</span>
+        <span class="sp"></span>
+        <span class="dim">Speed</span>
+        <button data-rate="0.1">0.1×</button><button data-rate="0.25">0.25×</button>
+        <button data-rate="0.5" class="on">0.5×</button><button data-rate="1">1×</button>
+        <button id="loopBtn">Loop</button>
+        <button id="zoomBtn">Zoom 1×</button>
+      </div>
+      <canvas class="tl" id="zoomStrip"></canvas>
+      <canvas class="tl" id="timeline"></canvas>
+      <div class="keys">
+        <div>
+          <h4>Move</h4>
+          <div class="k"><span class="keyset"><kbd>↑</kbd><kbd>↓</kbd></span>previous / next point</div>
+          <div class="k"><span class="keyset"><kbd>Space</kbd></span>play / pause</div>
+          <div class="k"><span class="keyset"><kbd>←</kbd><kbd>→</kbd></span>one frame back / forward</div>
+          <div class="k"><span class="keyset"><kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd></span>ten frames</div>
+        </div>
+        <div>
+          <h4>Review</h4>
+          <div class="k"><span class="keyset"><kbd>Y</kbd> <kbd>N</kbd></span>real / not real</div>
+          <div class="k"><span class="keyset"><kbd>S</kbd></span>takeoff (spin: start)</div>
+          <div class="k"><span class="keyset"><kbd>D</kbd></span>landing (spin: end)</div>
+          <div class="k"><span class="keyset"><kbd>A</kbd></span>add a missed point here</div>
+          <div class="k"><span class="keyset">drag a block</span>edges resize, middle moves</div>
+        </div>
+        <div>
+          <h4>View</h4>
+          <div class="k"><span class="keyset"><kbd>R</kbd></span>replay the point</div>
+          <div class="k"><span class="keyset"><kbd>Z</kbd> or click</span>zoom on the video</div>
+          <div class="k"><span class="keyset"><kbd>L</kbd></span>loop the point</div>
+          <div class="k"><span class="keyset"><kbd>+</kbd><kbd>−</kbd> or pinch</span>zoom the strip</div>
+          <div class="k"><span class="keyset">drag / scroll</span>on the timelines to scrub</div>
+        </div>
+      </div>
+    </div>
+    <div class="rright">
+      <div class="cur">
+        <h2 id="title">—</h2>
+        <div class="dim" id="info"></div>
+        <div class="hint" id="hint"></div>
+        <div class="yn">
+          <button class="y" id="bYes">✓ Real <kbd>Y</kbd></button>
+          <button class="n" id="bNo">✕ Not real <kbd>N</kbd></button>
+        </div>
+        <div>
+          <div class="lbl">Element</div>
+          <select id="element">
+            <option value="">— choose —</option>
+            <optgroup label="Jumps"><option>Loop</option><option>Toe loop</option><option>Waltz</option><option>Salchow</option></optgroup>
+            <optgroup label="Spins"><option>Upright spin</option><option>Sit spin</option></optgroup>
+            <optgroup label="Other"><option>Fall</option><option>Pause</option><option>Toe taps</option><option>Strides</option><option>Other</option></optgroup>
+          </select>
+        </div>
+        <div class="mark">
+          <div><div class="lbl" id="lStart">Takeoff</div><div class="val" id="vStart">—</div></div>
+          <button id="bStart">Here <kbd>S</kbd></button><button id="gStart">Go</button>
+        </div>
+        <div class="mark">
+          <div><div class="lbl" id="lEnd">Landing</div><div class="val" id="vEnd">—</div></div>
+          <button id="bEnd">Here <kbd>D</kbd></button><button id="gEnd">Go</button>
+        </div>
+        <div id="revsRow"><div class="lbl">Revolutions (counted on the video)</div><input type="number" id="revs" min="0" step="0.5"></div>
+        <div class="measure" id="measure"></div>
+        <div><div class="lbl">Note</div><textarea id="note" placeholder="step-out, two-footed landing, wide spin…"></textarea></div>
+        <div class="bar"><button id="bAdd">+ Add point here <kbd>A</kbd></button><span class="sp"></span><button id="bDel">Delete point</button></div>
+      </div>
+      <div class="listhead"><span class="dim" id="count"></span><span class="sp"></span>
+        <label class="dim"><input type="checkbox" id="onlyPending"> only to review</label></div>
+      <div id="list"></div>
+    </div>
+  </div>
+</section>
+
+<div id="toast"></div>
+<script src="/app.js"></script>
+</body>
+</html>
