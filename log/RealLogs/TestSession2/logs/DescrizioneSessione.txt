@@ -1,0 +1,48 @@
+sessione 1 
+
+caduta missata
+
+sessione 2 
+
+fatto salto 
+
+session 3
+
+caduta no 
+salcow falso
+
+salchow falso rilevato
+
+session 4
+
+mossa del granchio solo log
+
+session 5 
+falso waltz 
+
+
+session 6 finale corretto
+
+primo loop missato da video 
+
+1 toe loop extra la prima volta
+flip nascosto come loop 
+flip nascosto come waltz
+
+trottola larga presa per sbaglio come seduta ne facciamo un altra
+anche la seconda volta falsa seduta
+10.40 video 
+
+trottola iniziata da seduta e finita in piedi (rilevata come in piedi)
+
+trottola inpiedi e toe loop non rilevato toe loop riproviamo
+dinuovo ma con caduta non rilevata 
+
+
+
+
+
+
+
+
+
