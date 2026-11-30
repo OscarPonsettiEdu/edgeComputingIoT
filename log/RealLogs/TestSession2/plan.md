@@ -14,30 +14,30 @@
 
 Chi filma dice ad alta voce, vicino al telefono, il nome di ogni elemento prima che lo faccia. Qualche secondo di filo tra uno e l'altro.
 
-- [ ] Start training
-- [ ] Ferma: tre colpi di punta
-- [ ] 15 s ferma
-- [ ] 10 s di filo su due piedi, senza spinte
-- [ ] 6 s ferma
-- [ ] 10 spinte lente, contando ad alta voce quelle del sinistro
-- [ ] 10 spinte normali, contate uguale
-- [ ] 10 spinte veloci, contate uguale
-- [ ] Girare in tondo verso destra con i passi incrociati: a ogni passo il piede sinistro scavalca il destro e si appoggia davanti. 8 passi, contati ad alta voce
-- [ ] Stop su due piedi, 3 s ferma
-- [ ] 4 loop
-- [ ] 4 toe loop
-- [ ] 1 waltz
-- [ ] 1 salchow
-- [ ] 2 flip
-- [ ] 1 waltz + loop
-- [ ] 1 waltz + loop + loop, se le viene
-- [ ] 1 trottola in piedi stretta
-- [ ] 2 trottole in piedi larghe, piede libero in fuori
-- [ ] 1 trottola seduta
-- [ ] 1 trottola in piedi e, appena esce, un toe loop
-- [ ] 10 spinte normali, contate come prima
-- [ ] 3 toe stop dal filo
-- [ ] 6 passi sulle punte
+- [x] Start training
+- [x] Ferma: tre colpi di punta
+- [x] 15 s ferma
+- [x] 10 s di filo su due piedi, senza spinte
+- [x] 6 s ferma
+- [x] 10 spinte lente, contando ad alta voce quelle del sinistro
+- [x] 10 spinte normali, contate uguale
+- [x] 10 spinte veloci, contate uguale
+- [x] Girare in tondo verso destra con i passi incrociati: a ogni passo il piede sinistro scavalca il destro e si appoggia davanti. 8 passi, contati ad alta voce
+- [x] Stop su due piedi, 3 s ferma
+- [x] 4 loop
+- [x] 4 toe loop
+- [x] 1 waltz
+- [x] 1 salchow
+- [x] 2 flip
+- [x] 1 waltz + loop
+- [x] 1 waltz + loop + loop, se le viene
+- [x] 1 trottola in piedi stretta
+- [x] 2 trottole in piedi larghe, piede libero in fuori
+- [x] 1 trottola seduta
+- [x] 1 trottola in piedi e, appena esce, un toe loop
+- [x] 10 spinte normali, contate come prima
+- [x] 3 toe stop dal filo
+- [x] 6 passi sulle punte
 - [ ] Ferma 3 s, tre colpi di punta. Non premere Stop
 - [x] Se non chiude: Stop sulla pagina
 - [x] Annotare l'ora di fine. Se la pagina perde la connessione o la scheda si spegne, annotare quando
