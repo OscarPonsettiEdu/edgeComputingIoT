@@ -65,7 +65,7 @@ cmake-build-*/
 *.elf
 *.bin
 # Raw IMU recordings. The rule above is for firmware images.
-!log/firstRealLog/**/*.bin
+!log/**/*.bin
 *.hex
 *.map
 *.o
@@ -73,6 +73,7 @@ cmake-build-*/
 
 # Logs and test output
 *.log
+*.crdownload
 .output/
 TestResults.xml
 
