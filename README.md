@@ -66,6 +66,6 @@ or double-click `run.command` in the Finder. The first start installs what it ne
 1. **Choose a video**, from the Finder or by pasting its path.
 2. **Click the skater** and start the analysis, about 2 minutes per minute of video.
 3. **Review**: `↑` `↓` move between points, `Y` / `N` real or not, `S` / `D` takeoff and landing, `A` adds a missed point. Drag the edges of a block to resize it, its middle to move it.
-4. **Export analysis** saves the recap as TXT or JSON, also next to the video.
+4. **Export analysis** saves the recap as TXT or JSON, also in `OscarVideoAnalyzer/videos/`.
 
 More in `OscarVideoAnalyzer/README.md`.

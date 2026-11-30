@@ -4,9 +4,11 @@ Start it with run.command (double click) or `.venv/bin/python app.py`. Everythin
 else happens in the browser page it opens: choose the video, click the skater,
 wait for the analysis, review the points, export.
 
-The work for a video goes in a folder next to it, <video name>.oscar/:
-skater.json, pose.npz, events.json, review.json and the exports.
+The work for a video goes in videos/<video name>.oscar/, next to this file:
+skater.json, pose.npz, events.json, review.json, the exports, and realtime.mp4
+for a slow-motion video. The videos themselves stay where they are.
 """
+import hashlib
 import json
 import os
 import re
@@ -26,6 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 WEB = os.path.join(HERE, "web")
 HOME = os.path.join(os.path.expanduser("~"), ".oscar_video_analyzer")
+VIDEOS = os.path.join(HERE, "videos")
 RECENT = os.path.join(HOME, "recent.json")
 ANALYSIS_FPS = 30.0
 
@@ -35,7 +38,8 @@ OTHER = ["Fall", "Pause", "Toe taps", "Strides", "Other"]
 G = 9.81
 
 lock = threading.RLock()
-CUR = {"video": None, "work": None, "info": None}
+# source: the file the user opened; video: the file played and analysed (the real-time copy of a slow-motion video)
+CUR = {"source": None, "video": None, "work": None, "info": None}
 JOB = {"stage": "idle", "progress": 0.0, "eta": 0.0, "msg": "", "error": "", "video": None, "cancel": False}
 PICK = {}
 
@@ -58,18 +62,21 @@ def save_json(path, data):
 
 
 def workdir(video):
+    """videos/<stem>.oscar/. Two videos with the same name from different folders get
+    <stem>-<hash>.oscar for the second. A work folder an older version left next to the
+    video is moved here, so its analysis and review are kept."""
     stem = os.path.splitext(os.path.basename(video))[0]
-    d = os.path.join(os.path.dirname(video), stem + ".oscar")
-    try:
-        os.makedirs(d, exist_ok=True)
-        probe = os.path.join(d, ".w")
-        open(probe, "w").close()
-        os.remove(probe)
-        return d
-    except OSError:
-        d = os.path.join(HOME, "work", stem + "-" + str(abs(hash(video)) % 10**8))
-        os.makedirs(d, exist_ok=True)
-        return d
+    d = os.path.join(VIDEOS, stem + ".oscar")
+    owner = load_json(os.path.join(d, "source.json"), {}).get("video")
+    if owner and owner != video:
+        d = os.path.join(VIDEOS, f"{stem}-{hashlib.md5(video.encode()).hexdigest()[:8]}.oscar")
+    old = os.path.join(os.path.dirname(video), stem + ".oscar")
+    if not os.path.exists(d) and os.path.isdir(old) and os.path.dirname(old) != VIDEOS:
+        os.makedirs(VIDEOS, exist_ok=True)
+        shutil.move(old, d)
+    os.makedirs(d, exist_ok=True)
+    save_json(os.path.join(d, "source.json"), {"video": video})
+    return d
 
 
 def video_info(video):
@@ -98,6 +105,55 @@ def video_info(video):
                     height=int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
         cap.release()
     return info
+
+
+def slow_factor(video):
+    """How many times a phone slow-motion video is slowed down in the file (1 if not), and its capture rate.
+
+    Android writes the capture rate in com.android.capture.fps: a Samsung Slow motion video
+    is captured at 240 fps and stored at 30, every frame kept, the audio slowed as much."""
+    if not shutil.which("ffprobe"):
+        return 1.0
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                              "stream=r_frame_rate:format_tags", "-of", "json", video],
+                             capture_output=True, text=True, timeout=30).stdout
+        j = json.loads(out)
+        cap = float(j.get("format", {}).get("tags", {}).get("com.android.capture.fps", 0))
+        a, b = j["streams"][0]["r_frame_rate"].split("/")
+        k = cap / (float(a) / float(b))
+    except Exception:
+        return 1.0, 0.0
+    return (round(k, 3), cap) if k >= 1.5 else (1.0, 0.0)
+
+
+def real_time_copy(video, work, k):
+    """The slow-motion video at its real speed, next to the work: the video stream is copied
+    with its timestamps divided by k, nothing re-encoded, and the audio is sped up by k."""
+    out = os.path.join(work, "realtime.mp4")
+    if os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(video):
+        return out
+    if not shutil.which("ffmpeg"):
+        raise RuntimeError("This is a slow-motion video: ffmpeg is needed to bring it to real time "
+                           "(brew install ffmpeg).")
+    sr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+                         "stream=sample_rate", "-of", "csv=p=0", video],
+                        capture_output=True, text=True, timeout=30).stdout.strip()
+    tmp = out[:-4] + ".part.mp4"
+    cmd = ["ffmpeg", "-v", "error", "-y", "-itsscale", repr(1.0 / k), "-i", video, "-map", "0:v:0", "-c:v", "copy"]
+    if sr:
+        cmd += ["-map", "0:a:0", "-af", f"asetrate={int(float(sr) * k)},aresample=48000", "-c:a", "aac", "-b:a", "160k"]
+    codec = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=codec_name", "-of", "csv=p=0", video],
+                           capture_output=True, text=True, timeout=30).stdout.strip()
+    if codec == "hevc":
+        cmd += ["-tag:v", "hvc1"]          # so Safari and Chrome on the Mac play it
+    cmd += ["-movflags", "+faststart", tmp]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError("Could not bring the slow-motion video to real time: " + r.stderr.strip()[-300:])
+    os.replace(tmp, out)
+    return out
 
 
 def remember(video, work):
@@ -190,7 +246,8 @@ def export_text(items):
     kept = sum(1 for it in items if it.get("status") == "yes")
     lines = [
         "OSCAR VIDEO ANALYZER",
-        f"Video: {info['name']} ({info['fps']:.2f} fps, {mmss(info['duration'])[:-4]})",
+        f"Video: {info['name']} ({info['fps']:.2f} fps, {mmss(info['duration'])[:-4]})"
+        + (f", slow motion x{info['slow']:g} brought to real time" if info.get("slow", 1) > 1 else ""),
         f"Exported: {datetime.now():%Y-%m-%d %H:%M}",
         "",
         "SUMMARY",
@@ -283,7 +340,7 @@ def start_job(sig):
     with lock:
         if JOB["stage"] in ("pose", "voice", "detect"):
             return False
-        JOB.update(stage="pose", progress=0.0, eta=0.0, msg="Starting…", error="", video=CUR["video"], cancel=False)
+        JOB.update(stage="pose", progress=0.0, eta=0.0, msg="Starting…", error="", video=CUR["source"], cancel=False)
     threading.Thread(target=job_run, args=(CUR["video"], CUR["work"], sig), daemon=True).start()
     return True
 
@@ -328,7 +385,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/home":
             recent = [r for r in load_json(RECENT, []) if os.path.exists(r.get("video", ""))]
             with lock:
-                return self.send(200, {"recent": recent, "job": dict(JOB), "video": CUR["video"]})
+                return self.send(200, {"recent": recent, "job": dict(JOB), "video": CUR["source"]})
         if p == "/api/status":
             with lock:
                 return self.send(200, dict(JOB))
@@ -424,11 +481,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(409, {"error": "no video open"})
             with lock:
                 save_json(os.path.join(CUR["work"], "review.json"), {"items": data.get("items", [])})
-                remember(CUR["video"], CUR["work"])
+                remember(CUR["source"], CUR["work"])
             return self.send(200, {"ok": True})
         if p == "/api/close":
             with lock:
-                CUR.update(video=None, work=None, info=None)
+                CUR.update(source=None, video=None, work=None, info=None)
             return self.send(200, {"ok": True})
         return self.send(404, {"error": "not found"})
 
@@ -451,11 +508,19 @@ class Handler(BaseHTTPRequestHandler):
         if not info["duration"]:
             return self.send(200, {"error": "This file does not look like a video."})
         work = workdir(path)
+        play, (k, cap) = path, slow_factor(path)
+        if k > 1:
+            try:
+                play = real_time_copy(path, work, k)
+            except RuntimeError as exc:
+                return self.send(200, {"error": str(exc)})
+            # the capture rate, not frames / duration: the first frame starts a little late
+            info = dict(video_info(play), name=info["name"], slow=k, fps=cap)
         with lock:
-            CUR.update(video=path, work=work, info=info)
+            CUR.update(source=path, video=play, work=work, info=info)
             sk = load_json(os.path.join(work, "skater.json"), None)
             if sk:
-                PICK[path] = sk
+                PICK[play] = sk
             running = JOB["stage"] in ("pose", "voice", "detect") and JOB["video"] == path
         if os.path.exists(os.path.join(work, "events.json")):
             stage = "review"
@@ -465,7 +530,7 @@ class Handler(BaseHTTPRequestHandler):
             stage = "pick"
         remember(path, work)
         return self.send(200, {"stage": stage, "info": info, "work": work,
-                               "skater": PICK.get(path)})
+                               "skater": PICK.get(play)})
 
     def pick(self, data):
         from analyzer import pose

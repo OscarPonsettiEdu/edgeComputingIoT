@@ -21,9 +21,13 @@ The first start installs what the app needs: a Python environment in `.venv` wit
    - a note, if needed
    - `A` adds a point the analyzer missed
    - every block is a clip, as in a video editor: drag an edge to lengthen or shorten it, drag the middle to move it. The edges are the takeoff and landing (spin: start and end), snapped to frames, and the video shows the frame under the edge while you drag. On the strip every block can be dragged; on the overview timeline, the selected one
-5. **Export analysis.** The button downloads `<video>-analysis.txt`, with a summary and the timeline, and `JSON` downloads the same data for scripts. Both are also saved next to the video.
+5. **Export analysis.** The button downloads `<video>-analysis.txt`, with a summary and the timeline, and `JSON` downloads the same data for scripts. Both are also saved in `videos/<video name>.oscar/`.
 
-Every change is saved at once. The work for a video lives next to it in `<video name>.oscar/`.
+Every change is saved at once. The work for a video lives in `videos/<video name>.oscar/`, next to the app, and is not in git. The videos stay where they are.
+
+## Slow-motion videos
+
+A phone Slow motion video (Samsung at 240 fps, for example) is stored slowed down: 240 frames for every real second, played at 30 per second, and the audio slowed as much. The analyzer reads the capture rate from the file (`com.android.capture.fps`) and, when the video is slowed, makes `realtime.mp4` in the work folder on the first opening: the same frames, none dropped and nothing re-encoded, with their real times, and the audio at its real speed. Everything then works on that copy, at 240 fps, so flight times and frames are real. The original stays as it is. Export from the phone is not needed, and not wanted: the phone's normal-speed export keeps one frame in eight.
 
 ## Voice
 

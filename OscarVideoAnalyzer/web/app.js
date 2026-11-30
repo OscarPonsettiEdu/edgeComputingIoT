@@ -63,7 +63,11 @@ document.querySelectorAll("[data-home]").forEach((el) => (el.onclick = (e) => { 
 
 let INFO = null;
 async function openVideo(path) {
+  $("homeErr").textContent = "";
+  const slow = setTimeout(() => { $("homeErr").className = "dim"; $("homeErr").style.marginTop = "12px";
+    $("homeErr").textContent = "Opening… a slow-motion video is first brought to real time, about a minute for a long one."; }, 700);
   const r = await api("/api/open", { path });
+  clearTimeout(slow); $("homeErr").className = "err"; $("homeErr").textContent = "";
   if (r.error) { show("home"); $("homeErr").textContent = r.error; return; }
   INFO = r.info;
   if (r.stage === "review") return startReview();
@@ -188,7 +192,8 @@ async function startReview() {
   sel = first ? first.id : null;
   v.onloadedmetadata = () => { if (first) select(first.id, false); };
   render();
-  if (S.skater_in_frame != null && S.skater_in_frame < 0.4)
+  if (S.slow > 1) toast(`Slow-motion video (×${S.slow}): shown and measured in real time, ${Math.round(fps)} fps`);
+  else if (S.skater_in_frame != null && S.skater_in_frame < 0.4)
     toast(`The skater was found in only ${Math.round(S.skater_in_frame * 100)}% of the frames`);
 }
 
@@ -648,7 +653,7 @@ function download(fmt) {
   a.href = `/api/export?fmt=${fmt}&_=${Date.now()}`;
   a.download = "";
   document.body.appendChild(a); a.click(); a.remove();
-  toast(`Analysis exported (${fmt.toUpperCase()}), also saved next to the video`);
+  toast(`Analysis exported (${fmt.toUpperCase()}), also saved in OscarVideoAnalyzer/videos`);
 }
 $("exportBtn").onclick = () => download("txt");
 $("exportJson").onclick = () => download("json");
