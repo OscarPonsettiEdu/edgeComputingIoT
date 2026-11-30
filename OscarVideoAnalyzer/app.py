@@ -558,6 +558,17 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(200, {"boxes": boxes.tolist(), "chosen": idx})
 
 
+class Server(ThreadingHTTPServer):
+    """The browser drops video requests on every seek, at any point of the
+    request: those disconnects are normal and are not printed. Any other error
+    still prints its traceback."""
+
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], ConnectionError):
+            return
+        super().handle_error(request, client_address)
+
+
 def free_port(start=8765):
     for port in range(start, start + 20):
         with socket.socket() as s:
@@ -571,7 +582,7 @@ def free_port(start=8765):
 
 def main():
     port = free_port()
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv = Server(("127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{port}/"
     print("Oscar Video Analyzer")
     print(f"Open {url} (it opens by itself). Close this window or press Ctrl-C to quit.")
