@@ -79,6 +79,8 @@ TestResults.xml
 
 # Session videos, kept local
 log/RealLogs/videoPattinaggioTestSession1/
-
+log/RealLogs/videoPattinaggioTestSession2/
 # Oscar Video Analyzer: work folders, real-time copies and exports
 OscarVideoAnalyzer/videos/
+
+/projectTrailer/
