@@ -2,9 +2,10 @@
 """Run the firmware tap detector and metrics engine on the real logs, on the computer.
 
 1. Detector. Every three-tap sequence found in every log under log/. The
-   reference is the start of log/firstRealLog/session3/"session 1-2.bin":
+   reference is the start of log/RealLogs/TestSession1/session3/"session 1-2.bin":
    third tap at 37.14 s, confirmed on video (0:05). Session 1 and 2 have their
-   taps at 11.60 s and 34.86 s. Every other log must give nothing.
+   taps at 11.60 s and 34.86 s. The TestSession2 raw logs end on the taps
+   that closed the training. Every other log must give nothing.
 
 2. End with the taps, as on the board: a training started by three taps ends
    with three more.
@@ -39,16 +40,23 @@ TOLERANCE_S = 0.1
 CONFIRM_S = 0.56  # the detector fires this long after the third tap
 
 # Time of the third tap of every sequence, in seconds of the log.
-REFERENCE = "firstRealLog/session3/session 1-2.bin"
+REFERENCE = "RealLogs/TestSession1/session3/session 1-2.bin"
 EXPECTED = {
     REFERENCE: [37.14],
-    "firstRealLog/session1/session1.bin": [11.60],
-    "firstRealLog/session2/session2.bin": [34.86],
+    "RealLogs/TestSession1/session1/session1.bin": [11.60],
+    "RealLogs/TestSession1/session2/session2.bin": [34.86],
+    # The raw logs of the board end on the three taps that closed the training:
+    # the board stops writing there, so these are real taps.
+    "RealLogs/TestSession2/logs/icesense-32-raw.bin": [224.10],
+    "RealLogs/TestSession2/logs/icesense-33-raw.bin": [185.89],
+    "RealLogs/TestSession2/logs/icesense-34-raw.bin": [204.17],
+    "RealLogs/TestSession2/logs/session 4 granchio.bin": [38.92],
+    "RealLogs/TestSession2/logs/session6.bin": [884.19],
 }
 # The real tap sequences used as the end of a training: log, from, to, third tap (s).
 CLIPS = {
-    "session1": ("firstRealLog/session1/session1.bin", 10.1, 12.3, 11.60),
-    "session2": ("firstRealLog/session2/session2.bin", 33.0, 35.6, 34.86),
+    "session1": ("RealLogs/TestSession1/session1/session1.bin", 10.1, 12.3, 11.60),
+    "session2": ("RealLogs/TestSession1/session2/session2.bin", 33.0, 35.6, 34.86),
     "session 1-2": (REFERENCE, 35.5, 37.9, 37.14),
 }
 COUNTS = ("jumps", "spins", "falls", "pauses", "strides")
@@ -126,7 +134,7 @@ def check_end(sim: Path, workdir: Path, logs: list[Path]) -> int:
     failed = 0
     for path in logs:
         rel = path.relative_to(LOGS).as_posix()
-        if not rel.startswith("firstRealLog/"):
+        if not rel.startswith("RealLogs/TestSession1/"):
             continue
         samples = samples_500(path)
         wait = rel in EXPECTED

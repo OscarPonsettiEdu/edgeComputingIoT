@@ -11,7 +11,7 @@
 Without a file it downloads /raw from the board first, and the report too,
 into tools/raw/. The computer must be on the IceSense Wi-Fi.
 
-  python3 tools/check_raw.py --source "log/firstRealLog/session3/session7.bin"
+  python3 tools/check_raw.py --source "log/RealLogs/TestSession1/session3/session7.bin"
   python3 tools/check_raw.py icesense-3-raw.bin --source ...
   python3 tools/check_raw.py icesense-3-raw.bin          header only (the ice)
 

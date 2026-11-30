@@ -10,7 +10,7 @@ log ends first, the stream stays open, like a sensor that is still on, until
 Stop training on the phone closes the report. Then it prints the report.
 
   python3 tools/stream_imu.py                     (asks for the log)
-  python3 tools/stream_imu.py "log/firstRealLog/session3/session 1-2.bin"
+  python3 tools/stream_imu.py "log/RealLogs/TestSession1/session3/session 1-2.bin"
   python3 tools/stream_imu.py <file> --da 35      (starts the log at 35 s)
   python3 tools/stream_imu.py <file> --tap-fine   (appends three real toe taps to end it)
   python3 tools/stream_imu.py <file> --close      (closes the report at the end of the log)
@@ -53,7 +53,7 @@ from inject_real_data import (  # noqa: E402
 RATE_HZ = 500
 # Real toe taps to append with --tap-fine: half a second of calm, the three
 # taps of the reference log (36.1-37.1 s), then calm.
-TAP_LOG = LOGS / "firstRealLog" / "session3" / "session 1-2.bin"
+TAP_LOG = LOGS / "RealLogs" / "TestSession1" / "session3" / "session 1-2.bin"
 TAP_FROM_S = 35.5
 TAP_TO_S = 37.9
 
