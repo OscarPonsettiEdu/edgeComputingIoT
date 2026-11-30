@@ -112,11 +112,17 @@ void Engine::reset() {
   spinSat_ = false;
   spinUpSum_ = 0;
   spinUpN_ = 0;
+  calmX_ = calmY_ = calmZ_ = 0;
+  calmN_ = 0;
+  spinBlocks_ = 0;
+  blockAxisSum_ = 0;
+  blockAxisN_ = 0;
   outHead_ = 0;
   outN_ = 0;
   recentN_ = 0;
   pendingN_ = 0;
   lastImpact_ = -100000;
+  lastFall_ = -100000;
 }
 
 void Engine::emit(const Event& event) {
@@ -316,6 +322,26 @@ void Engine::emitSpin(int start, int end) {
   spin.rpmPeak = spinWMax_ / 6.f;
   spin.saturated = spinSat_;
   spin.type = spinUpN_ > 0 && spinUpSum_ / spinUpN_ >= kSitUpCos ? 'S' : 'U';
+  if (spin.type == 'S') {
+    // The core of the spin: blocks 20-80 %, or all of them on a short spin.
+    const int from = static_cast<int>(spinBlocks_ * 0.2f + 0.5f);
+    const int to = static_cast<int>(spinBlocks_ * 0.8f + 0.5f);
+    double sum = 0;
+    int count = 0;
+    for (int b = from; b < to; ++b) {
+      sum += spinAxisSum_[b];
+      count += spinAxisN_[b];
+    }
+    if (count == 0) {
+      for (int b = 0; b < spinBlocks_; ++b) {
+        sum += spinAxisSum_[b];
+        count += spinAxisN_[b];
+      }
+    }
+    if (count > 0 && sum / count >= kWideCos) {
+      spin.type = 'U';
+    }
+  }
   ++report_.spinCount;
   emit(event);
   if (recentN_ == kRecentSpins) {
@@ -354,6 +380,54 @@ bool Engine::nearSpin(float t) const {
     }
   }
   return false;
+}
+
+// Only the window after a finished spin, at least kSpinPostGap past its end:
+// not inside a spin, not inside a run that already qualified.
+bool Engine::afterSpinOnly(float t) const {
+  if (inSpin_ && spinOn_ >= kSpinOnN && t >= spinStart_ / kFsF - kSpinExcludePre) {
+    return false;
+  }
+  bool after = false;
+  for (int i = 0; i < recentN_; ++i) {
+    const Spin& spin = recentSpins_[i];
+    const float end = spin.t + spin.duration;
+    if (t >= spin.t - kSpinExcludePre && t <= end) {
+      return false;
+    }
+    if (t > end && t <= end + kSpinExcludePost) {
+      if (t < end + kSpinPostGap / kFsF) {
+        return false;
+      }
+      after = true;
+    }
+  }
+  return after;
+}
+
+float Engine::sharpness(int index) const {
+  float sharp = 0;
+  for (int i = index - kImpactSharpN; i <= index; ++i) {
+    Hist hist;
+    if (recall(i, hist) && std::fabs(hist.hp) > sharp) {
+      sharp = std::fabs(hist.hp);
+    }
+  }
+  return sharp;
+}
+
+void Engine::addFallCandidate(int index, float peak, float angle) {
+  if (peak < kFallImpactG || sharpness(index) < kImpactSharpG || pendingN_ >= kMaxPending) {
+    return;
+  }
+  Pending& fall = pending_[pendingN_++];
+  fall.index = index;
+  fall.angle = angle;
+  fall.peak = peak;
+  fall.landing = false;
+  fall.described = false;
+  fall.fallOnly = true;
+  fall.afterSpin = false;
 }
 
 // A rotation run that has not yet qualified may still become a spin. A jump
@@ -542,9 +616,46 @@ void Engine::describeJump(int impact, Jump& jump) const {
   }
 }
 
+// A case B "landing" that is a step onto the skate: the free skate never felt
+// the body fly (|a| stays above kStepMinA) and the body turned slowly.
+bool Engine::isStep(int impact) const {
+  int land = 0;
+  airtime(impact, land);
+  double wSum = 0;
+  int wN = 0;
+  float aMin = 1e9f;
+  for (int i = land - kStepLook; i < land - 5; ++i) {
+    Hist hist;
+    if (!recall(i, hist)) {
+      continue;
+    }
+    wSum += hist.w;
+    ++wN;
+    double aSum = 0;
+    int aN = 0;
+    for (int k = i - kStepMeanN / 2; k <= i + kStepMeanN / 2; ++k) {
+      Hist near;
+      if (recall(k, near)) {
+        aSum += near.a;
+        ++aN;
+      }
+    }
+    if (aN > 0 && aSum / aN < aMin) {
+      aMin = static_cast<float>(aSum / aN);
+    }
+  }
+  return wN > 0 && aMin > kStepMinA && wSum / wN < kStepMaxW;
+}
+
 void Engine::onImpact(int index) {
   lastImpact_ = index;
-  if (nearSpin(index / kFsF)) {
+  const float t = index / kFsF;
+  const bool afterSpin = nearSpin(t) && afterSpinOnly(t);
+  if (nearSpin(t) && !afterSpin) {
+    Hist hit;
+    if (recall(index, hit)) {
+      addFallCandidate(index, hit.a, 0);
+    }
     return;
   }
   double sum = 0;
@@ -561,23 +672,39 @@ void Engine::onImpact(int index) {
     return;
   }
   const float angle = static_cast<float>(sum / kFsF);
-  if (angle < kJumpAngleMinB || angle > kJumpAngleMax) {
-    return;
-  }
   Hist at;
   if (!recall(index, at)) {
     return;
   }
+  if (afterSpin) {
+    // Only a case A landing counts here; the foot put down out of the spin
+    // has the skate in the air for the whole spin, case B.
+    int land = 0;
+    const int air = airtime(index, land);
+    if (angle >= kJumpAngleMin && angle <= kJumpAngleMax && air >= static_cast<int>(kAirMinS * kFsF) &&
+        air <= kAirMaxA && sharpness(index) >= kImpactSharpG && pendingN_ < kMaxPending) {
+      Pending& jump = pending_[pendingN_++];
+      jump.index = index;
+      jump.angle = angle;
+      jump.peak = at.a;
+      jump.landing = true;
+      jump.described = false;
+      jump.fallOnly = false;
+      jump.afterSpin = true;
+      suppressStride_ = index + 2 * kFs;
+      lastLanding_ = index;
+      return;
+    }
+    addFallCandidate(index, at.a, angle);
+    return;
+  }
+  if (angle < kJumpAngleMinB || angle > kJumpAngleMax) {
+    addFallCandidate(index, at.a, angle);
+    return;
+  }
   // Only a blade hitting the ice counts. The centripetal |a| of a spin
   // crosses kJumpG with no high-frequency content.
-  float sharp = 0;
-  for (int i = index - kImpactSharpN; i <= index; ++i) {
-    Hist hist;
-    if (recall(i, hist) && std::fabs(hist.hp) > sharp) {
-      sharp = std::fabs(hist.hp);
-    }
-  }
-  if (sharp < kImpactSharpG) {
+  if (sharpness(index) < kImpactSharpG) {
     return;
   }
   // A landing ends a stretch with the skate off the ice. Takeoff hits and the
@@ -588,7 +715,7 @@ void Engine::onImpact(int index) {
   // The lower floor holds only for a case B landing: long airtime before it.
   // An impact that fails it stays a candidate for the fall check only.
   const bool landing = air >= static_cast<int>(kAirMinS * kFsF) && (angle >= kJumpAngleMin || air > kAirMaxA);
-  if (pendingN_ > 0) {
+  if (pendingN_ > 0 && !pending_[pendingN_ - 1].fallOnly && !pending_[pendingN_ - 1].afterSpin) {
     Pending& prev = pending_[pendingN_ - 1];
     const int gap = index - prev.index;
     // A combination: this landing has its own flight, and the skate went back
@@ -620,6 +747,8 @@ void Engine::onImpact(int index) {
   added.peak = at.a;
   added.landing = landing;
   added.described = false;
+  added.fallOnly = false;
+  added.afterSpin = false;
   ++pendingN_;
   if (landing) {
     suppressStride_ = index + 2 * kFs;
@@ -638,6 +767,11 @@ void Engine::finalizeDue(int index, bool force) {
     const float t = pending.index / kFsF;
     // A fall counts even next to a spin: falling out of one is common.
     if (!pending.described && isFall(pending.index)) {
+      // The impacts of one fall: the body, the skate, the hands.
+      if (pending.index - lastFall_ < kFallGap) {
+        continue;
+      }
+      lastFall_ = pending.index;
       ++report_.fallCount;
       Event event{};
       event.kind = EventKind::Fall;
@@ -645,7 +779,7 @@ void Engine::finalizeDue(int index, bool force) {
       emit(event);
       continue;
     }
-    if (nearSpin(t)) {
+    if (pending.fallOnly || (nearSpin(t) && !pending.afterSpin)) {
       continue;
     }
     if (!pending.described) {
@@ -657,6 +791,9 @@ void Engine::finalizeDue(int index, bool force) {
       describeJump(pending.index, pending.jump);
       if (pending.jump.caseAb == 'B') {
         pending.jump.type = pending.angle >= kSalchowDeg ? 'S' : 'W';
+        if (pending.jump.type == 'W' && isStep(pending.index)) {
+          continue;
+        }
       }
       pending.described = true;
     }
@@ -699,6 +836,12 @@ void Engine::feed(const Sample& sample) {
     if (upN_ < kUpWarmN) {
       ++upN_;
     }
+    if (!inSpin_) {
+      calmX_ += sample.ax;
+      calmY_ += sample.ay;
+      calmZ_ += sample.az;
+      ++calmN_;
+    }
   }
   uint8_t up = 255;
   const float lpN = mag3(lpX_, lpY_, lpZ_);
@@ -736,6 +879,9 @@ void Engine::feed(const Sample& sample) {
       spinSat_ = sample.gyroSat;
       spinUpSum_ = 0;
       spinUpN_ = 0;
+      spinBlocks_ = 0;
+      blockAxisSum_ = 0;
+      blockAxisN_ = 0;
     }
   } else if (smooth > (spinOn_ >= kSpinOnN ? kSpinStayDps : kSpinOffDps)) {
     // Once the run is a spin it holds on to a lower rate: sit spins slow down
@@ -753,6 +899,23 @@ void Engine::feed(const Sample& sample) {
     spinSx_ += gx;
     spinSy_ += gy;
     spinSz_ += gz;
+    if (w > kWideMinW && calmN_ > 0) {
+      const double mx = calmX_ / calmN_, my = calmY_ / calmN_, mz = calmZ_ / calmN_;
+      const double norm = std::sqrt(mx * mx + my * my + mz * mz);
+      if (norm > 0) {
+        blockAxisSum_ += std::fabs(gx * mx + gy * my + gz * mz) / (w * norm);
+        ++blockAxisN_;
+      }
+    }
+    if (spinBlockN_ + 1 == kSpinBlockN) {
+      if (spinBlocks_ < kMaxSpinBlocks) {
+        spinAxisSum_[spinBlocks_] = static_cast<float>(blockAxisSum_);
+        spinAxisN_[spinBlocks_] = blockAxisN_;
+        ++spinBlocks_;
+      }
+      blockAxisSum_ = 0;
+      blockAxisN_ = 0;
+    }
     if (++spinBlockN_ == kSpinBlockN) {
       spinTurnSum_ += std::sqrt(spinSx_ * spinSx_ + spinSy_ * spinSy_ + spinSz_ * spinSz_);
       spinSx_ = spinSy_ = spinSz_ = 0;

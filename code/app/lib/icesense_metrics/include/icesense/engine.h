@@ -129,6 +129,8 @@ class Engine {
     float peak;
     bool landing;
     bool described;
+    bool fallOnly;   // checked for a fall, never a jump
+    bool afterSpin;  // a case A landing inside the window after a spin
     Jump jump;
   };
 
@@ -143,12 +145,16 @@ class Engine {
   void emit(const Event& event);
   void emitSpin(int start, int end);
   bool nearSpin(float t) const;
+  bool afterSpinOnly(float t) const;
+  float sharpness(int index) const;
+  void addFallCandidate(int index, float peak, float angle);
   bool heldBySpinRun(float t) const;
   bool isFall(int impact) const;
   int airtime(int impact, int& land) const;
   void describeJump(int impact, Jump& jump) const;
   float envelope(int index) const;
   float smoothW(int index) const;
+  bool isStep(int impact) const;
 
   Report report_;
   bool finished_;
@@ -225,6 +231,17 @@ class Engine {
   bool spinSat_;
   double spinUpSum_;
   int spinUpN_;
+  // The skate up for the wide spin test: mean of the calm samples outside spins.
+  double calmX_;
+  double calmY_;
+  double calmZ_;
+  long calmN_;
+  // Per 1 s block of the spin: sum and count of the cos of |w| with that up.
+  float spinAxisSum_[kMaxSpinBlocks];
+  int spinAxisN_[kMaxSpinBlocks];
+  int spinBlocks_;
+  double blockAxisSum_;
+  int blockAxisN_;
 
   Event outbox_[kOutbox];
   int outHead_;
@@ -235,6 +252,7 @@ class Engine {
   Pending pending_[kMaxPending];
   int pendingN_;
   int lastImpact_;
+  int lastFall_;
 
 };
 

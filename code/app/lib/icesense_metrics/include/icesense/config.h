@@ -75,6 +75,18 @@ constexpr int kSpinBlockN = kFs;
 // sit spins, 0.30-0.67 on 13 of 14 upright spins (the 14th, a 2 s travelling
 // spin of session 1, reads 0.81). 0.69 is the middle.
 constexpr float kSitUpCos = 0.69f;
+// A wide upright spin, free foot held out level, also reads as sit by that
+// tilt, because the centripetal |a| of the free foot leans the measured
+// gravity. The rotation is not fooled: the cos between |w| and the skate up
+// (mean of the calm samples before the spin), sample by sample where |w| is
+// above kWideMinW, averaged over the core of the spin (20-80 %), reads
+// 0.86 on the two wide spins of TestSession2 session 6 and at most 0.69 on
+// every sit spin of the 17 logs. A spin read as sit turns upright above
+// kWideCos; the result is the same anywhere from 0.72 to 0.84. The wide spin of
+// session 1 at 0:39 reads 0.71 and stays sit.
+constexpr float kWideCos = 0.78f;
+constexpr float kWideMinW = 300.f;
+constexpr int kMaxSpinBlocks = 32;
 
 constexpr float kJumpG = 6.f;
 // A landing is an impact: the 50 Hz high-pass of |a| jumps by several g.
@@ -106,6 +118,10 @@ constexpr float kSpinExcludePre = 0.5f;
 // After a spin the skater needs strokes before a jump. Putting the free foot
 // down while leaving a spin is not a jump; seen up to 3.1 s after the spin end.
 constexpr float kSpinExcludePost = 4.f;
+// Except a case A landing (loop, toe loop) once its 0.8 s of rotation lie after
+// the spin: the toe loop right out of a spin of TestSession2 session 6 landed
+// 1.2 s after the spin end; the hop out of a spin of session 2, 0.25 s after.
+constexpr int kSpinPostGap = kJumpAngleN;
 
 constexpr float kLandPeakG = 3.f;
 constexpr float kTakeContactG = 0.5f;
@@ -130,6 +146,17 @@ constexpr int kToePeakN = 3 * kFs / 20;  // 0.15 s
 // and 348-370 deg on 7 salchows (sessions 1, 2, 3). 326 is the middle.
 constexpr float kSalchowDeg = 326.f;
 constexpr int kToeValleyN = kFs / 5;     // 0.2 s
+// A step onto the sensor skate is not a waltz. In a jump the whole body flies,
+// so the free skate feels its own swing and rotation only: the 50 ms mean of
+// |a| drops to 0.34-1.27 g in the 0.6 s before every real waltz of the 17
+// logs. A step leaves the body on the other foot: 1.38-2.05 g on the ten
+// foot changes of TestSession2 session 5, which also turn slowly, under
+// 345 dps against 373-454 dps on most waltzes. The rule asks for both; the
+// result does not change for an |a| floor anywhere from 1.29 to 1.37 g.
+constexpr float kStepMinA = 1.33f;
+constexpr float kStepMaxW = 360.f;
+constexpr int kStepLook = 3 * kFs / 5;  // 0.6 s before the landing
+constexpr int kStepMeanN = kFs / 20;    // 50 ms
 // No airtime, no jump: the skate must leave the ice before it lands. The
 // shortest real jump of session 3 has 0.22 s; putting a foot down after a
 // spin or a turn has 0.03 s.
@@ -151,6 +178,11 @@ constexpr float kFallTiltCos = 0.574f;     // 55 degrees
 constexpr int kFallFrom = kFs / 2;         // 0.5 s after the impact
 constexpr int kFallTo = 2 * kFs;           // 2.0 s after the impact
 constexpr float kFallFraction = 0.6f;
+// Any sharp impact this strong goes to the fall check, also next to a spin and
+// without the rotation of a jump: falls out of a spin, or out of a jump that
+// went wrong, do not pass the jump filters. One fall per kFallGap.
+constexpr float kFallImpactG = 10.f;
+constexpr int kFallGap = 3 * kFs;
 
 constexpr float kGravity = 9.81f;
 
