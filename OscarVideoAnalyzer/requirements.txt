@@ -1,0 +1,4 @@
+# The versions the analyzer was tested with (Python 3.13, Apple Silicon).
+ultralytics==8.4.220
+torch==2.15.0
+mlx-whisper==0.4.3

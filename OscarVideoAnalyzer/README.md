@@ -6,7 +6,14 @@ From a skating video to a reviewed session recap. The analyzer finds the candida
 
 Double-click `run.command`, or run `./run.command` from the terminal. The browser opens on the app. Everything else happens in the page.
 
-The first start installs what the app needs: a Python environment in `.venv` with the pose model and Whisper, a few minutes and about 1 GB. The first analysis also downloads the Whisper model, about 1.6 GB. It needs Python 3.11–3.13 (3.13 from Homebrew works) and, for the exact frame rate, `ffprobe` (`brew install ffmpeg`).
+It needs a Mac with Apple Silicon (M1 or later) and an internet connection on the first start. Nothing else has to be installed by hand: the first start installs what is missing, in this order.
+
+1. **Homebrew**, only if ffmpeg or Python 3.11–3.13 is missing and Homebrew is not there. It asks first, and the Homebrew installer asks for the Mac password.
+2. **ffmpeg** (`brew install ffmpeg`). The voice step and the slow-motion copy use it, and `ffprobe` gives the exact frame rate.
+3. **Python 3.13** (`brew install python@3.13`), if there is no Python 3.11, 3.12 or 3.13. The `python3` that comes with macOS (3.9) is too old.
+4. **The Python packages** in `.venv`, at the versions in `requirements.txt`: the pose model and Whisper, about 1 GB.
+
+All together a few minutes, about 2 GB. The first analysis also downloads the Whisper model, about 1.6 GB. Later starts open in a few seconds.
 
 ## Use
 
@@ -67,6 +74,7 @@ Tested on session 1 of the first on-ice test (about 120 fps, skater 60–150 px 
 | Path | What it does |
 | --- | --- |
 | `run.command` | Installs on the first start, then starts the app |
+| `requirements.txt` | The Python package versions the app was tested with |
 | `app.py` | Local web server: video, analysis job, review state, export |
 | `analyzer/pose.py` | Body pose of every person (YOLO11 pose) and their clothing colours |
 | `analyzer/detect.py` | Follows the skater, finds spins, jump candidates and pauses |
