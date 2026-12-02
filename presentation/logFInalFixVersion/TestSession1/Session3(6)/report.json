@@ -1,0 +1,90 @@
+{
+  "sid": 5,
+  "closed": true,
+  "dur_s": 140.53,
+  "active_s": 136.0,
+  "still_s": 0.0,
+  "strides": 8,
+  "strides_per_min": 3.5,
+  "cadence": {
+    "s": 10,
+    "n": [
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      3,
+      0,
+      0,
+      0,
+      1,
+      0
+    ]
+  },
+  "counts": {
+    "pauses": 0,
+    "spins": 5,
+    "jumps": 0,
+    "falls": 1
+  },
+  "events": 6,
+  "pauses": [],
+  "spins": [
+    {
+      "t": 19.81,
+      "dur": 5.0,
+      "type": "upright",
+      "turns": 7.39,
+      "rpm": 89,
+      "rpm_peak": 144,
+      "sat": false
+    },
+    {
+      "t": 35.27,
+      "dur": 4.09,
+      "type": "upright",
+      "turns": 5.96,
+      "rpm": 88,
+      "rpm_peak": 146,
+      "sat": false
+    },
+    {
+      "t": 50.82,
+      "dur": 5.19,
+      "type": "sit",
+      "turns": 5.67,
+      "rpm": 66,
+      "rpm_peak": 105,
+      "sat": false
+    },
+    {
+      "t": 79.81,
+      "dur": 2.58,
+      "type": "sit",
+      "turns": 2.58,
+      "rpm": 60,
+      "rpm_peak": 106,
+      "sat": false
+    },
+    {
+      "t": 104.61,
+      "dur": 6.19,
+      "type": "sit",
+      "turns": 7.79,
+      "rpm": 76,
+      "rpm_peak": 106,
+      "sat": false
+    }
+  ],
+  "jumps": [],
+  "falls": [
+    {
+      "t": 87.76
+    }
+  ]
+}

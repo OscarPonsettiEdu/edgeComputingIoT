@@ -84,3 +84,6 @@ log/RealLogs/videoPattinaggioTestSession2/
 OscarVideoAnalyzer/videos/
 
 /projectTrailer/
+
+# Blender animation frames, kept local
+presentation/finalCadModel/render/

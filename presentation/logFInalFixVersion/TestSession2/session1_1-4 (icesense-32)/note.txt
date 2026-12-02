@@ -1,0 +1,21 @@
+Log: log/RealLogs/TestSession2/logs/icesense-32-raw.bin  (224.7 s)
+Video del pattinaggio: session1_1_135709.mp4, session1_2_135752.mp4, session1_3_135817.mp4, session1_4_fine_140041.mp4
+Allineamento: tempo log = tempo di session1_3 + 77.4 s. Il log parte dopo i colpi di start (log grezzo della scheda) e finisce sui colpi di fine.
+
+Video della web app: secondo 0 = secondo 0 del log (app_phone.mp4 layout telefono, app_desktop.mp4 layout computer; tutti e due mostrano la pagina intera).
+L'allenamento parte al secondo 0 del log.
+Fine allenamento: 224.66 s del log, sui tre colpi di fine.
+Risultati sullo schermo da 224.7 s per 8 s.
+
+Report: 225 s di allenamento, 5 salti, 2 trottole, 0 cadute, 0 pause, 33 spinte.
+
+Eventi. 'Fatto' = quando succede, 'In app' = quando compare nell'app (il motore lo conferma dopo).
+Tempi in secondi del log (= secondi del video dell'app); tra parentesi il cronometro dell'app.
+'Video' = minuto in session1_3 (tempo log - 77.4 s); un minuto negativo è in una clip precedente.
+  fatto   16.73 s (0:16.7)   in app   19.23 s   video -1:00.7   salto waltz
+  fatto   42.95 s (0:43.0)   in app   45.45 s   video -0:34.5   salto waltz
+  fatto   55.79 s (0:55.8)   in app   60.51 s   video -0:21.6   trottola upright, 7.5 giri, 4.4 s
+  fatto   84.87 s (1:24.9)   in app   92.18 s   video 0:07.5   trottola sit, 9.3 giri, 7.0 s
+  fatto  119.50 s (1:59.5)   in app  122.00 s   video 0:42.1   salto toe_loop, 17.2 cm, volo 0.37 s
+  fatto  143.95 s (2:23.9)   in app  146.45 s   video 1:06.5   salto salchow
+  fatto  164.13 s (2:44.1)   in app  166.63 s   video 1:26.7   salto toe_loop, 28.7 cm, volo 0.48 s

@@ -1,0 +1,7 @@
+# Rigenerabili con: python3 _tools/make_presentation.py prepare
+*/*/live.json
+_tools/live_replay
+_tools/__pycache__/
+.app_*
+_tools/render.log
+_tools/guard_mem.txt

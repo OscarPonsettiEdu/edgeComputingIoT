@@ -1,0 +1,42 @@
+Log: log/RealLogs/TestSession2/logs/session6.bin  (884.8 s)
+Video del pattinaggio: session6_completa_143210.mp4
+Allineamento: tempo log = tempo video - 1.0 s. Finisce sui colpi di fine (14:38 del video). Minuti del piano in log/RealLogs/TestSession2/confronto_video.md.
+
+Video della web app: secondo 0 = secondo 0 del log (app_phone.mp4 layout telefono, app_desktop.mp4 layout computer; tutti e due mostrano la pagina intera).
+L'allenamento parte al secondo 0 del log.
+Fine allenamento: 884.75 s del log, sui tre colpi di fine.
+Risultati sullo schermo da 884.8 s per 8 s.
+
+Report: 885 s di allenamento, 18 salti, 7 trottole, 1 cadute, 2 pause, 143 spinte.
+
+Eventi. 'Fatto' = quando succede, 'In app' = quando compare nell'app (il motore lo conferma dopo).
+Tempi in secondi del log (= secondi del video dell'app); tra parentesi il cronometro dell'app.
+'Video' = minuto in session6_completa_143210.mp4 (tempo log + 1 s); un minuto negativo è in una clip precedente.
+  fatto    0.00 s (0:00.0)   in app   24.00 s   video 0:01.0   pausa 22 s
+  fatto  286.60 s (4:46.6)   in app  289.10 s   video 4:47.6   salto loop, 16.2 cm, volo 0.36 s
+  fatto  296.38 s (4:56.4)   in app  298.88 s   video 4:57.4   salto loop, 10.7 cm, volo 0.30 s
+  fatto  309.64 s (5:09.6)   in app  312.14 s   video 5:10.6   salto loop, 16.2 cm, volo 0.36 s
+  fatto  330.53 s (5:30.5)   in app  333.03 s   video 5:31.5   salto toe_loop, 5.2 cm, volo 0.21 s
+  fatto  342.51 s (5:42.5)   in app  345.01 s   video 5:43.5   salto toe_loop, 8.2 cm, volo 0.26 s
+  fatto  355.54 s (5:55.5)   in app  358.04 s   video 5:56.5   salto toe_loop, 10.9 cm, volo 0.30 s
+  fatto  370.45 s (6:10.4)   in app  372.95 s   video 6:11.4   salto toe_loop, 14.2 cm, volo 0.34 s
+  fatto  390.24 s (6:30.2)   in app  392.74 s   video 6:31.2   salto waltz
+  fatto  410.82 s (6:50.8)   in app  413.32 s   video 6:51.8   salto salchow
+  fatto  426.96 s (7:07.0)   in app  429.46 s   video 7:08.0   salto waltz
+  fatto  427.60 s (7:07.6)   in app  430.10 s   video 7:08.6   salto loop, 20.6 cm, volo 0.41 s
+  fatto  456.31 s (7:36.3)   in app  458.81 s   video 7:37.3   salto waltz
+  fatto  486.59 s (8:06.6)   in app  489.09 s   video 8:07.6   salto waltz
+  fatto  487.48 s (8:07.5)   in app  489.98 s   video 8:08.5   salto loop, 12.6 cm, volo 0.32 s
+  fatto  507.09 s (8:27.1)   in app  509.59 s   video 8:28.1   salto waltz
+  fatto  507.92 s (8:27.9)   in app  510.42 s   video 8:28.9   salto loop, 11.0 cm, volo 0.30 s
+  fatto  508.83 s (8:28.8)   in app  511.33 s   video 8:29.8   salto loop, 10.5 cm, volo 0.29 s
+  fatto  555.75 s (9:15.8)   in app  560.78 s   video 9:16.8   trottola upright, 8.3 giri, 4.7 s
+  fatto  583.20 s (9:43.2)   in app  589.14 s   video 9:44.2   trottola upright, 6.3 giri, 5.6 s
+  fatto  606.00 s (10:06.0)   in app  618.00 s   video 10:07.0   pausa 10 s
+  fatto  625.51 s (10:25.5)   in app  631.15 s   video 10:26.5   trottola upright, 6.5 giri, 5.3 s
+  fatto  682.50 s (11:22.5)   in app  691.36 s   video 11:23.5   trottola upright, 13.0 giri, 8.6 s
+  fatto  722.68 s (12:02.7)   in app  728.19 s   video 12:03.7   trottola sit, 7.4 giri, 5.2 s
+  fatto  760.12 s (12:40.1)   in app  764.82 s   video 12:41.1   trottola upright, 6.8 giri, 4.4 s
+  fatto  765.75 s (12:45.8)   in app  768.25 s   video 12:46.8   salto toe_loop, 12.1 cm, volo 0.31 s
+  fatto  801.12 s (13:21.1)   in app  805.98 s   video 13:22.1   trottola upright, 7.3 giri, 4.6 s
+  fatto  807.25 s (13:27.2)   in app  809.75 s   video 13:28.2   caduta

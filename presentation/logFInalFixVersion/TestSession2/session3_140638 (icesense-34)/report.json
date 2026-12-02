@@ -1,0 +1,155 @@
+{
+  "sid": 14,
+  "closed": true,
+  "dur_s": 204.73,
+  "active_s": 200.0,
+  "still_s": 0.0,
+  "strides": 33,
+  "strides_per_min": 9.9,
+  "cadence": {
+    "s": 10,
+    "n": [
+      1,
+      4,
+      3,
+      2,
+      0,
+      3,
+      0,
+      0,
+      3,
+      0,
+      1,
+      2,
+      2,
+      2,
+      4,
+      2,
+      2,
+      1,
+      1,
+      0,
+      0
+    ]
+  },
+  "counts": {
+    "pauses": 0,
+    "spins": 0,
+    "jumps": 8,
+    "falls": 1
+  },
+  "events": 9,
+  "pauses": [],
+  "spins": [],
+  "jumps": [
+    {
+      "t": 53.2,
+      "case": "A",
+      "type": "loop",
+      "skate_air_s": 0.202,
+      "air_cap": false,
+      "flight_s": 0.314,
+      "height_cm": 12.1,
+      "height_ok": true,
+      "turns": 0.51,
+      "turns_pre": 0.71,
+      "sat": false
+    },
+    {
+      "t": 68.15,
+      "case": "B",
+      "type": "waltz",
+      "skate_air_s": 1.398,
+      "air_cap": true,
+      "flight_s": 0.0,
+      "height_cm": 0.0,
+      "height_ok": false,
+      "turns": 0.0,
+      "turns_pre": 0.0,
+      "sat": false
+    },
+    {
+      "t": 72.95,
+      "case": "B",
+      "type": "salchow",
+      "skate_air_s": 0.71,
+      "air_cap": false,
+      "flight_s": 0.0,
+      "height_cm": 0.0,
+      "height_ok": false,
+      "turns": 0.0,
+      "turns_pre": 0.0,
+      "sat": false
+    },
+    {
+      "t": 117.99,
+      "case": "B",
+      "type": "salchow",
+      "skate_air_s": 0.752,
+      "air_cap": false,
+      "flight_s": 0.0,
+      "height_cm": 0.0,
+      "height_ok": false,
+      "turns": 0.0,
+      "turns_pre": 0.0,
+      "sat": false
+    },
+    {
+      "t": 141.31,
+      "case": "B",
+      "type": "waltz",
+      "skate_air_s": 0.82,
+      "air_cap": false,
+      "flight_s": 0.0,
+      "height_cm": 0.0,
+      "height_ok": false,
+      "turns": 0.0,
+      "turns_pre": 0.0,
+      "sat": false
+    },
+    {
+      "t": 155.37,
+      "case": "B",
+      "type": "salchow",
+      "skate_air_s": 1.398,
+      "air_cap": true,
+      "flight_s": 0.0,
+      "height_cm": 0.0,
+      "height_ok": false,
+      "turns": 0.0,
+      "turns_pre": 0.0,
+      "sat": false
+    },
+    {
+      "t": 169.7,
+      "case": "A",
+      "type": "toe_loop",
+      "skate_air_s": 0.562,
+      "air_cap": false,
+      "flight_s": 0.268,
+      "height_cm": 8.8,
+      "height_ok": true,
+      "turns": 0.36,
+      "turns_pre": 0.66,
+      "sat": false
+    },
+    {
+      "t": 182.71,
+      "case": "A",
+      "type": "loop",
+      "skate_air_s": 0.246,
+      "air_cap": false,
+      "flight_s": 0.36,
+      "height_cm": 15.9,
+      "height_ok": true,
+      "turns": 0.68,
+      "turns_pre": 0.31,
+      "sat": false
+    }
+  ],
+  "falls": [
+    {
+      "t": 75.46
+    }
+  ]
+}

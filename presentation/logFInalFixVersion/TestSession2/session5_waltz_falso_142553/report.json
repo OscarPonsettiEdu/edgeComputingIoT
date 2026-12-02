@@ -1,0 +1,29 @@
+{
+  "sid": 16,
+  "closed": true,
+  "dur_s": 39.32,
+  "active_s": 38.0,
+  "still_s": 0.0,
+  "strides": 3,
+  "strides_per_min": 4.7,
+  "cadence": {
+    "s": 10,
+    "n": [
+      1,
+      0,
+      0,
+      2
+    ]
+  },
+  "counts": {
+    "pauses": 0,
+    "spins": 0,
+    "jumps": 0,
+    "falls": 0
+  },
+  "events": 0,
+  "pauses": [],
+  "spins": [],
+  "jumps": [],
+  "falls": []
+}

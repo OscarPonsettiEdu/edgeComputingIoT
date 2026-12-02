@@ -1,0 +1,84 @@
+{
+  "sid": 7,
+  "closed": true,
+  "dur_s": 59.73,
+  "active_s": 58.0,
+  "still_s": 0.0,
+  "strides": 10,
+  "strides_per_min": 10.3,
+  "cadence": {
+    "s": 10,
+    "n": [
+      0,
+      1,
+      3,
+      3,
+      1,
+      2
+    ]
+  },
+  "counts": {
+    "pauses": 0,
+    "spins": 0,
+    "jumps": 4,
+    "falls": 0
+  },
+  "events": 4,
+  "pauses": [],
+  "spins": [],
+  "jumps": [
+    {
+      "t": 23.17,
+      "case": "B",
+      "type": "waltz",
+      "skate_air_s": 0.816,
+      "air_cap": false,
+      "flight_s": 0.0,
+      "height_cm": 0.0,
+      "height_ok": false,
+      "turns": 0.0,
+      "turns_pre": 0.0,
+      "sat": false
+    },
+    {
+      "t": 32.05,
+      "case": "B",
+      "type": "waltz",
+      "skate_air_s": 0.91,
+      "air_cap": false,
+      "flight_s": 0.0,
+      "height_cm": 0.0,
+      "height_ok": false,
+      "turns": 0.0,
+      "turns_pre": 0.0,
+      "sat": false
+    },
+    {
+      "t": 41.77,
+      "case": "B",
+      "type": "salchow",
+      "skate_air_s": 1.398,
+      "air_cap": true,
+      "flight_s": 0.0,
+      "height_cm": 0.0,
+      "height_ok": false,
+      "turns": 0.0,
+      "turns_pre": 0.0,
+      "sat": false
+    },
+    {
+      "t": 50.55,
+      "case": "B",
+      "type": "salchow",
+      "skate_air_s": 1.398,
+      "air_cap": true,
+      "flight_s": 0.0,
+      "height_cm": 0.0,
+      "height_ok": false,
+      "turns": 0.0,
+      "turns_pre": 0.0,
+      "sat": false
+    }
+  ],
+  "falls": []
+}

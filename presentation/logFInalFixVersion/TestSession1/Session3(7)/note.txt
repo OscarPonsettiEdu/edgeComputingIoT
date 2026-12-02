@@ -1,0 +1,18 @@
+Log: log/RealLogs/TestSession1/session3/session7.bin  (67.0 s)
+Video del pattinaggio: Session3(7).mp4
+Allineamento: Circa: tempo log = tempo video + 12.5 s (±1 s). Da riverificare.
+
+Video della web app: secondo 0 = secondo 0 del log (app_phone.mp4 layout telefono, app_desktop.mp4 layout computer; tutti e due mostrano la pagina intera).
+L'allenamento parte al secondo 0 del log.
+Fine allenamento: 66.99 s del log, fine del log.
+Risultati sullo schermo da 67.0 s per 8 s.
+
+Report: 67 s di allenamento, 4 salti, 0 trottole, 0 cadute, 0 pause, 11 spinte.
+
+Eventi. 'Fatto' = quando succede, 'In app' = quando compare nell'app (il motore lo conferma dopo).
+Tempi in secondi del log (= secondi del video dell'app); tra parentesi il cronometro dell'app.
+'Video' = minuto in Session3(7).mp4 (tempo log - 12.5 s); un minuto negativo è in una clip precedente.
+  fatto   29.28 s (0:29.3)   in app   31.78 s   video 0:16.8   salto loop, 12.4 cm, volo 0.32 s
+  fatto   37.98 s (0:38.0)   in app   40.48 s   video 0:25.5   salto loop, 12.2 cm, volo 0.32 s
+  fatto   48.55 s (0:48.5)   in app   51.05 s   video 0:36.0   salto toe_loop, 10.2 cm, volo 0.29 s
+  fatto   57.83 s (0:57.8)   in app   60.33 s   video 0:45.3   salto toe_loop, 11.2 cm, volo 0.30 s
