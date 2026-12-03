@@ -78,8 +78,8 @@ cmake-build-*/
 TestResults.xml
 
 # Session videos, kept local
-log/RealLogs/videoPattinaggioTestSession1/
-log/RealLogs/videoPattinaggioTestSession2/
+log/RealLogs/skatingVideoTestSession1/
+log/RealLogs/skatingVideoTestSession2/
 # Oscar Video Analyzer: work folders, real-time copies and exports
 OscarVideoAnalyzer/videos/
 

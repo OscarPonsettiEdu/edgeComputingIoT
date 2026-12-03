@@ -1,5 +1,5 @@
 {
-"_note": "What happened in each session 3 log, from the videos in log/firstRealLog/videoPattinaggio and the script in session3/sequenza.txt. Times are log seconds. inject_real_data.py checks the case of every jump, the number of spins, the number of falls, and the number of pauses where the checklist has a still step.",
+"_note": "What happened in each session 3 log, from the videos in log/RealLogs/skatingVideoTestSession1 and the script in session3/sequence.txt. Times are log seconds. inject_real_data.py checks the case of every jump, the number of spins, the number of falls, and the number of pauses where the checklist has a still step.",
 "1-2":{"spins":[],"jumps":[],"falls":[],"pauses":[{"t":38,"what":"step 1, still"}]},
 "3-4-5":{"spins":[],"jumps":[],"falls":[],"pauses":[{"t":104,"what":"step 5, still, cut by the end of the log"}],"_note":"toe stops and toe picks, not jumps; no pause inside step 3"},
 "6":{"spins":[{"t":19.8,"what":"upright"},{"t":35.3,"what":"upright"},{"t":50.8,"what":"sit spin, ends with a hand on the ice"},{"t":79.8,"what":"camel attempt"},{"t":104.6,"what":"sit spin"}],"jumps":[],"falls":[{"t":88.1}]},

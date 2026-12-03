@@ -1,0 +1,39 @@
+session 1
+
+fall missed
+
+session 2
+
+jump done
+
+session 3
+
+fall no
+fake salchow
+
+fake salchow detected
+
+session 4
+
+crab move, log only
+
+session 5
+fake waltz
+
+
+session 6 final, correct
+
+first loop missed, from the video
+
+1 extra toe loop the first time
+flip hidden as a loop
+flip hidden as a waltz
+
+wide spin taken by mistake as sit, we do another one
+the second time a false sit too
+10.40 video
+
+spin started sitting and ended upright (detected as upright)
+
+upright spin and toe loop, toe loop not detected, we try again
+again but with a fall not detected

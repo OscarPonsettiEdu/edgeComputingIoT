@@ -50,7 +50,7 @@ EXPECTED = {
     "RealLogs/TestSession2/logs/icesense-32-raw.bin": [224.10],
     "RealLogs/TestSession2/logs/icesense-33-raw.bin": [185.89],
     "RealLogs/TestSession2/logs/icesense-34-raw.bin": [204.17],
-    "RealLogs/TestSession2/logs/session 4 granchio.bin": [38.92],
+    "RealLogs/TestSession2/logs/session 4 crab.bin": [38.92],
     "RealLogs/TestSession2/logs/session6.bin": [884.19],
 }
 # The real tap sequences used as the end of a training: log, from, to, third tap (s).
@@ -65,7 +65,7 @@ COUNTS = ("jumps", "spins", "falls", "pauses", "strides")
 def compiler() -> str:
     found = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
     if not found:
-        raise SystemExit("Serve un compilatore C++ (c++, g++ o clang++).")
+        raise SystemExit("A C++ compiler is needed (c++, g++ or clang++).")
     return found
 
 
@@ -106,7 +106,7 @@ def simulate(sim: Path, workdir: Path, samples: list[bytes], wait: bool) -> dict
 
 
 def check_detector(taps: Path, logs: list[Path]) -> int:
-    print("1. Rilevatore: ogni sequenza di 3 tap in ogni log\n")
+    print("1. Detector: every sequence of 3 taps in every log\n")
     out = subprocess.run([str(taps), *map(str, logs)], check=True, capture_output=True, text=True).stdout
     failed = 0
     for line in out.splitlines():
@@ -119,15 +119,15 @@ def check_detector(taps: Path, logs: list[Path]) -> int:
         want = EXPECTED.get(rel, [])
         ok = len(times) == len(want) and all(abs(a - b) <= TOLERANCE_S for a, b in zip(times, want))
         failed += not ok
-        shown = ", ".join(f"{t:.2f} s" for t in times) or "nessun tap"
-        extra = "" if ok else f"   atteso: {', '.join(f'{t:.2f} s' for t in want) or 'nessun tap'}"
-        tag = "RIF" if rel == REFERENCE else "   "
+        shown = ", ".join(f"{t:.2f} s" for t in times) or "no taps"
+        extra = "" if ok else f"   expected: {', '.join(f'{t:.2f} s' for t in want) or 'no taps'}"
+        tag = "REF" if rel == REFERENCE else "   "
         print(f"  {'ok' if ok else 'NO'}  {tag} {rel}: {shown}{extra}")
     return failed
 
 
 def check_end(sim: Path, workdir: Path, logs: list[Path]) -> int:
-    print("\n2. Fine allenamento con i tap\n")
+    print("\n2. End of training with the taps\n")
     clips = {}
     for label, (rel, start, stop, third) in CLIPS.items():
         clips[label] = (samples_500(LOGS / rel)[int(start * RATE) : int(stop * RATE)], third - start)
@@ -139,10 +139,10 @@ def check_end(sim: Path, workdir: Path, logs: list[Path]) -> int:
         samples = samples_500(path)
         wait = rel in EXPECTED
         base = simulate(sim, workdir, samples, wait)
-        start = f"parte a {base['START'] / RATE:.2f} s, " if wait else ""
+        start = f"starts at {base['START'] / RATE:.2f} s, " if wait else ""
         ok_a = "END" not in base
         failed += not ok_a
-        what = "nessuna fine falsa" if ok_a else f"FINE FALSA a {base['END'] / RATE:.2f} s"
+        what = "no false end" if ok_a else f"FALSE END at {base['END'] / RATE:.2f} s"
         print(f"  {'ok' if ok_a else 'NO'}  A {rel}: {start}{what}")
         for label, (clip, third) in clips.items():
             run = simulate(sim, workdir, samples + clip, wait)
@@ -153,15 +153,15 @@ def check_end(sim: Path, workdir: Path, logs: list[Path]) -> int:
             ok_b = end_ok and not diff and not new_events
             failed += not ok_b
             if ok_b:
-                note = "fine sui tap, report uguale"
+                note = "end on the taps, same report"
             else:
                 parts = []
                 if not end_ok:
-                    parts.append("fine non sui tap" if "END" in run else "nessuna fine")
+                    parts.append("end not on the taps" if "END" in run else "no end")
                 if diff:
-                    parts.append("conteggi " + ", ".join(f"{k} {a}->{b}" for k, (a, b) in diff.items()))
+                    parts.append("counts " + ", ".join(f"{k} {a}->{b}" for k, (a, b) in diff.items()))
                 if new_events:
-                    parts.append("eventi in più " + ", ".join(f"{k} {t} s" for k, t in new_events))
+                    parts.append("extra events " + ", ".join(f"{k} {t} s" for k, t in new_events))
                 note = "; ".join(parts)
             print(f"  {'ok' if ok_b else 'NO'}     B + tap {label}: {note}")
     return failed
@@ -170,13 +170,13 @@ def check_end(sim: Path, workdir: Path, logs: list[Path]) -> int:
 def main() -> int:
     logs = sorted(LOGS.rglob("*.bin"))
     if not any(path.relative_to(LOGS).as_posix() == REFERENCE for path in logs):
-        raise SystemExit(f"Manca il log di riferimento {REFERENCE}.")
+        raise SystemExit(f"The reference log {REFERENCE} is missing.")
     with tempfile.TemporaryDirectory() as tmp:
         workdir = Path(tmp)
         taps, sim = build(workdir)
         failed = check_detector(taps, logs)
         failed += check_end(sim, workdir, logs)
-    print("\nTutto come atteso." if not failed else f"\n{failed} controlli diversi dall'atteso.")
+    print("\nAll as expected." if not failed else f"\n{failed} checks differ from what was expected.")
     return 1 if failed else 0
 
 
