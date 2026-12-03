@@ -87,3 +87,7 @@ OscarVideoAnalyzer/videos/
 
 # Blender animation frames, kept local
 presentation/finalCadModel/render/
+
+# Editor and build files, local
+.vscode/
+compile_commands.json
