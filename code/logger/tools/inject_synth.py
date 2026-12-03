@@ -40,7 +40,7 @@ def main() -> None:
     path = "/tmp/icesense-synth-samples.bin"
     with open(path, "wb") as handle:
         handle.write(body)
-    print(f"attesi {COUNT} campioni crc={expected:08X} file={path}", flush=True)
+    print(f"expected {COUNT} samples crc={expected:08X} file={path}", flush=True)
 
     deadline = time.time() + 8
     port = ""
@@ -51,8 +51,8 @@ def main() -> None:
             break
         time.sleep(0.1)
     if not port:
-        raise SystemExit("porta USB assente")
-    print(f"porta {port}", flush=True)
+        raise SystemExit("no USB port")
+    print(f"port {port}", flush=True)
 
     fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
     import termios
@@ -60,7 +60,7 @@ def main() -> None:
     attrs = termios.tcgetattr(fd)
     attrs[4] = attrs[5] = termios.B115200
     termios.tcsetattr(fd, termios.TCSANOW, attrs)
-    print("in ascolto, premi Avvia sul telefono", flush=True)
+    print("listening, press Start on the phone", flush=True)
 
     text = ""
     started = False
@@ -94,7 +94,7 @@ def main() -> None:
                             continue
                         sent += wrote
                         time.sleep(0.01)
-                    print(f"inviati {COUNT}", flush=True)
+                    print(f"sent {COUNT}", flush=True)
                 if started and line.startswith("stop samples="):
                     ok = f"crc={expected:08X}" in line.replace(" ", "").upper() or f"crc={expected:08X}" in line.upper()
                     # Firmware prints HEX without forcing width, so compare the number.
@@ -102,14 +102,14 @@ def main() -> None:
                     got = marked[1].strip() if len(marked) == 2 else ""
                     match = got == f"{expected:08X}" or got == f"{expected:X}"
                     print(
-                        f"CONFRONTO {'ok' if match else 'diverso'} atteso={expected:08X} letto={got}",
+                        f"COMPARE {'ok' if match else 'different'} expected={expected:08X} read={got}",
                         flush=True,
                     )
                     os.close(fd)
                     return
         else:
             time.sleep(0.05)
-    print("tempo scaduto, Avvia non visto", flush=True)
+    print("timed out, Start not seen", flush=True)
     os.close(fd)
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Finestra per scegliere un CSV IceSense e disegnare accelerometro e giroscopio."""
+"""Window to pick an IceSense CSV and plot the accelerometer and the gyroscope."""
 
 from __future__ import annotations
 
@@ -42,9 +42,9 @@ def load_session(path: Path) -> tuple[pd.DataFrame, str]:
     frame.columns = frame.columns.str.strip()
     missing = [name for name in COLUMNS if name not in frame.columns]
     if missing:
-        raise ValueError("Nel CSV mancano: " + ", ".join(missing))
+        raise ValueError("The CSV is missing: " + ", ".join(missing))
     if frame.empty:
-        raise ValueError("Il CSV non ha campioni.")
+        raise ValueError("The CSV has no samples.")
     return frame, note
 
 
@@ -55,8 +55,8 @@ def build_figure(frame: pd.DataFrame) -> Figure:
     accel.plot(time, frame["ax_g"], label="ax")
     accel.plot(time, frame["ay_g"], label="ay")
     accel.plot(time, frame["az_g"], label="az")
-    accel.set_title("Accelerometro (g)")
-    accel.set_ylabel("Forza (g)")
+    accel.set_title("Accelerometer (g)")
+    accel.set_ylabel("Force (g)")
     accel.legend(loc="upper right")
     accel.grid(True)
 
@@ -64,9 +64,9 @@ def build_figure(frame: pd.DataFrame) -> Figure:
     gyro.plot(time, frame["gx_dps"], label="gx")
     gyro.plot(time, frame["gy_dps"], label="gy")
     gyro.plot(time, frame["gz_dps"], label="gz")
-    gyro.set_title("Giroscopio (dps)")
-    gyro.set_ylabel("Rotazione (dps)")
-    gyro.set_xlabel("Tempo (secondi)")
+    gyro.set_title("Gyroscope (dps)")
+    gyro.set_ylabel("Rotation (dps)")
+    gyro.set_xlabel("Time (seconds)")
     gyro.legend(loc="upper right")
     gyro.grid(True)
     return figure
@@ -75,7 +75,7 @@ def build_figure(frame: pd.DataFrame) -> Figure:
 class Chart(tk.Toplevel):
     def __init__(self, master: tk.Misc) -> None:
         super().__init__(master)
-        self.title("Grafico IMU")
+        self.title("IMU plot")
         self.configure(bg=BG)
         self.geometry("1080x760")
         self.minsize(720, 520)
@@ -126,10 +126,10 @@ class Plotter(tk.Tk):
         shell.pack(fill="both", expand=True)
 
         tk.Label(shell, text="ICESENSE", bg=BG, fg=ICE, font=(FONT, 11)).pack(anchor="w")
-        tk.Label(shell, text="Grafico IMU", bg=BG, fg=INK, font=(FONT, 28)).pack(anchor="w", pady=(2, 6))
+        tk.Label(shell, text="IMU plot", bg=BG, fg=INK, font=(FONT, 28)).pack(anchor="w", pady=(2, 6))
         tk.Label(
             shell,
-            text="Scegli il CSV della sessione, poi disegna accelerometro e giroscopio.",
+            text="Pick the CSV of the session, then plot the accelerometer and the gyroscope.",
             bg=BG,
             fg=MUTED,
             font=(FONT, 13),
@@ -164,8 +164,8 @@ class Plotter(tk.Tk):
         scroll.pack(side="right", fill="y")
         self.list.bind("<Double-Button-1>", lambda _event: self.plot())
 
-        self._button(shell, "Scegli un altro file…", self.pick_file).pack(fill="x", pady=(14, 0))
-        self._button(shell, "Disegna grafico", self.plot, primary=True).pack(fill="x", pady=(10, 10))
+        self._button(shell, "Pick another file…", self.pick_file).pack(fill="x", pady=(14, 0))
+        self._button(shell, "Plot", self.plot, primary=True).pack(fill="x", pady=(10, 10))
         self.status = tk.Label(
             shell,
             text="",
@@ -191,7 +191,7 @@ class Plotter(tk.Tk):
             self.list.selection_set(0)
             self.list.activate(0)
         else:
-            self.status.configure(text="Nessun CSV in log/. Scegline uno.", fg=MUTED)
+            self.status.configure(text="No CSV in log/. Pick one.", fg=MUTED)
 
     def _button(self, parent: tk.Misc, text: str, command, primary: bool = False) -> tk.Label:
         label = tk.Label(
@@ -233,9 +233,9 @@ class Plotter(tk.Tk):
     def pick_file(self) -> None:
         chosen = filedialog.askopenfilename(
             parent=self,
-            title="Scegli il CSV",
+            title="Pick the CSV",
             initialdir=LOG_ROOT,
-            filetypes=[("CSV", "*.csv"), ("Tutti i file", "*.*")],
+            filetypes=[("CSV", "*.csv"), ("All files", "*.*")],
         )
         if not chosen:
             return
@@ -259,21 +259,21 @@ class Plotter(tk.Tk):
     def plot(self) -> None:
         path = self.selected()
         if path is None:
-            self.status.configure(text="Scegli prima un file.", fg=DANGER)
+            self.status.configure(text="Pick a file first.", fg=DANGER)
             return
         if not path.is_file():
-            self.status.configure(text="Quel file non c'è.", fg=DANGER)
+            self.status.configure(text="That file does not exist.", fg=DANGER)
             return
         try:
             frame, note = load_session(path)
         except (OSError, ValueError, pd.errors.ParserError) as exc:
-            self.status.configure(text=str(exc) or "CSV non leggibile.", fg=DANGER)
+            self.status.configure(text=str(exc) or "CSV not readable.", fg=DANGER)
             return
         if self.chart is None or not self.chart.winfo_exists():
             self.chart = Chart(self)
         self.chart.show(build_figure(frame), path.name, note)
         span = float(frame["t_s"].iloc[-1] - frame["t_s"].iloc[0])
-        self.status.configure(text=f"{path.name} · {len(frame)} campioni · {span:.2f} s", fg=OK)
+        self.status.configure(text=f"{path.name} · {len(frame)} samples · {span:.2f} s", fg=OK)
 
 
 def main() -> None:

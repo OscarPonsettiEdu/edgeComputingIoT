@@ -122,7 +122,7 @@ int fitLogPartition(mbed::BlockDevice* root, char* error, size_t length) {
 
   memset(sector + 446 + 16, 0, 32);
   writePartition(sector + 446 + 48, 0x0B, kLogStart, kLogEnd, erase);
-  Serial.print("tabella log da 1 MB a 15.5 MB, settore ");
+  Serial.print("log table from 1 MB to 15.5 MB, sector ");
   Serial.println(erase);
   err = root->erase(0, erase);
   if (err == 0) {
@@ -183,7 +183,7 @@ bool SessionLog::mount() {
   gFs = new mbed::LittleFileSystem("user");
   int mountErr = fitted > 0 ? -1 : gFs->mount(gUser);
   if (mountErr != 0) {
-    Serial.println("formatto il log su 14.5 MB");
+    Serial.println("formatting the log on 14.5 MB");
     mountErr = gFs->reformat(gUser);
   }
   if (mountErr != 0) {
@@ -197,12 +197,12 @@ bool SessionLog::mount() {
   Serial.print("QSPI ");
   Serial.print(static_cast<unsigned long>(size));
   if (space(&freeBytes, &totalBytes)) {
-    Serial.print(" liberi ");
+    Serial.print(" free ");
     Serial.print(static_cast<unsigned long>(freeBytes));
-    Serial.print(" di ");
+    Serial.print(" of ");
     Serial.println(static_cast<unsigned long>(totalBytes));
   } else {
-    Serial.println(" spazio non letto");
+    Serial.println(" space not read");
   }
   logContents();
   return true;
@@ -224,12 +224,12 @@ bool SessionLog::space(uint64_t* freeBytes, uint64_t* totalBytes) {
 
 void SessionLog::logContents() const {
   if (!mounted_ || gFs == nullptr) {
-    Serial.println("contenuto: partizione non montata");
+    Serial.println("contents: partition not mounted");
     return;
   }
   mbed::Dir dir;
   if (dir.open(gFs, "/") != 0) {
-    Serial.println("contenuto: /user illeggibile");
+    Serial.println("contents: /user unreadable");
     return;
   }
   int count = 0;
@@ -245,7 +245,7 @@ void SessionLog::logContents() const {
     snprintf(path, sizeof(path), "/user/%.80s", entry.d_name);
     struct stat info = {};
     const int statResult = gFs->stat(entry.d_name, &info);
-    Serial.print("contenuto ");
+    Serial.print("contents ");
     Serial.print(entry.d_name);
     Serial.print(" stat=");
     Serial.println(statResult == 0 ? static_cast<long>(info.st_size) : -1L);
@@ -257,16 +257,16 @@ void SessionLog::logContents() const {
       }
       fclose(probe);
     }
-    Serial.print("contenuto ");
+    Serial.print("contents ");
     Serial.print(entry.d_name);
     Serial.print(" ");
     Serial.print(size >= 0 ? static_cast<unsigned long>(size) : 0ul);
-    Serial.println(" byte");
+    Serial.println(" bytes");
     count += 1;
   }
   dir.close();
   if (count == 0) {
-    Serial.println("contenuto: nessun file");
+    Serial.println("contents: no file");
   }
 }
 

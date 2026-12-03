@@ -190,7 +190,7 @@ bool httpPoll(const HttpSnapshot& snapshot) {
   client.setTimeout(30);
   char line[160];
   if (!readRequestLine(client, line, sizeof(line))) {
-    Serial.println("http client senza richiesta");
+    Serial.println("http client without a request");
     client.stop();
     return true;
   }

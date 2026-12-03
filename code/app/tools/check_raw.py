@@ -48,7 +48,7 @@ def fetch(board: str, path: str) -> tuple[Path, float]:
     OUT.mkdir(parents=True, exist_ok=True)
     dest = OUT / name
     dest.write_bytes(body)
-    print(f"Scaricato {dest.relative_to(ROOT)}: {len(body)} byte in {seconds:.1f} s "
+    print(f"Downloaded {dest.relative_to(ROOT)}: {len(body)} bytes in {seconds:.1f} s "
           f"({len(body) / 1024 / max(seconds, 1e-3):.0f} KB/s)")
     return dest, seconds
 
@@ -56,26 +56,26 @@ def fetch(board: str, path: str) -> tuple[Path, float]:
 def check_header(blob: bytes) -> tuple[list[str], int]:
     problems = []
     if len(blob) < 64:
-        return [f"file di {len(blob)} byte, manca l'header"], 0
+        return [f"file of {len(blob)} bytes, the header is missing"], 0
     (magic, header_bytes, sample_bytes, odr, gyro_fs, accel_fs, gyro_bw, accel_bw, whoami, clean,
      t0, count, overflow, *rest) = HEADER.unpack_from(blob, 0)
     body = len(blob) - 64
     print(f"Header: odr {odr} Hz, gyro {gyro_fs} dps, accel {accel_fs} g, whoami 0x{whoami:02X}, "
-          f"clean_stop {clean}, campioni {count}, overflow {overflow}")
+          f"clean_stop {clean}, samples {count}, overflow {overflow}")
     if magic != b"ICESLOG1":
-        problems.append(f"magic {magic!r} invece di ICESLOG1")
+        problems.append(f"magic {magic!r} instead of ICESLOG1")
     if header_bytes != 64 or sample_bytes != 12:
-        problems.append(f"header {header_bytes} e campione {sample_bytes} byte invece di 64 e 12")
+        problems.append(f"header {header_bytes} and sample {sample_bytes} bytes instead of 64 and 12")
     if odr != RATE:
-        problems.append(f"frequenza {odr} Hz invece di {RATE}")
+        problems.append(f"rate {odr} Hz instead of {RATE}")
     if clean != 1:
-        problems.append("clean_stop 0: il log non è stato chiuso (scheda spenta o errore di scrittura)")
+        problems.append("clean_stop 0: the log was not closed (board switched off or write error)")
     if overflow != 0:
-        problems.append(f"{overflow} overflow dell'M4: mancano campioni")
+        problems.append(f"{overflow} M4 overflows: samples are missing")
     if body % 12 != 0:
-        problems.append(f"{body % 12} byte in più dopo l'ultimo campione")
+        problems.append(f"{body % 12} extra bytes after the last sample")
     if count != body // 12:
-        problems.append(f"l'header dice {count} campioni, il file ne ha {body // 12}")
+        problems.append(f"the header says {count} samples, the file has {body // 12}")
     return problems, body // 12
 
 
@@ -83,7 +83,7 @@ def check_source(blob: bytes, source: Path) -> list[str]:
     sent = b"".join(SAMPLE.pack(*sample) for sample in load_bin(source))
     got = blob[64:]
     if not got:
-        return ["il log grezzo non ha campioni"]
+        return ["the raw log has no samples"]
     probe = got[: 12 * 250]
     start = -1
     at = sent.find(probe)
@@ -93,25 +93,25 @@ def check_source(blob: bytes, source: Path) -> list[str]:
             break
         at = sent.find(probe, at + 1)
     if start < 0:
-        return [f"i primi campioni non sono in {source.name}: non è il log inviato"]
+        return [f"the first samples are not in {source.name}: it is not the log sent"]
     n = len(got) // 12
-    print(f"Inizia al campione {start // 12} di {source.name} ({start / 12 / RATE:.2f} s), "
-          f"{n} campioni ({n / RATE:.1f} s)")
+    print(f"Starts at sample {start // 12} of {source.name} ({start / 12 / RATE:.2f} s), "
+          f"{n} samples ({n / RATE:.1f} s)")
     expected = sent[start : start + len(got)]
     if got == expected:
         return []
     if len(expected) < len(got):
-        return [f"il log grezzo ha {(len(got) - len(expected)) // 12} campioni oltre la fine di {source.name}"]
+        return [f"the raw log has {(len(got) - len(expected)) // 12} samples past the end of {source.name}"]
     first = next(i for i in range(0, len(got), 12) if got[i : i + 12] != expected[i : i + 12])
     wrong = sum(1 for i in range(0, len(got), 12) if got[i : i + 12] != expected[i : i + 12])
-    return [f"{wrong} campioni diversi, il primo al {first // 12} ({first / 12 / RATE:.2f} s dall'inizio)"]
+    return [f"{wrong} samples differ, the first at {first // 12} ({first / 12 / RATE:.2f} s from the start)"]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("file", nargs="?", help="raw log scaricato; senza, lo scarica dalla scheda")
-    parser.add_argument("--source", help="il log mandato alla scheda, per il confronto byte per byte")
-    parser.add_argument("--board", default="192.168.4.1", help="indirizzo della scheda")
+    parser.add_argument("file", nargs="?", help="downloaded raw log; without it, the script downloads it from the board")
+    parser.add_argument("--source", help="the log sent to the board, for the byte-by-byte comparison")
+    parser.add_argument("--board", default="192.168.4.1", help="address of the board")
     args = parser.parse_args()
     if args.file:
         path = Path(args.file)
@@ -129,7 +129,7 @@ def main() -> int:
         for problem in problems:
             print(f"  FAIL  {problem}")
         return 1
-    print("Tutto come atteso.")
+    print("All as expected.")
     return 0
 
 

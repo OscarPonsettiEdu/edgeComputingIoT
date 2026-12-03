@@ -41,15 +41,15 @@ def choose(argv: list[str]) -> bool:
             return False
         sys.exit("version must be synthetic or imu")
 
-    print("Versione da caricare sulla Portenta:")
-    print("  1  sintetica   (senza IMU, FIFO in RAM)")
-    print("  2  imu         (MPU-6886 su D11 e D12)")
-    entered = input("Scelta [1]: ").strip().lower()
+    print("Version to load on the Portenta:")
+    print("  1  synthetic   (no IMU, FIFO in RAM)")
+    print("  2  imu         (MPU-6886 on D11 and D12)")
+    entered = input("Choice [1]: ").strip().lower()
     if entered in ("", "1", "synthetic", "sintetica"):
         return True
     if entered in ("2", "0", "imu", "gyro"):
         return False
-    sys.exit("scelta non valida")
+    sys.exit("invalid choice")
 
 
 def write_flag(synthetic: bool) -> None:
@@ -76,7 +76,7 @@ def main() -> None:
     pio = pio_bin()
     upload(pio, "portenta_h7_m4")
     upload(pio, "portenta_h7_m7")
-    print("\nFatto. Rete IceSense, password icesense, pagina http://192.168.4.1")
+    print("\nDone. Network IceSense, password icesense, page http://192.168.4.1")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Finestra per convertire un session.bin IceSense in CSV."""
+"""Window to convert an IceSense session.bin into CSV."""
 
 from __future__ import annotations
 
@@ -42,14 +42,14 @@ class Converter(tk.Tk):
         tk.Label(shell, text="ICESENSE", bg=BG, fg=ICE, font=(FONT, 11)).pack(anchor="w")
         tk.Label(
             shell,
-            text="Da binario a CSV",
+            text="From binary to CSV",
             bg=BG,
             fg=INK,
             font=(FONT, 28),
         ).pack(anchor="w", pady=(2, 6))
         tk.Label(
             shell,
-            text="Il file sulla scheda resta binario. Qui ne fai una copia leggibile.",
+            text="The file on the board stays binary. Here you make a readable copy.",
             bg=BG,
             fg=MUTED,
             font=(FONT, 13),
@@ -60,12 +60,12 @@ class Converter(tk.Tk):
         card = tk.Frame(shell, bg=CARD, padx=16, pady=16, highlightthickness=1, highlightbackground=LINE)
         card.pack(fill="x")
 
-        self.bin_path = self._row(card, "File binario", "Scegli session.bin", self.pick_bin)
-        self.csv_path = self._row(card, "CSV", "Dove salvarlo", self.pick_csv)
+        self.bin_path = self._row(card, "Binary file", "Pick session.bin", self.pick_bin)
+        self.csv_path = self._row(card, "CSV", "Where to save it", self.pick_csv)
         self.detail = tk.Label(card, text="", bg=CARD, fg=MUTED, font=(FONT, 12), anchor="w", justify="left")
         self.detail.pack(fill="x", pady=(12, 0))
 
-        self.convert_button = self._button(shell, "Converti", self.run_convert, primary=True)
+        self.convert_button = self._button(shell, "Convert", self.run_convert, primary=True)
         self.convert_button.pack(fill="x", pady=(18, 10))
         self.status = tk.Label(shell, text="", bg=BG, fg=MUTED, font=(FONT, 13), anchor="w", justify="left", wraplength=500)
         self.status.pack(fill="x")
@@ -136,9 +136,9 @@ class Converter(tk.Tk):
     def pick_bin(self) -> None:
         chosen = filedialog.askopenfilename(
             parent=self,
-            title="Scegli il file binario",
+            title="Pick the binary file",
             initialdir=self.here,
-            filetypes=[("Sessione IceSense", "*.bin"), ("Tutti i file", "*.*")],
+            filetypes=[("IceSense session", "*.bin"), ("All files", "*.*")],
         )
         if not chosen:
             return
@@ -156,11 +156,11 @@ class Converter(tk.Tk):
         name = Path(current).name if current else "session.csv"
         chosen = filedialog.asksaveasfilename(
             parent=self,
-            title="Dove salvare il CSV",
+            title="Where to save the CSV",
             initialdir=initial,
             initialfile=name,
             defaultextension=".csv",
-            filetypes=[("CSV", "*.csv"), ("Tutti i file", "*.*")],
+            filetypes=[("CSV", "*.csv"), ("All files", "*.*")],
         )
         if not chosen:
             return
@@ -175,7 +175,7 @@ class Converter(tk.Tk):
         count = len(samples)
         odr = header["odr_hz"] or 1
         return (
-            f"{odr} Hz · {count} campioni · {count / odr:.2f} s · "
+            f"{odr} Hz · {count} samples · {count / odr:.2f} s · "
             f"±{header['accel_fs_g']} g · ±{header['gyro_fs_dps']} dps"
         )
 
@@ -183,11 +183,11 @@ class Converter(tk.Tk):
         source = self.bin_path.get().strip()
         destination = self.csv_path.get().strip()
         if not source:
-            self.status.configure(text="Scegli prima il file binario.", fg=DANGER)
+            self.status.configure(text="Pick the binary file first.", fg=DANGER)
             return
         src = Path(source)
         if not src.is_file():
-            self.status.configure(text="Quel file binario non c'è.", fg=DANGER)
+            self.status.configure(text="That binary file does not exist.", fg=DANGER)
             return
         if not destination:
             self.pick_csv()
@@ -196,17 +196,17 @@ class Converter(tk.Tk):
                 return
         dest = Path(destination)
         if dest.exists() and not messagebox.askyesno(
-            "Sovrascrivere",
-            f"Esiste già\n{dest}\n\nLo sostituisco?",
+            "Overwrite",
+            f"Already exists\n{dest}\n\nReplace it?",
             parent=self,
         ):
             return
         try:
             convert(src, dest)
         except (SystemExit, OSError, ValueError) as exc:
-            self.status.configure(text=str(exc) or "Conversione non riuscita.", fg=DANGER)
+            self.status.configure(text=str(exc) or "Conversion failed.", fg=DANGER)
             return
-        self.status.configure(text=f"CSV pronto: {dest}", fg=OK)
+        self.status.configure(text=f"CSV ready: {dest}", fg=OK)
 
 
 def main() -> None:

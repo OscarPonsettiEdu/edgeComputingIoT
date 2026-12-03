@@ -24,11 +24,11 @@ SAMPLE_BYTES = 12
 def load(path: Path) -> tuple[dict, list[tuple[int, int, int, int, int, int]]]:
     blob = path.read_bytes()
     if len(blob) < HEADER_BYTES:
-        raise SystemExit(f"{path}: file piu corto dell'header")
+        raise SystemExit(f"{path}: file shorter than the header")
     fields = HEADER.unpack_from(blob, 0)
     magic = fields[0]
     if magic != b"ICESLOG1":
-        raise SystemExit(f"{path}: magic {magic!r}, atteso ICESLOG1")
+        raise SystemExit(f"{path}: magic {magic!r}, expected ICESLOG1")
     header = {
         "header_bytes": fields[1],
         "sample_bytes": fields[2],
@@ -45,9 +45,9 @@ def load(path: Path) -> tuple[dict, list[tuple[int, int, int, int, int, int]]]:
         "holes": [index for index in fields[13:17] if index != 0xFFFFFFFF],
     }
     if header["header_bytes"] != HEADER_BYTES or header["sample_bytes"] != SAMPLE_BYTES:
-        raise SystemExit(f"{path}: header inatteso")
+        raise SystemExit(f"{path}: unexpected header")
     if header["odr_hz"] == 0:
-        raise SystemExit(f"{path}: ODR assente")
+        raise SystemExit(f"{path}: ODR missing")
     body = blob[HEADER_BYTES:]
     usable = len(body) - (len(body) % SAMPLE_BYTES)
     samples = [SAMPLE.unpack_from(body, offset) for offset in range(0, usable, SAMPLE_BYTES)]
@@ -131,14 +131,14 @@ def self_test() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Converte session.bin di IceSense in CSV")
     parser.add_argument("session", nargs="?", type=Path, help="file session.bin")
-    parser.add_argument("-o", "--output", type=Path, help="CSV di destinazione, altrimenti stdout")
-    parser.add_argument("--self-test", action="store_true", help="verifica il formato su un file sintetico")
+    parser.add_argument("-o", "--output", type=Path, help="destination CSV, otherwise stdout")
+    parser.add_argument("--self-test", action="store_true", help="checks the format on a synthetic file")
     args = parser.parse_args()
     if args.self_test:
         self_test()
         return
     if args.session is None:
-        parser.error("serve session.bin, oppure --self-test")
+        parser.error("needs session.bin, or --self-test")
     convert(args.session, args.output)
 
 

@@ -39,10 +39,10 @@ RAW_FLAG = re.compile(r"(ICESENSE_RAW_LOG=)\d+")
 def load_bin(path: Path) -> list[tuple[int, int, int, int, int, int]]:
     blob = path.read_bytes()
     if blob[:8] != b"ICESLOG1":
-        raise SystemExit(f"{path.name} non è un file ICESLOG1")
+        raise SystemExit(f"{path.name} is not an ICESLOG1 file")
     odr = struct.unpack_from("<H", blob, 12)[0]
     if odr not in (500, 1000):
-        raise SystemExit(f"{path.name}: frequenza {odr} Hz non gestita")
+        raise SystemExit(f"{path.name}: rate {odr} Hz not supported")
     stride = 2 if odr == 1000 else 1
     body = blob[64:]
     count = len(body) // 12
@@ -66,28 +66,28 @@ def choose(prompt: str, count: int) -> int:
         entered = input(prompt).strip()
         if entered.isdigit() and 1 <= int(entered) <= count:
             return int(entered)
-        print(f"Scrivi un numero da 1 a {count}.")
+        print(f"Type a number from 1 to {count}.")
 
 
 def ask_files(rows: list[tuple[Path, list[Path]]]) -> list[Path]:
-    print("Cartella:\n")
+    print("Folder:\n")
     for index, (folder, files) in enumerate(rows, start=1):
         print(f"  {index:2d}  {folder.relative_to(LOGS)}  ({len(files)} file)")
     print()
-    folder, files = rows[choose("Numero: ", len(rows)) - 1]
+    folder, files = rows[choose("Number: ", len(rows)) - 1]
     print(f"\nFile in {folder.relative_to(LOGS)}:\n")
-    print("   0  tutti, in sequenza")
+    print("   0  all, in order")
     for index, path in enumerate(files, start=1):
         seconds = len(load_bin(path)) / 500.0
         print(f"  {index:2d}  {path.name:40}  {seconds:5.0f} s")
     print()
     while True:
-        entered = input("Numero: ").strip()
+        entered = input("Number: ").strip()
         if entered == "0":
             return files
         if entered.isdigit() and 1 <= int(entered) <= len(files):
             return [files[int(entered) - 1]]
-        print(f"0 per tutti, oppure da 1 a {len(files)}.")
+        print(f"0 for all, or 1 to {len(files)}.")
 
 
 def port_name() -> str:
@@ -95,7 +95,7 @@ def port_name() -> str:
 
     found = sorted(glob("/dev/cu.usbmodem*"))
     if not found:
-        raise SystemExit("Nessuna Portenta sulla USB.")
+        raise SystemExit("No Portenta on USB.")
     return found[-1]
 
 
@@ -174,11 +174,11 @@ def start_training(port) -> None:
     # send stopped with Ctrl-C or Start pressed on the page. The zeros finish
     # any half block (at most 250 samples of 12 bytes), ICESUSB covers a stream
     # that never began, and E closes it. Then ask again.
-    print("La scheda era ancora in training. La chiudo e riparto.", flush=True)
+    print("The board was still in a training. Closing it and starting again.", flush=True)
     write_all(port, bytes(3100) + b"ICESUSB\nE")
     read_report(port, 5)
     if not request_training(port):
-        raise SystemExit("La scheda non ha confermato lo start training sulla USB.")
+        raise SystemExit("The board did not confirm the training start over USB.")
 
 
 def send_samples(port, samples: list[tuple[int, ...]], label: str) -> None:
@@ -204,7 +204,7 @@ def send_samples(port, samples: list[tuple[int, ...]], label: str) -> None:
             print(flush=True)
             show_upload(label, sent, total, started)
     write_all(port, b"E")
-    print("\nFine invio.", flush=True)
+    print("\nSending done.", flush=True)
 
 
 def read_report(port, timeout: float) -> str:
@@ -244,7 +244,7 @@ def report_path(source: Path) -> Path:
 
 def show_report(raw: str, path: Path) -> None:
     if not raw:
-        print("La scheda non ha risposto sulla USB. Guarda la pagina.")
+        print("The board did not answer over USB. Look at the page.")
         return
     report = json.loads(raw)
     jumps = report.get("jumps", [])
@@ -252,24 +252,24 @@ def show_report(raw: str, path: Path) -> None:
     falls = report.get("falls", [])
     pauses = report.get("pauses", [])
     print(
-        f"Report: salti={len(jumps)} trottole={len(spins)} cadute={len(falls)} "
-        f"pause={len(pauses)} attivo={report.get('active_s')} s fermo={report.get('still_s')} s"
+        f"Report: jumps={len(jumps)} spins={len(spins)} falls={len(falls)} "
+        f"pauses={len(pauses)} active={report.get('active_s')} s still={report.get('still_s')} s"
     )
     for jump in jumps:
         if jump.get("case") == "A":
-            height = f"{jump.get('height_cm', 0):.0f} cm" if jump.get("height_ok") else "altezza fuori scala"
-            what = f"volo {jump.get('flight_s', 0):.2f} s  {height}"
+            height = f"{jump.get('height_cm', 0):.0f} cm" if jump.get("height_ok") else "height out of range"
+            what = f"flight {jump.get('flight_s', 0):.2f} s  {height}"
         else:
-            what = f"pattino in aria {jump.get('skate_air_s', 0):.2f} s, volo non misurabile"
-        print(f"  {jump.get('t', 0):5.1f} s  caso {jump.get('case', '?')}  {what}")
+            what = f"skate in the air {jump.get('skate_air_s', 0):.2f} s, flight not measurable"
+        print(f"  {jump.get('t', 0):5.1f} s  case {jump.get('case', '?')}  {what}")
     for fall in falls:
-        print(f"  {fall.get('t', 0):5.1f} s  caduta")
+        print(f"  {fall.get('t', 0):5.1f} s  fall")
     for pause in pauses:
-        print(f"  {pause.get('t', 0):5.1f} s  pausa di {pause.get('dur', 0):.0f} s")
+        print(f"  {pause.get('t', 0):5.1f} s  pause of {pause.get('dur', 0):.0f} s")
     dest = report_path(path)
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(f"Salvato {dest.relative_to(ROOT)}")
+    print(f"Saved {dest.relative_to(ROOT)}")
     if not GOLDEN.is_file():
         return
     table = json.loads(GOLDEN.read_text())
@@ -285,14 +285,14 @@ def show_report(raw: str, path: Path) -> None:
         and ("pauses" not in expected or len(pauses) == len(expected["pauses"]))
     )
     if same:
-        print("Coincide con session3.json.")
+        print("Matches session3.json.")
     else:
         want = "".join(jump["case"] for jump in expected["jumps"]) or "-"
         print(
-            f"Non coincide con session3.json: salti {''.join(cases) or '-'} invece di {want}, "
-            f"trottole {len(spins)} invece di {len(expected['spins'])}, "
-            f"cadute {len(falls)} invece di {len(expected.get('falls', []))}"
-            + (f", pause {len(pauses)} invece di {len(expected['pauses'])}." if "pauses" in expected else ".")
+            f"Does not match session3.json: jumps {''.join(cases) or '-'} instead of {want}, "
+            f"spins {len(spins)} instead of {len(expected['spins'])}, "
+            f"falls {len(falls)} instead of {len(expected.get('falls', []))}"
+            + (f", pauses {len(pauses)} instead of {len(expected['pauses'])}." if "pauses" in expected else ".")
         )
 
 
@@ -300,20 +300,20 @@ def command_send() -> None:
     try:
         import serial  # noqa: F401
     except ImportError as exc:
-        raise SystemExit("Manca pyserial: pip3 install pyserial") from exc
+        raise SystemExit("pyserial is missing: pip3 install pyserial") from exc
     rows = folders()
     if not rows:
-        raise SystemExit(f"Nessun .bin in {LOGS}.")
+        raise SystemExit(f"No .bin in {LOGS}.")
     files = ask_files(rows)
     name = port_name()
-    print(f"\nPorta {name}.")
-    print("Lo start training parte da qui, la pagina non serve.")
-    print("Il LED respira rosso (build USB). Mentre arrivano i dati lampeggia veloce.\n")
+    print(f"\nPort {name}.")
+    print("The training is started from here, the page is not needed.")
+    print("The LED breathes red (USB build). It blinks fast while data arrives.\n")
     with open_port(name) as port:
         count = len(files)
         for index, path in enumerate(files, start=1):
             start_training(port)
-            print(f"Mando {path.name}")
+            print(f"Sending {path.name}")
             send_samples(port, load_bin(path), f"[{index}/{count}] {path.name}")
             show_report(read_report(port, 20), path)
             print()
@@ -326,19 +326,19 @@ def pio_bin() -> str:
     bundled = Path.home() / ".platformio" / "penv" / "bin" / "pio"
     if bundled.is_file():
         return str(bundled)
-    raise SystemExit("pio non trovato")
+    raise SystemExit("pio not found")
 
 
 def command_flash(source: str, raw: bool) -> None:
     if source not in ("imu", "usb"):
-        raise SystemExit("flash vuole imu oppure usb")
+        raise SystemExit("flash wants imu or usb")
     original = INI.read_text(encoding="utf-8")
     if raw:
         updated, count = RAW_FLAG.subn(r"\g<1>1", original)
         if count < 1:
-            raise SystemExit(f"{INI} non ha ICESENSE_RAW_LOG")
+            raise SystemExit(f"{INI} has no ICESENSE_RAW_LOG")
         INI.write_text(updated, encoding="utf-8")
-        print(f"ICESENSE_RAW_LOG=1 per questo flash ({count} flag)")
+        print(f"ICESENSE_RAW_LOG=1 for this flash ({count} flags)")
     pio = pio_bin()
     suffix = "_usb" if source == "usb" else ""
     try:
@@ -350,8 +350,8 @@ def command_flash(source: str, raw: bool) -> None:
     finally:
         if raw:
             INI.write_text(original, encoding="utf-8")
-    print("\nFatto. Rete IceSense, password icesense, pagina http://192.168.4.1")
-    print("Log grezzo " + ("acceso: la pagina scarica report e log grezzo." if raw else "spento: la pagina scarica solo il report."))
+    print("\nDone. Network IceSense, password icesense, page http://192.168.4.1")
+    print("Raw log " + ("on: the page downloads the report and the raw log." if raw else "off: the page downloads only the report."))
 
 
 def command_report(path: str | None) -> None:
@@ -367,14 +367,14 @@ def main() -> None:
     command = args[0]
     if command == "flash":
         if len(args) < 2 or len(args) > 3 or (len(args) == 3 and args[2] != "raw"):
-            raise SystemExit("uso: inject_real_data.py flash imu|usb [raw]")
+            raise SystemExit("usage: inject_real_data.py flash imu|usb [raw]")
         command_flash(args[1], len(args) == 3)
     elif command == "send":
         command_send()
     elif command == "report":
         command_report(args[1] if len(args) == 2 else None)
     else:
-        raise SystemExit("senza argomenti manda un log; altrimenti: flash, report")
+        raise SystemExit("with no arguments it sends a log; otherwise: flash, report")
 
 
 if __name__ == "__main__":

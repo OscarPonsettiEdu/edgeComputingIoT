@@ -129,7 +129,7 @@ bool startSession(uint16_t hz, char* error, size_t errorLength) {
     return fail("log gia presente");
   }
   if (!Mpu6886::supportedRate(hz)) {
-    return fail("frequenza non valida");
+    return fail("invalid rate");
   }
   uint64_t freeBytes = 0;
   uint64_t totalBytes = 0;
@@ -138,17 +138,17 @@ bool startSession(uint16_t hz, char* error, size_t errorLength) {
     return fail("spazio insufficiente");
   }
   if (!gImu.configure(hz)) {
-    return fail("IMU non configurata");
+    return fail("IMU not configured");
   }
   if (!sessionLog.start(hz, gImu.whoAmI(), gImu.gyroBandwidthHz(), gImu.accelBandwidthHz())) {
     gImu.configure(gOdrHz);
-    return fail("file non creato");
+    return fail("file not created");
   }
   if (!gImu.startFifo()) {
     sessionLog.stop();
     sessionLog.removeFile();
     gImu.configure(gOdrHz);
-    return fail("FIFO non avviata");
+    return fail("FIFO not started");
   }
   gOdrHz = hz;
   gStopForSpace = false;
@@ -245,7 +245,7 @@ void setup() {
     Serial.print(" ");
     Serial.println(WiFi.localIP());
   } else {
-    Serial.print("AP non avviato, codice ");
+    Serial.print("AP not started, code ");
     Serial.println(ap);
   }
 }
