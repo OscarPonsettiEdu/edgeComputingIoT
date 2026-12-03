@@ -246,7 +246,7 @@ More in [`OscarVideoAnalyzer/README.md`](OscarVideoAnalyzer/README.md).
 
 IceSense is a student project for the course *Edge Computing in the IoT* at Università della Svizzera italiana (USI), Autumn Semester 2026. It is not a commercial product.
 
-The USI logo and the coat of arms of Lugano appear in the rendered video only as part of the rink scenery. They do not mean that USI or the City of Lugano endorse or sponsor the project.
+The USI logo, the coat of arms of Lugano and the sponsor boards of the rink appear in the video and in the screenshots only as part of the rink scenery. They do not mean that USI, the City of Lugano or the sponsors endorse or sponsor the project.
 
 ## License
 
