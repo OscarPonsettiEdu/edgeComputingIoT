@@ -262,17 +262,17 @@ bool httpPoll(const HttpSnapshot& snapshot) {
       gStart();
     }
     sendText(client, 200, "OK",
-             snapshot.usb ? "Training started"
-             : snapshot.live ? "Three toe taps on the ice start the training"
-                             : "Wi-Fi turns off, three toe taps on the ice start the training");
+             !snapshot.live ? "Wi-Fi turns off, three toe taps on the ice start the training"
+             : snapshot.usb ? "Training started"
+                            : "Three toe taps on the ice start the training");
   } else if (strcmp(target, "/new") == 0 && post) {
     if (gNewer != nullptr) {
       gNewer();
     }
     sendText(client, 200, "OK",
-             snapshot.usb ? "Training started"
-             : snapshot.live ? "Three toe taps on the ice start the training"
-                             : "Wi-Fi turns off, three toe taps on the ice start the training");
+             !snapshot.live ? "Wi-Fi turns off, three toe taps on the ice start the training"
+             : snapshot.usb ? "Training started"
+                            : "Three toe taps on the ice start the training");
   } else if (strcmp(target, "/stop") == 0 && post) {
     if (gStop != nullptr) {
       gStop();

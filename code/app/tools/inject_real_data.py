@@ -6,14 +6,20 @@ With no arguments it asks for a folder under log/, then a file.
 training on the board over USB, so the page is not needed.
 
   python3 tools/inject_real_data.py
-  python3 tools/inject_real_data.py flash usb [raw]
-  python3 tools/inject_real_data.py flash imu [raw]
+  python3 tools/inject_real_data.py flash usb [raw] [wifi-off]
+  python3 tools/inject_real_data.py flash imu [raw] [wifi-off]
+  python3 tools/inject_real_data.py build usb|imu [raw] [wifi-off]   (compile only)
   python3 tools/inject_real_data.py report [file]
 
 raw flashes a firmware that also keeps the raw log: every 500 Hz sample the
 engine gets, the same session.bin as code/logger, on the HITL build (usb) as
 on the ice (imu). The page then has two downloads, the report and the raw log.
 tools/check_raw.py checks a downloaded raw log against the log sent.
+
+wifi-off flashes the product cycle (ICESENSE_LIVE=0), in both builds: Start on
+the page turns the Wi-Fi off, the training runs with the radio off, and the
+end (three toe taps, or E from this script) turns it back on with the results.
+Without it the Wi-Fi stays on and the page follows the training live.
 """
 
 from __future__ import annotations
@@ -34,6 +40,7 @@ GOLDEN = ROOT / "tools" / "session3.json"
 REPORTS = ROOT / "tools" / "reports"
 SAMPLE = struct.Struct("<6h")
 RAW_FLAG = re.compile(r"(ICESENSE_RAW_LOG=)\d+")
+LIVE_FLAG = re.compile(r"(ICESENSE_LIVE=)\d+")
 
 
 def load_bin(path: Path) -> list[tuple[int, int, int, int, int, int]]:
@@ -329,29 +336,40 @@ def pio_bin() -> str:
     raise SystemExit("pio not found")
 
 
-def command_flash(source: str, raw: bool) -> None:
+def command_flash(source: str, raw: bool, wifi_off: bool, upload: bool = True) -> None:
     if source not in ("imu", "usb"):
         raise SystemExit("flash wants imu or usb")
     original = INI.read_text(encoding="utf-8")
-    if raw:
-        updated, count = RAW_FLAG.subn(r"\g<1>1", original)
+    updated = original
+    for wanted, flag, value, name in ((raw, RAW_FLAG, "1", "ICESENSE_RAW_LOG"),
+                                      (wifi_off, LIVE_FLAG, "0", "ICESENSE_LIVE")):
+        if not wanted:
+            continue
+        updated, count = flag.subn(r"\g<1>" + value, updated)
         if count < 1:
-            raise SystemExit(f"{INI} has no ICESENSE_RAW_LOG")
-        INI.write_text(updated, encoding="utf-8")
-        print(f"ICESENSE_RAW_LOG=1 for this flash ({count} flags)")
+            raise SystemExit(f"{INI} has no {name}")
+        print(f"{name}={value} for this flash ({count} flags)")
     pio = pio_bin()
     suffix = "_usb" if source == "usb" else ""
     try:
+        if updated != original:
+            INI.write_text(updated, encoding="utf-8")
         for env in (f"portenta_h7_m4{suffix}", f"portenta_h7_m7{suffix}"):
             print(f"\n--- {env} ---")
-            result = subprocess.run([pio, "run", "-e", env, "-t", "upload"], cwd=ROOT)
+            cmd = [pio, "run", "-e", env] + (["-t", "upload"] if upload else [])
+            result = subprocess.run(cmd, cwd=ROOT)
             if result.returncode != 0:
                 raise SystemExit(result.returncode)
     finally:
-        if raw:
+        if updated != original:
             INI.write_text(original, encoding="utf-8")
+    if not upload:
+        print("\nBuilt, not flashed.")
+        return
     print("\nDone. Network IceSense, password icesense, page http://192.168.4.1")
     print("Raw log " + ("on: the page downloads the report and the raw log." if raw else "off: the page downloads only the report."))
+    print("Wi-Fi " + ("off during the training: back on with the results at the end." if wifi_off
+                      else "on during the training: the page follows it live."))
 
 
 def command_report(path: str | None) -> None:
@@ -365,16 +383,17 @@ def main() -> None:
         command_send()
         return
     command = args[0]
-    if command == "flash":
-        if len(args) < 2 or len(args) > 3 or (len(args) == 3 and args[2] != "raw"):
-            raise SystemExit("usage: inject_real_data.py flash imu|usb [raw]")
-        command_flash(args[1], len(args) == 3)
+    if command in ("flash", "build"):
+        options = args[2:]
+        if len(args) < 2 or any(o not in ("raw", "wifi-off") for o in options) or len(set(options)) != len(options):
+            raise SystemExit(f"usage: inject_real_data.py {command} imu|usb [raw] [wifi-off]")
+        command_flash(args[1], "raw" in options, "wifi-off" in options, upload=command == "flash")
     elif command == "send":
         command_send()
     elif command == "report":
         command_report(args[1] if len(args) == 2 else None)
     else:
-        raise SystemExit("with no arguments it sends a log; otherwise: flash, report")
+        raise SystemExit("with no arguments it sends a log; otherwise: flash, build, report")
 
 
 if __name__ == "__main__":
