@@ -105,7 +105,7 @@ function heroBody(state, r, elapsed) {
   if (state === "ready") {
     const end = live || usb ? "Three taps or Stop to finish" : "Three taps to finish";
     return "<section class='score'>" + skater("pose") + "<p class='kicker'>Ready</p><p class='big' style='font-size:44px'>Let's skate</p>" +
-      "<ol class='steps'><li><span>" + icon("play") + "</span>Start training</li><li><span>" + icon("tap") + "</span>Three toe taps on the ice</li>" +
+      "<ol class='steps'><li><span>" + icon("play") + "</span>Start training</li><li><span>" + icon("tap") + "</span>Three flat taps on the ice</li>" +
       "<li><span>" + icon("jump") + "</span>Skate</li><li><span>" + icon("flag") + "</span>" + end + "</li></ol>" +
       "<button class='primary' id='start' type='button'>" + icon("play") + "Start training</button></section>";
   }
@@ -113,7 +113,7 @@ function heroBody(state, r, elapsed) {
   if (state === "training" && snap.waiting === "1") {
     return "<section class='score'>" + skater("glide") + "<p class='kicker'>On the ice</p><p class='big' style='font-size:40px'>Tap three times</p>" +
       "<div class='taps' aria-hidden='true'><i></i><i></i><i></i></div>" +
-      "<p class='lead soft'>Stand still, then tap the toe pick. The phone beeps when it starts.</p>" +
+      "<p class='lead soft'>Stand still, then tap the blade flat on the ice. The phone beeps when it starts.</p>" +
       (live ? "<button class='secondary' id='stop' type='button'>Cancel</button>" : "") + "</section>";
   }
   if (state === "training") {
