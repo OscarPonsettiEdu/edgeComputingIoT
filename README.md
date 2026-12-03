@@ -2,9 +2,9 @@
 
 IceSense measures a figure skating training session using an MPU-6886 IMU strapped to one skate and an Arduino Portenta H7. The board itself computes the jumps, spins, falls, strides and pauses, and serves the results to a phone over its own Wi-Fi. Three toe taps on the ice start a training session, and three more end it.
 
-[![IceSense, the video](presentation/finalCadModel/video_poster.jpg)](presentation/finalCadModel/IceSense_final_video.mp4)
+https://github.com/user-attachments/assets/9a811e01-518a-47c3-b747-f72a7eb947ae
 
-▶ [IceSense_final_video.mp4](presentation/finalCadModel/IceSense_final_video.mp4): assembly of the box, the skate on the ice and the phone app (1080p, 104 s).
+The video: assembly of the box, the skate on the ice and the phone app (104 s). The full 1080p file is [`IceSense_final_video.mp4`](presentation/finalCadModel/IceSense_final_video.mp4).
 
 | Folder | Contents |
 | --- | --- |
