@@ -2,7 +2,7 @@
 
 The app is the training firmware for the Portenta H7. It replaces `code/logger`. The board stores a training report, and, in a firmware flashed with `raw`, also the raw log (see *Raw log*). The phone page runs on the M7, the same way the logger page does, and is online as soon as the board powers on. Start training on the page arms the board, and three toe taps on the ice start the training. Three more toe taps end it. The build in use is the live one (below): the Wi-Fi stays on, and Stop training on the page can end the training too. The product build turns the Wi-Fi off on the ice.
 
-How to flash the board and use the scripts in `tools/` (hardware in the loop, phone test, tap check) is in the README at the repo root, section *App test session*.
+How to flash the board and use the scripts in `tools/` (hardware in the loop, phone test, tap check) is in the README at the repo root, section *Flash and test*.
 
 ## Cycle
 
@@ -66,7 +66,7 @@ sequenceDiagram
 
 Everything else is the product. The report goes to the QSPI flash when the training starts, every 10 s, and on every new spin or jump. It is closed when the training stops. After a power loss the board boots with the partial report and the page marks it as interrupted. `ICESENSE_LIVE=0` brings back the product: Wi-Fi off on the ice, three toe taps to start and three to finish.
 
-The USB build (hardware in the loop) runs the same training, with the samples from the computer instead of the sensor. Start on the page waits for the three toe taps in the stream, as on the ice. `tools/stream_imu.py` plays a log that way: it waits for Start on the phone and only sends samples. Three more taps in the stream end that training, and the board sends the report back. `tools/inject_real_data.py` starts each training itself with `ICESNEW`, which neither waits for taps nor ends with them, so it replays every log, also session 1 and 2 that open with taps. It ends the training with `E` and reads the report back. `ICESGET` prints the report the board holds, for example the one loaded from flash after a reboot. How to use the scripts is in the README at the repo root, section *App test session*.
+The USB build (hardware in the loop) runs the same training, with the samples from the computer instead of the sensor. Start on the page waits for the three toe taps in the stream, as on the ice. `tools/stream_imu.py` plays a log that way: it waits for Start on the phone and only sends samples. Three more taps in the stream end that training, and the board sends the report back. `tools/inject_real_data.py` starts each training itself with `ICESNEW`, which neither waits for taps nor ends with them, so it replays every log, also session 1 and 2 that open with taps. It ends the training with `E` and reads the report back. `ICESGET` prints the report the board holds, for example the one loaded from flash after a reboot. How to use the scripts is in the README at the repo root, section *Flash and test*.
 
 The report and the Wi-Fi share one QSPI device, the default one. mbed allows one `QSPIFBlockDevice` per chip select: a second one on the same pins fails to init with -4006, and until this fix the report was never written to flash. The Wi-Fi still uses the QSPI for a moment after it starts: a mount right then fails with -4001 and leaves the driver unusable until the next reset. So the flash is mounted 5 s after the Wi-Fi starts, and a Start pressed earlier waits for it.
 
@@ -162,7 +162,7 @@ Open `http://localhost:8000`, edit a file in `web/`, reload. `web/sample_report.
 
 **Removed:** everything about the log file: the log minutes, the rate, stop, download and delete of `session.bin`.
 
-The metrics are the seven in `docs/IceSense/piano_progetto_portenta_h7.tex`:
+The metrics are the seven of the project plan (`docs/IceSense/project_plan_portenta_h7.pdf`):
 
 | # | Metric |
 | --- | --- |
