@@ -93,11 +93,10 @@ Datasheets and CAD are in [`docs/portentaH7/`](docs/portentaH7).
 
 - [`presentation/realProduct/`](presentation/realProduct): photos of the box as built (`readme/` holds the cropped copies used above).
 - [`presentation/finalCadModel/`](presentation/finalCadModel):
-  - `IceSense_BOX.step`: CAD of the box with the board, the sensor and the battery.
   - `skate.stl`: the skate.
-  - `IceSense_animation.blend`: the Blender scene.
   - `IceSense_final_video.mp4`: the full video.
   - `cad.png` (8K render) and `cad_box.png` (the one above).
+  - The CAD of the box and the Blender scene are not public.
 - [`presentation/logFInalFixVersion/`](presentation/logFInalFixVersion): one folder for each of the 17 logged sessions, named after its skating video. Each folder holds:
   - `report.json`: the final engine's report;
   - `app_phone.mp4` and `app_desktop.mp4`: the web app, recorded while it updates live on that log;
@@ -250,4 +249,4 @@ The USI logo, the coat of arms of Lugano and the sponsor boards of the rink appe
 
 ## License
 
-See [LICENSE](LICENSE).
+All rights reserved. The repository can be viewed for the evaluation of the course, but nothing in it may be copied, modified or reused without the author's written permission. See [LICENSE](LICENSE).

@@ -91,3 +91,7 @@ presentation/finalCadModel/render/
 # Editor and build files, local
 .vscode/
 compile_commands.json
+
+# CAD of the box and Blender scene: private, kept local
+presentation/finalCadModel/IceSense_BOX.step
+presentation/finalCadModel/*.blend
