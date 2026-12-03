@@ -227,6 +227,20 @@ brew install python@3.13 ffmpeg      # once
 
 More in [`OscarVideoAnalyzer/README.md`](OscarVideoAnalyzer/README.md).
 
+## Current limitations
+
+- **One skate only.** The box sees the left foot. Pushes and takeoffs from the right foot leave no trace, so the strides are those of one foot, and case B jumps (salchow, waltz) have no height.
+- **Four jumps.** Loop, toe loop, waltz and salchow are told apart. Flip, lutz and axel are not classified.
+- **Hand-set thresholds.** Every rule is a threshold tuned on 17 annotated logs of one clockwise skater. They hold on those logs (see [accuracy](code/app/metrics_explanation.md#8-accuracy)), but have not been tried on other skaters.
+- **Known misses.** Walking on the toe picks counts as strides. A fall where the skater is up within a second is missed. Turns per jump and height over the training are still experimental. Landing quality was dropped.
+- **Not measured yet.** Battery life. The `wifi-off` product cycle compiles but has not been run on the ice yet.
+
+## Future work
+
+- **A second box on the right skate.** With both feet seen, every jump has a takeoff foot and a height, the strides of both feet are counted, and edge jumps can be told from toe jumps (flip, lutz). The two boxes need a shared clock: one acts as the master and sends its sample counter to the other.
+- **Neural networks in place of the thresholds.** The IMU windows around each event, labelled with Oscar Video Analyzer, become a training set. A small network, such as a 1D CNN on the six axes of both boxes, would learn the jump types and spin positions instead of hand-set rules, and run on the M7 with TensorFlow Lite Micro. This needs many more labelled sessions and more skaters. The threshold engine stays as the baseline to compare against.
+- **Battery and box.** Measure the battery life and power the radio down between trainings.
+
 ## License
 
 See [LICENSE](LICENSE).
