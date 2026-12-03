@@ -242,6 +242,12 @@ More in [`OscarVideoAnalyzer/README.md`](OscarVideoAnalyzer/README.md).
 - **Neural networks in place of the thresholds.** The IMU windows around each event, labelled with Oscar Video Analyzer, become a training set. A small network, such as a 1D CNN on the six axes of both boxes, would learn the jump types and spin positions instead of hand-set rules, and run on the M7 with TensorFlow Lite Micro. This needs many more labelled sessions and more skaters. The threshold engine stays as the baseline to compare against.
 - **Battery and box.** Measure the battery life on the ice, insulate the battery from the cold, and power the radio down between trainings.
 
+## Project work
+
+IceSense is a student project for the course *Edge Computing in the IoT* at Università della Svizzera italiana (USI), Autumn Semester 2026. It is not a commercial product.
+
+The USI logo and the coat of arms of Lugano appear in the rendered video only as part of the rink scenery. They do not mean that USI or the City of Lugano endorse or sponsor the project.
+
 ## License
 
 See [LICENSE](LICENSE).
