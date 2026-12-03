@@ -1,0 +1,131 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage{geometry}
+\geometry{a4paper, margin=1.0in}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+
+\title{\textbf{IceSense: training metrics}}
+\author{}
+\date{}
+
+\begin{document}
+\sloppy
+\maketitle
+
+The skate of the landing foot carries the IMU, always in the same position and with the same orientation: the right skate for a skater who turns counter-clockwise, the left one for a skater who turns clockwise. The reference athletes are club level, with single and double jumps and spins under $333\text{ rpm}$.
+
+The training starts with three toe taps on the ice, after Start on the phone page (last section). During the training the seven metrics below are computed. Thresholds are compared on squares ($|\omega|^2$, $|a|^2$); the square root is computed only on events. The threshold values are initial and are tuned on the dataset. The reference sampling rate is $500\text{ Hz}$.
+
+In the air the landing leg is straight and close to the rotation axis ($5\text{--}10\text{ cm}$): at 5 revolutions per second the skate feels about $5g$ of centripetal acceleration. The accelerometer does not saturate, but it never drops to $0g$, so the height cannot be derived from free fall. The takeoff happens on the instrumented skate only in loop, toe loop, flip and lutz. In Axel and Salchow that skate is already in the air.
+
+\begin{center}
+    \begin{tabularx}{\textwidth}{c X l l}
+        \toprule
+        \textbf{Metric} & \textbf{Contents}                         & \textbf{Reliability} & \textbf{Depends on} \\
+        \midrule
+        1               & Active time and still time                & Reliable             & --                  \\
+        2               & Stride cadence                            & Reliable             & 1                   \\
+        3               & Spins: count, duration, turns and rpm     & Reliable             & --                  \\
+        4               & Jump count                                & Reliable             & 3                   \\
+        5               & Flight time and jump height               & Approximate          & 4                   \\
+        6               & Turns per jump                            & Approximate          & 5                   \\
+        7               & Consistency and fatigue index             & Suspended            & 5                   \\
+        \bottomrule
+    \end{tabularx}
+\end{center}
+
+\section*{Reliable metrics}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{1. Active time and still time.}
+          \begin{itemize}
+              \item Over $2\text{ s}$ windows, the standard deviation of $|a|$ and the mean of $|\omega|$ are computed. The window is still if the first stays under $0.05\text{ g}$ and the second under $11\text{ dps}$, or if every gyroscope axis is steady enough to update the bias. The session turns to still after $10\text{ s}$ of consecutive still windows.
+              \item A glide without pushes keeps $|a|$ flat but the skate turns: standing still stays at $3$--$8\text{ dps}$, the glide of log 3-4-5 turns at $14$--$50\text{ dps}$ and with the old $50\text{ dps}$ threshold it became a pause. The pauses on the 11 logs do not change between $8$ and $15\text{ dps}$; $11$ is the middle. The two still steps of the checklist (step 1 and step 5) are found.
+              \item \textbf{Output:} active time, still time, number and duration of the pauses.
+              \item \textbf{Check:} error on the active time under $5\%$ against the video. Not done yet: the recaps do not mark the pauses.
+          \end{itemize}
+
+    \item \textbf{2. Stride cadence.}
+          \begin{itemize}
+              \item Blade contact: $|a|$ above $50\text{ Hz}$ rattles at $0.5\text{--}3.5g$ while the blade slides and stays near $0$ with the skate in the air. A stride is one cycle of the instrumented skate: contact, push, lift-off and new contact. It counts when a contact of at least $0.5\text{ s}$ that ends with the skate lifted is followed by a new contact within $2.5\text{ s}$, with the skate turning at least $120\text{ dps}$ in the air. It does not count if a jump lands or a spin runs in between, and only in active windows.
+              \item The old $0.5\text{--}5\text{ Hz}$ band-pass on $|a|$ counted some contacts twice, missed others, and depended on the vibration: with the board's $218\text{ Hz}$ filter, session 2 dropped from $62$ to $34$ pushes. The strides stay at $58$.
+              \item \textbf{Output:} strides per minute and total number of strides (\texttt{strides}, \texttt{strides\_per\_min}), plus the strides in $10\text{ s}$ blocks for the cadence chart. It is not the number of pushes of both feet: the sensor sees only its own skate and the other skate leaves no trace of its own. Doubling them is not reliable: the feet do not always alternate. On the fast stretch of log 3-4-5 the result is $7$ strides, $14$ pushes with both feet as in the notes.
+              \item \textbf{Check:} error under $10\%$ against the count on the video in at least five sequences.
+          \end{itemize}
+
+    \item \textbf{3. Spin detection and duration.}
+          \begin{itemize}
+              \item The magnitude $|\omega|$ of the three axes is used, averaged over $0.2\text{ s}$, not a single axis: in a camel spin the foot is horizontal and the skate axes are not aligned with the rotation axis. A rotation starts above $360\text{ dps}$ and becomes a spin if it stays above $415\text{ dps}$ for $1\text{ s}$: sit spins and slow travelling spins turn at $400\text{--}500\text{ dps}$. Once a spin, it lasts until $|\omega|$ drops under $290\text{ dps}$ for $0.3\text{ s}$, because sit spins slow down to $280\text{--}350\text{ dps}$ before the exit. The minimum duration separates it from jumps. The duration is $T_{\text{spin}} = N / 500\text{ Hz}$ and stays valid even if the peak saturates.
+              \item \textbf{Output:} number of spins, duration, turns and rpm of each (metric 6).
+              \item \textbf{Check:} on the 21 spins of the recaps of the three sessions, the mean error on the duration is $0.45\text{ s}$, and the number of spins is right.
+          \end{itemize}
+
+    \item \textbf{4. Jump count.}
+          \begin{itemize}
+              \item A jump is a landing impact: $|a|$ above $6g$ with a sharp step of the $50\text{ Hz}$ high-pass. The centripetal acceleration of a spin also passes $6g$, but without high-frequency content.
+              \item The instrumented skate must stay in the air for at least $0.15\text{ s}$ before the impact. Putting the foot down after a spin or a turn is not a jump.
+              \item In the $0.8\text{ s}$ before the landing the body must turn at least $320^\circ$ in case A and at least $200^\circ$ in case B (metric 5). A waltz is half a turn, and the pushes with the free foot raised stay under $175^\circ$. The rotation requirement drops impacts without a jump, such as toe stops.
+              \item Impacts closer than $1.5\text{ s}$ are one jump, except in combinations: a landing whose flight starts at least $0.3\text{ s}$ after the previous landing is a new jump. No jump from $0.5\text{ s}$ before a spin to $4\text{ s}$ after it.
+              \item \textbf{Falls:} after the impact the skate lies on its side, more than $55^\circ$ from its usual vertical, for most of the next $1.5\text{ s}$. The fall is counted apart and is not a jump.
+              \item \textbf{Output:} number of jumps with landing time and case, number of falls.
+              \item \textbf{Check:} precision and recall of at least $95\%$ against the video.
+          \end{itemize}
+\end{itemize}
+
+\section*{Approximate metrics}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{5. Flight time and jump height.}
+          \begin{itemize}
+              \item \textbf{Landing ($t_L$):} first sample where $|a|$ passes $3g$ right before the impact peak. Resolution $1/500\text{ Hz} = 2.0\text{ ms}$.
+              \item \textbf{Case A/B classification:} how long the instrumented skate stays in the air. Up to $0.65\text{ s}$ it left the ice last: case A (loop, toe loop, flip, lutz). From $0.8$ to $1.4\text{ s}$ it was already in the air before the takeoff: case B (waltz, salchow, Axel).
+              \item \textbf{Takeoff ($t_T$), case A:} the flight starts where the jump rotation starts. In the toe loop the instrumented skate leaves first and the pick of the other skate leaves last, so the skate stays in the air longer ($0.37\text{--}0.49\text{ s}$ against $0.18\text{--}0.26\text{ s}$ for the loop). There the flight starts at the minimum of $|\omega|$ right after the skate leaves, when the pick lets go. On video the toe loop of log 7 at $48.55\text{ s}$ flies $0.29\text{ s}$ and the measure gives $0.29\text{ s}$.
+              \item \textbf{Case B:} the takeoff happens on the other skate, so flight, height and turns are not measured. The report keeps the airtime of the instrumented skate.
+              \item \textbf{Height:} with $t = t_L - t_T$,
+                    \[h = \frac{1}{2}g\left(\frac{t}{2}\right)^2 = \frac{g t^2}{8}\]
+                    An error $\Delta t$ moves the height by $\Delta h = \frac{g t}{4}\Delta t$, that is about $1.2\text{ cm}$ every $10\text{ ms}$ for a $0.5\text{ s}$ flight. One sample at $500\text{ Hz}$ is worth about $0.25\text{ cm}$ on the same flight. The formula assumes the centre of mass is at the same height at takeoff and landing, so it remains an estimate.
+              \item The height is shown only for flights between $0.1$ and $0.65\text{ s}$.
+              \item \textbf{Check:} at least ten case A jumps compared with the video, mean error and standard deviation. A loop of $0.29\text{--}0.30\text{ s}$ on video comes out at $0.29\text{--}0.32\text{ s}$.
+          \end{itemize}
+
+    \item \textbf{6. Turns per jump, spin turns and rpm.}
+          \begin{itemize}
+              \item For jumps, case A only, the rotation axis is estimated as the mean direction $\hat{u}$ of $\vec{\omega}$ during the flight, and the component along that axis is integrated from $t_T$ to $t_L$:
+                    \[N = \frac{1}{360}\sum_{k} (\vec{\omega}_k \cdot \hat{u})\,\Delta t\]
+                    Loops and toe loops give $0.50\text{--}0.64$ turns in the air, at $96\text{--}113\text{ rpm}$.
+              \item For spins the axis drifts in the skate frame, so the rotation is summed in $1\text{ s}$ blocks, about one turn each, each with its own axis. On ten spins with counted turns the mean error is $0.55$ turns. The mean speed is $\text{rpm} = 60\,N / T_{\text{spin}}$.
+              \item If an axis reaches full scale the result is a lower bound. An average double is around $1500\text{--}1800\text{ dps}$, under full scale; in triples the peak can pass it for a moment.
+              \item Part of the rotation happens on the ice before the takeoff, so the measured $N$ is lower than the nominal number of turns. The thresholds to tell single, double and triple apart, including the half turn of the Axel, are tuned on the dataset.
+              \item \textbf{Check:} turn count on the video.
+          \end{itemize}
+
+    \item \textbf{7. Consistency and fatigue index.}
+          \begin{itemize}
+              \item \textbf{Suspended:} not computed on the board and not kept in the report. It can be derived from the heights saved in \texttt{report.log}.
+              \item At each jump, mean and variance of the height would be updated in constant time, together with a linear regression against the order of the jump in the session.
+              \item \textbf{Output:} mean, standard deviation and slope of the trend per session.
+              \item It inherits the error of metric 5. It makes sense as a comparison between sessions, not on a single jump.
+          \end{itemize}
+\end{itemize}
+
+\section*{Not computed}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Takeoff power.} The instrumented skate takes off only in part of the jumps and the push peak can exceed $16g$.
+    \item \textbf{Turns from the magnetometer.} Turns are integrated from the gyroscope, metric 6.
+    \item \textbf{Landing quality.} The spread of $|\omega|$ after the impact ranked the two annotated bad landings highest, but with only one bad landing sure on video there was no threshold, and the number was hard to read. It was removed from the computation, the report and the page. The free foot is not instrumented, so a two-foot landing may still go unseen.
+\end{itemize}
+
+\section*{Start and end of the training}
+
+\begin{itemize}[leftmargin=*]
+    \item Start on the page arms the board. The M4 samples the IMU but passes nothing to the metrics until it hears three toe taps: each above $12g$ (they saturate the $16g$), $0.3\text{--}0.9\text{ s}$ apart with a regular rhythm. Before the first the skate is calm for $0.5\text{ s}$, between one tap and the next it turns little, after the third it stays calm for $0.5\text{ s}$. The training starts $0.56\text{ s}$ after the third tap, and the phone announces it with a voice and a vibration.
+    \item The calm before the first tap rules out the three toe stops of the checklist, which come out of a glide. On the 11 real logs the detector finds the three true sequences (sessions 1, 2 and the start of log 1-2 of session 3) and nothing else.
+    \item Three more toe taps close the training, and the phone announces it. The stride that the first end tap may confirm is removed from the report. With each of the three true sequences appended to each of the 11 logs, the end fires on the taps and the report does not change.
+    \item In the build in use the Wi-Fi stays on and Stop on the page also closes the training. In the product build the Wi-Fi turns off on the ice and the toe taps are the only way to close it.
+\end{itemize}
+
+\end{document}
