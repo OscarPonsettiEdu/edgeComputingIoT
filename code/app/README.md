@@ -109,7 +109,7 @@ flowchart LR
 - **No limit on the training.** The engine keeps totals and hands out each event once; the page reads the summary every second and only new events (`/events?from=N`). Session 2 repeated ten times (72 min) gives exactly ten times its totals.
 - **Power loss.** The page marks the report as interrupted, and the totals are counted again from `report.log`, which is always ahead of the summary.
 - **Wear.** About 3700 blocks of 4 KB, 100 000 erases each: one erase per block every 7 hours of training.
-- **Limits left.** The 32-bit sample counter lasts 49 days. The real limit is the battery, not measured yet.
+- **Limits left.** The 32-bit sample counter lasts 49 days. The real limit is the battery: an old 600 mAh LiPo lasts about 4 hours of training, less in the cold of the rink.
 - **One QSPI device.** Report and Wi-Fi share it, so the flash is mounted 5 s after the Wi-Fi starts (an earlier mount fails with -4001).
 
 Raw log details: same `ICESLOG1` format as `code/logger`, append only with a 32 KB buffer flushed every 2 s, header written at close in `session.hdr`. Downloads: **Download report** (`GET /report.json`) and **Download raw log** (`GET /raw`). `tools/check_raw.py` checks a downloaded file against the log sent over USB, byte for byte.
