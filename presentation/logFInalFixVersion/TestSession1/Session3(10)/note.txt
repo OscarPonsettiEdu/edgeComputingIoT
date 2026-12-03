@@ -1,18 +1,18 @@
 Log: log/RealLogs/TestSession1/session3/session10+2loop+salcokw.bin  (106.8 s)
-Video del pattinaggio: Session3(10).mp4
-Allineamento: Circa: tempo log = tempo video + 4.5 s (±1 s). Da riverificare.
+Skating video: Session3(10).mp4
+Alignment: About: log time = video time + 4.5 s (±1 s). To be checked again.
 
-Video della web app: secondo 0 = secondo 0 del log (app_phone.mp4 layout telefono, app_desktop.mp4 layout computer; tutti e due mostrano la pagina intera).
-L'allenamento parte al secondo 0 del log.
-Fine allenamento: 106.77 s del log, fine del log.
-Risultati sullo schermo da 106.8 s per 8 s.
+Web app videos: second 0 = second 0 of the log (app_phone.mp4 phone layout, app_desktop.mp4 computer layout; both show the whole page).
+The training starts at second 0 of the log.
+End of training: 106.77 s of the log, end of the log.
+Results on screen from 106.8 s for 8 s.
 
-Report: 107 s di allenamento, 4 salti, 0 trottole, 0 cadute, 0 pause, 20 spinte.
+Report: 107 s of training, 4 jumps, 0 spins, 0 falls, 0 pauses, 20 strides.
 
-Eventi. 'Fatto' = quando succede, 'In app' = quando compare nell'app (il motore lo conferma dopo).
-Tempi in secondi del log (= secondi del video dell'app); tra parentesi il cronometro dell'app.
-'Video' = minuto in Session3(10).mp4 (tempo log - 4.5 s); un minuto negativo è in una clip precedente.
-  fatto   71.04 s (1:11.0)   in app   73.54 s   video 1:06.5   salto loop, 13.8 cm, volo 0.34 s
-  fatto   78.40 s (1:18.4)   in app   80.90 s   video 1:13.9   salto loop, 13.5 cm, volo 0.33 s
-  fatto   88.78 s (1:28.8)   in app   91.28 s   video 1:24.3   salto salchow
-  fatto   97.60 s (1:37.6)   in app  100.10 s   video 1:33.1   salto salchow
+Events. 'Done' = when it happens, 'In app' = when it appears in the app (the engine confirms it later).
+Times in seconds of the log (= seconds of the app video); in brackets the app clock.
+'Video' = minute in Session3(10).mp4 (log time - 4.5 s); a negative minute is in an earlier clip.
+  done    71.04 s (1:11.0)   in app   73.54 s   video 1:06.5   jump loop, 13.8 cm, flight 0.34 s
+  done    78.40 s (1:18.4)   in app   80.90 s   video 1:13.9   jump loop, 13.5 cm, flight 0.33 s
+  done    88.78 s (1:28.8)   in app   91.28 s   video 1:24.3   jump salchow
+  done    97.60 s (1:37.6)   in app  100.10 s   video 1:33.1   jump salchow

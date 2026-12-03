@@ -1,20 +1,20 @@
 Log: log/RealLogs/TestSession1/session3/session9.bin  (41.0 s)
-Video del pattinaggio: Session3(9).mp4
-Allineamento: Circa: tempo log = tempo video + 3.35 s. Da riverificare.
+Skating video: Session3(9).mp4
+Alignment: About: log time = video time + 3.35 s. To be checked again.
 
-Video della web app: secondo 0 = secondo 0 del log (app_phone.mp4 layout telefono, app_desktop.mp4 layout computer; tutti e due mostrano la pagina intera).
-L'allenamento parte al secondo 0 del log.
-Fine allenamento: 41.00 s del log, fine del log.
-Risultati sullo schermo da 41.0 s per 8 s.
+Web app videos: second 0 = second 0 of the log (app_phone.mp4 phone layout, app_desktop.mp4 computer layout; both show the whole page).
+The training starts at second 0 of the log.
+End of training: 41.00 s of the log, end of the log.
+Results on screen from 41.0 s for 8 s.
 
-Report: 41 s di allenamento, 6 salti, 0 trottole, 0 cadute, 0 pause, 5 spinte.
+Report: 41 s of training, 6 jumps, 0 spins, 0 falls, 0 pauses, 5 strides.
 
-Eventi. 'Fatto' = quando succede, 'In app' = quando compare nell'app (il motore lo conferma dopo).
-Tempi in secondi del log (= secondi del video dell'app); tra parentesi il cronometro dell'app.
-'Video' = minuto in Session3(9).mp4 (tempo log - 3.35 s); un minuto negativo è in una clip precedente.
-  fatto   12.70 s (0:12.7)   in app   15.20 s   video 0:09.3   salto waltz
-  fatto   14.80 s (0:14.8)   in app   17.30 s   video 0:11.5   salto waltz
-  fatto   16.83 s (0:16.8)   in app   19.33 s   video 0:13.5   salto waltz
-  fatto   18.92 s (0:18.9)   in app   21.42 s   video 0:15.6   salto waltz
-  fatto   21.21 s (0:21.2)   in app   23.71 s   video 0:17.9   salto waltz
-  fatto   23.33 s (0:23.3)   in app   25.83 s   video 0:20.0   salto waltz
+Events. 'Done' = when it happens, 'In app' = when it appears in the app (the engine confirms it later).
+Times in seconds of the log (= seconds of the app video); in brackets the app clock.
+'Video' = minute in Session3(9).mp4 (log time - 3.35 s); a negative minute is in an earlier clip.
+  done    12.70 s (0:12.7)   in app   15.20 s   video 0:09.3   jump waltz
+  done    14.80 s (0:14.8)   in app   17.30 s   video 0:11.5   jump waltz
+  done    16.83 s (0:16.8)   in app   19.33 s   video 0:13.5   jump waltz
+  done    18.92 s (0:18.9)   in app   21.42 s   video 0:15.6   jump waltz
+  done    21.21 s (0:21.2)   in app   23.71 s   video 0:17.9   jump waltz
+  done    23.33 s (0:23.3)   in app   25.83 s   video 0:20.0   jump waltz

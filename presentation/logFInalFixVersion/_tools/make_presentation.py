@@ -37,56 +37,56 @@ BIN = HERE / "live_replay"
 RATE = 500
 HOLD_S = 8.0  # the results stay on screen this long at the end
 
-V1 = "log/RealLogs/videoPattinaggioTestSession1"
-V2 = "log/RealLogs/videoPattinaggioTestSession2/normal"
+V1 = "log/RealLogs/skatingVideoTestSession1"
+V2 = "log/RealLogs/skatingVideoTestSession2/normal"
 
 # folder, log, videos, wait (training starts after the taps), alignment note
 SESSIONS = [
     ("TestSession1/session1", "TestSession1/session1/session1.bin", [f"{V1}/session1.mp4"], True,
-     "Allineamento col video non misurato. Nel log il terzo colpo di start è a 11.60 s: allinea sui tre colpi."),
+     "Alignment with the video not measured. The third start tap is at 11.60 s of the log: align on the three taps."),
     ("TestSession1/session2", "TestSession1/session2/session2.bin", [f"{V1}/session2.mp4"], True,
-     "Circa: tempo log = tempo video + 26 s (colpi di start a 33.6-34.9 s del log, a 0:08 del video). Da riverificare."),
+     "About: log time = video time + 26 s (start taps at 33.6-34.9 s of the log, at 0:08 of the video). To be checked again."),
     ("TestSession1/session3(1-2)", "TestSession1/session3/session 1-2.bin", [f"{V1}/session3(1-2).mp4"], True,
-     "tempo log = tempo video + 31.1 s (terzo colpo a 37.14 s del log, a 0:05 del video, confermato)."),
+     "log time = video time + 31.1 s (third tap at 37.14 s of the log, at 0:05 of the video, confirmed)."),
     ("TestSession1/Session3(3-4-5)", "TestSession1/session3/session3-4-5.bin", [f"{V1}/Session3(3-4-5).mp4"], False,
-     "Allineamento col video non misurato."),
+     "Alignment with the video not measured."),
     ("TestSession1/Session3(6)", "TestSession1/session3/session6.bin", [f"{V1}/Session3(6).mp4"], False,
-     "Circa: tempo log = tempo video + 10.4 s. Da riverificare (la caduta nel log è a 88.7-91.8 s)."),
+     "About: log time = video time + 10.4 s. To be checked again (the fall is at 88.7-91.8 s of the log)."),
     ("TestSession1/Session3(7)", "TestSession1/session3/session7.bin", [f"{V1}/Session3(7).mp4"], False,
-     "Circa: tempo log = tempo video + 12.5 s (±1 s). Da riverificare."),
+     "About: log time = video time + 12.5 s (±1 s). To be checked again."),
     ("TestSession1/Session3(8)", "TestSession1/session3/session8.bin", [f"{V1}/Session3(8).mp4"], False,
-     "Circa: tempo log = tempo video + 14.9 s (±1 s). Da riverificare."),
+     "About: log time = video time + 14.9 s (±1 s). To be checked again."),
     ("TestSession1/Session3(9)", "TestSession1/session3/session9.bin", [f"{V1}/Session3(9).mp4"], False,
-     "Circa: tempo log = tempo video + 3.35 s. Da riverificare."),
+     "About: log time = video time + 3.35 s. To be checked again."),
     ("TestSession1/Session3(10)", "TestSession1/session3/session10+2loop+salcokw.bin", [f"{V1}/Session3(10).mp4"], False,
-     "Circa: tempo log = tempo video + 4.5 s (±1 s). Da riverificare."),
+     "About: log time = video time + 4.5 s (±1 s). To be checked again."),
     ("TestSession1/Session3(11)", "TestSession1/session3/session 11 extra spin.bin", [f"{V1}/Session3(11).mp4"], False,
-     "Circa: tempo log = tempo video + 4.5 s. Da riverificare."),
+     "About: log time = video time + 4.5 s. To be checked again."),
     ("TestSession1/Session3(12)", "TestSession1/session3/session12.bin", [f"{V1}/Session3(12).mp4"], False,
-     "Circa: tempo log = tempo video + 3.7 s (±1 s). Da riverificare."),
+     "About: log time = video time + 3.7 s (±1 s). To be checked again."),
     ("TestSession2/session1_1-4 (icesense-32)", "TestSession2/logs/icesense-32-raw.bin",
      [f"{V2}/session1_1_135709.mp4", f"{V2}/session1_2_135752.mp4", f"{V2}/session1_3_135817.mp4",
-      f"{V2}/session1_4_fine_140041.mp4"], False,
-     "tempo log = tempo di session1_3 + 77.4 s. Il log parte dopo i colpi di start (log grezzo della scheda) "
-     "e finisce sui colpi di fine."),
+      f"{V2}/session1_4_end_140041.mp4"], False,
+     "log time = time in session1_3 + 77.4 s. The log starts after the start taps (raw log from the board) "
+     "and ends on the end taps."),
     ("TestSession2/session2_1-2 (icesense-33)", "TestSession2/logs/icesense-33-raw.bin",
      [f"{V2}/session2_1_start_140131.mp4", f"{V2}/session2_2_140359.mp4"], False,
-     "tempo log = tempo di session2_2 + 142.8 s (il loop è a 0:11.8 di session2_2). Il log parte dopo i colpi "
-     "di start e finisce sui colpi di fine."),
+     "log time = time in session2_2 + 142.8 s (the loop is at 0:11.8 of session2_2). The log starts after the "
+     "start taps and ends on the end taps."),
     ("TestSession2/session3_140638 (icesense-34)", "TestSession2/logs/icesense-34-raw.bin",
      [f"{V2}/session3_140638.mp4"], False,
-     "tempo log = tempo video - 13.5 s. Il log parte dopo i colpi di start e finisce sui colpi di fine."),
-    ("TestSession2/session4_granchio_141957", "TestSession2/logs/session 4 granchio.bin",
-     [f"{V2}/session4_granchio_141957.mp4"], False, "Allineamento col video non misurato. Finisce sui colpi di fine."),
-    ("TestSession2/session5_waltz_falso_142553", "TestSession2/logs/wlatz falso session 5 .bin",
-     [f"{V2}/session5_waltz_falso_142553.mp4"], False, "Allineamento col video non misurato."),
-    ("TestSession2/session6_completa_143210", "TestSession2/logs/session6.bin",
-     [f"{V2}/session6_completa_143210.mp4"], False,
-     "tempo log = tempo video - 1.0 s. Finisce sui colpi di fine (14:38 del video). Minuti del piano in "
-     "log/RealLogs/TestSession2/confronto_video.md."),
+     "log time = video time - 13.5 s. The log starts after the start taps and ends on the end taps."),
+    ("TestSession2/session4_crab_141957", "TestSession2/logs/session 4 crab.bin",
+     [f"{V2}/session4_crab_141957.mp4"], False, "Alignment with the video not measured. Ends on the end taps."),
+    ("TestSession2/session5_fake_waltz_142553", "TestSession2/logs/fake waltz session 5.bin",
+     [f"{V2}/session5_fake_waltz_142553.mp4"], False, "Alignment with the video not measured."),
+    ("TestSession2/session6_full_143210", "TestSession2/logs/session6.bin",
+     [f"{V2}/session6_full_143210.mp4"], False,
+     "log time = video time - 1.0 s. Ends on the end taps (14:38 of the video). Minutes of the plan in "
+     "log/RealLogs/TestSession2/video_comparison.md."),
 ]
 
-# tempo log = tempo del video (clip) + X, where it is known
+# log time = video (clip) time + X, where it is known
 OFFSETS = {
     "TestSession1/session2": ("session2.mp4", 26.0),
     "TestSession1/session3(1-2)": ("session3(1-2).mp4", 31.1),
@@ -100,10 +100,10 @@ OFFSETS = {
     "TestSession2/session1_1-4 (icesense-32)": ("session1_3", 77.4),
     "TestSession2/session2_1-2 (icesense-33)": ("session2_2", 142.8),
     "TestSession2/session3_140638 (icesense-34)": ("session3_140638.mp4", -13.5),
-    "TestSession2/session6_completa_143210": ("session6_completa_143210.mp4", -1.0),
+    "TestSession2/session6_full_143210": ("session6_full_143210.mp4", -1.0),
 }
 
-KIND_NAME = {"p": "pausa", "s": "trottola", "j": "salto", "f": "caduta"}
+KIND_NAME = {"p": "pause", "s": "spin", "j": "jump", "f": "fall"}
 
 
 def samples_500(path: Path) -> bytes:
@@ -161,13 +161,13 @@ def describe(e: dict) -> str:
     if k == "j":
         what = e.get("type", "?")
         if e.get("case") == "A" and e.get("height_ok"):
-            what += f", {e.get('height_cm', 0):.1f} cm, volo {e.get('flight_s', 0):.2f} s"
-        return f"salto {what}"
+            what += f", {e.get('height_cm', 0):.1f} cm, flight {e.get('flight_s', 0):.2f} s"
+        return f"jump {what}"
     if k == "s":
-        return f"trottola {e.get('type', '?')}, {e.get('turns', 0):.1f} giri, {e.get('dur', 0):.1f} s"
+        return f"spin {e.get('type', '?')}, {e.get('turns', 0):.1f} turns, {e.get('dur', 0):.1f} s"
     if k == "p":
-        return f"pausa {e.get('dur', 0):.0f} s"
-    return "caduta"
+        return f"pause {e.get('dur', 0):.0f} s"
+    return "fall"
 
 
 def write_note(folder: Path, log: Path, videos: list[str], wait: bool, align: str, res: dict, name: str) -> None:
@@ -178,36 +178,36 @@ def write_note(folder: Path, log: Path, videos: list[str], wait: bool, align: st
     c = full["counts"]
     lines = [
         f"Log: {log.relative_to(REPO)}  ({log_s:.1f} s)",
-        "Video del pattinaggio: " + ", ".join(Path(v).name for v in videos),
-        f"Allineamento: {align}",
+        "Skating video: " + ", ".join(Path(v).name for v in videos),
+        f"Alignment: {align}",
         "",
-        "Video della web app: secondo 0 = secondo 0 del log (app_phone.mp4 layout telefono, app_desktop.mp4 layout computer; tutti e due mostrano la pagina intera).",
-        ("Start premuto prima del log: l'allenamento parte sui tre colpi a "
-         f"{start_s:.2f} s del log (prima la pagina aspetta i colpi)." if wait else
-         "L'allenamento parte al secondo 0 del log."),
-        f"Fine allenamento: {end_s:.2f} s del log, " + ("sui tre colpi di fine." if live["ended_by"] == "taps"
-                                                        else "fine del log."),
-        f"Risultati sullo schermo da {end_s:.1f} s per {HOLD_S:.0f} s.",
+        "Web app videos: second 0 = second 0 of the log (app_phone.mp4 phone layout, app_desktop.mp4 computer layout; both show the whole page).",
+        ("Start pressed before the log: the training starts on the three taps at "
+         f"{start_s:.2f} s of the log (until then the page waits for the taps)." if wait else
+         "The training starts at second 0 of the log."),
+        f"End of training: {end_s:.2f} s of the log, " + ("on the three end taps." if live["ended_by"] == "taps"
+                                                         else "end of the log."),
+        f"Results on screen from {end_s:.1f} s for {HOLD_S:.0f} s.",
         "",
-        f"Report: {full['dur_s']:.0f} s di allenamento, {c['jumps']} salti, {c['spins']} trottole, "
-        f"{c['falls']} cadute, {c['pauses']} pause, {full['strides']} spinte.",
+        f"Report: {full['dur_s']:.0f} s of training, {c['jumps']} jumps, {c['spins']} spins, "
+        f"{c['falls']} falls, {c['pauses']} pauses, {full['strides']} strides.",
         "",
-        "Eventi. 'Fatto' = quando succede, 'In app' = quando compare nell'app (il motore lo conferma dopo).",
-        "Tempi in secondi del log (= secondi del video dell'app); tra parentesi il cronometro dell'app.",
+        "Events. 'Done' = when it happens, 'In app' = when it appears in the app (the engine confirms it later).",
+        "Times in seconds of the log (= seconds of the app video); in brackets the app clock.",
     ]
     clip = OFFSETS.get(name)
     if clip:
-        lines.append(f"'Video' = minuto in {clip[0]} (tempo log {'-' if clip[1] >= 0 else '+'} {abs(clip[1]):g} s); un minuto negativo è in una clip "
-                     "precedente.")
+        lines.append(f"'Video' = minute in {clip[0]} (log time {'-' if clip[1] >= 0 else '+'} {abs(clip[1]):g} s); a negative minute is in an earlier "
+                     "clip.")
     for at, e in live["events"]:
         done = start_s + e.get("t", 0)
         where = ""
         if clip:
             v = done - clip[1]
             where = f"   video {'-' if v < 0 else ''}{mmss(abs(v))}"
-        lines.append(f"  fatto {done:7.2f} s ({mmss(e.get('t', 0))})   in app {at / RATE:7.2f} s{where}   {describe(e)}")
+        lines.append(f"  done  {done:7.2f} s ({mmss(e.get('t', 0))})   in app {at / RATE:7.2f} s{where}   {describe(e)}")
     if not live["events"]:
-        lines.append("  nessun evento")
+        lines.append("  no events")
     (folder / "note.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -222,8 +222,8 @@ def prepare() -> None:
         (folder / "live.json").write_text(json.dumps(res["live"]) + "\n", encoding="utf-8")
         write_note(folder, log, videos, wait, align, res, name)
         c = res["full"]["counts"]
-        print(f"{name:45s} {res['full']['dur_s']:6.1f} s  salti {c['jumps']:2d}  trottole {c['spins']:2d}  "
-              f"cadute {c['falls']}  pause {c['pauses']}  spinte {res['full']['strides']}")
+        print(f"{name:45s} {res['full']['dur_s']:6.1f} s  jumps {c['jumps']:2d}  spins {c['spins']:2d}  "
+              f"falls {c['falls']}  pauses {c['pauses']}  strides {res['full']['strides']}")
 
 
 # ------------------------------------------------------------------ live replay server
@@ -537,8 +537,8 @@ def record(job: tuple[int, str]) -> str:
     from PIL import Image
     import io
     w, h = Image.open(io.BytesIO(state["first"])).size
-    voice = ", ".join(f"'{x}' a {t - state['t0']:.1f} s" for x, t in announced) or "nessuna voce"
-    return f"{name} {layout}: {length:.0f} s, {state['written']} fotogrammi, catturati a {w}x{h}, {voice}"
+    voice = ", ".join(f"'{x}' at {t - state['t0']:.1f} s" for x, t in announced) or "no voice"
+    return f"{name} {layout}: {length:.0f} s, {state['written']} frames, captured at {w}x{h}, {voice}"
 
 
 def main() -> None:
@@ -568,7 +568,7 @@ def main() -> None:
             for proc in [r for r in running if r.poll() is not None]:
                 running.remove(proc)
                 failed += proc.returncode != 0
-        print("finito" + (f", {failed} video falliti" if failed else ""), flush=True)
+        print("done" + (f", {failed} videos failed" if failed else ""), flush=True)
     else:
         raise SystemExit(__doc__)
 

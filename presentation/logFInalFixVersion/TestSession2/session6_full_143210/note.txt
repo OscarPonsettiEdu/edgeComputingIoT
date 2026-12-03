@@ -1,0 +1,42 @@
+Log: log/RealLogs/TestSession2/logs/session6.bin  (884.8 s)
+Skating video: session6_full_143210.mp4
+Alignment: log time = video time - 1.0 s. Ends on the end taps (14:38 of the video). Minutes of the plan in log/RealLogs/TestSession2/video_comparison.md.
+
+Web app videos: second 0 = second 0 of the log (app_phone.mp4 phone layout, app_desktop.mp4 computer layout; both show the whole page).
+The training starts at second 0 of the log.
+End of training: 884.75 s of the log, on the three end taps.
+Results on screen from 884.8 s for 8 s.
+
+Report: 885 s of training, 18 jumps, 7 spins, 1 falls, 2 pauses, 143 strides.
+
+Events. 'Done' = when it happens, 'In app' = when it appears in the app (the engine confirms it later).
+Times in seconds of the log (= seconds of the app video); in brackets the app clock.
+'Video' = minute in session6_full_143210.mp4 (log time + 1 s); a negative minute is in an earlier clip.
+  done     0.00 s (0:00.0)   in app   24.00 s   video 0:01.0   pause 22 s
+  done   286.60 s (4:46.6)   in app  289.10 s   video 4:47.6   jump loop, 16.2 cm, flight 0.36 s
+  done   296.38 s (4:56.4)   in app  298.88 s   video 4:57.4   jump loop, 10.7 cm, flight 0.30 s
+  done   309.64 s (5:09.6)   in app  312.14 s   video 5:10.6   jump loop, 16.2 cm, flight 0.36 s
+  done   330.53 s (5:30.5)   in app  333.03 s   video 5:31.5   jump toe_loop, 5.2 cm, flight 0.21 s
+  done   342.51 s (5:42.5)   in app  345.01 s   video 5:43.5   jump toe_loop, 8.2 cm, flight 0.26 s
+  done   355.54 s (5:55.5)   in app  358.04 s   video 5:56.5   jump toe_loop, 10.9 cm, flight 0.30 s
+  done   370.45 s (6:10.4)   in app  372.95 s   video 6:11.4   jump toe_loop, 14.2 cm, flight 0.34 s
+  done   390.24 s (6:30.2)   in app  392.74 s   video 6:31.2   jump waltz
+  done   410.82 s (6:50.8)   in app  413.32 s   video 6:51.8   jump salchow
+  done   426.96 s (7:07.0)   in app  429.46 s   video 7:08.0   jump waltz
+  done   427.60 s (7:07.6)   in app  430.10 s   video 7:08.6   jump loop, 20.6 cm, flight 0.41 s
+  done   456.31 s (7:36.3)   in app  458.81 s   video 7:37.3   jump waltz
+  done   486.59 s (8:06.6)   in app  489.09 s   video 8:07.6   jump waltz
+  done   487.48 s (8:07.5)   in app  489.98 s   video 8:08.5   jump loop, 12.6 cm, flight 0.32 s
+  done   507.09 s (8:27.1)   in app  509.59 s   video 8:28.1   jump waltz
+  done   507.92 s (8:27.9)   in app  510.42 s   video 8:28.9   jump loop, 11.0 cm, flight 0.30 s
+  done   508.83 s (8:28.8)   in app  511.33 s   video 8:29.8   jump loop, 10.5 cm, flight 0.29 s
+  done   555.75 s (9:15.8)   in app  560.78 s   video 9:16.8   spin upright, 8.3 turns, 4.7 s
+  done   583.20 s (9:43.2)   in app  589.14 s   video 9:44.2   spin upright, 6.3 turns, 5.6 s
+  done   606.00 s (10:06.0)   in app  618.00 s   video 10:07.0   pause 10 s
+  done   625.51 s (10:25.5)   in app  631.15 s   video 10:26.5   spin upright, 6.5 turns, 5.3 s
+  done   682.50 s (11:22.5)   in app  691.36 s   video 11:23.5   spin upright, 13.0 turns, 8.6 s
+  done   722.68 s (12:02.7)   in app  728.19 s   video 12:03.7   spin sit, 7.4 turns, 5.2 s
+  done   760.12 s (12:40.1)   in app  764.82 s   video 12:41.1   spin upright, 6.8 turns, 4.4 s
+  done   765.75 s (12:45.8)   in app  768.25 s   video 12:46.8   jump toe_loop, 12.1 cm, flight 0.31 s
+  done   801.12 s (13:21.1)   in app  805.98 s   video 13:22.1   spin upright, 7.3 turns, 4.6 s
+  done   807.25 s (13:27.2)   in app  809.75 s   video 13:28.2   fall

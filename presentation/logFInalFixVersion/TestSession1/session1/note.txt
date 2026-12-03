@@ -1,21 +1,21 @@
 Log: log/RealLogs/TestSession1/session1/session1.bin  (110.3 s)
-Video del pattinaggio: session1.mp4
-Allineamento: Allineamento col video non misurato. Nel log il terzo colpo di start è a 11.60 s: allinea sui tre colpi.
+Skating video: session1.mp4
+Alignment: Alignment with the video not measured. The third start tap is at 11.60 s of the log: align on the three taps.
 
-Video della web app: secondo 0 = secondo 0 del log (app_phone.mp4 layout telefono, app_desktop.mp4 layout computer; tutti e due mostrano la pagina intera).
-Start premuto prima del log: l'allenamento parte sui tre colpi a 12.16 s del log (prima la pagina aspetta i colpi).
-Fine allenamento: 110.32 s del log, fine del log.
-Risultati sullo schermo da 110.3 s per 8 s.
+Web app videos: second 0 = second 0 of the log (app_phone.mp4 phone layout, app_desktop.mp4 computer layout; both show the whole page).
+Start pressed before the log: the training starts on the three taps at 12.16 s of the log (until then the page waits for the taps).
+End of training: 110.32 s of the log, end of the log.
+Results on screen from 110.3 s for 8 s.
 
-Report: 98 s di allenamento, 4 salti, 4 trottole, 0 cadute, 0 pause, 11 spinte.
+Report: 98 s of training, 4 jumps, 4 spins, 0 falls, 0 pauses, 11 strides.
 
-Eventi. 'Fatto' = quando succede, 'In app' = quando compare nell'app (il motore lo conferma dopo).
-Tempi in secondi del log (= secondi del video dell'app); tra parentesi il cronometro dell'app.
-  fatto   40.30 s (0:28.1)   in app   42.80 s   salto waltz
-  fatto   42.86 s (0:30.7)   in app   45.36 s   salto waltz
-  fatto   49.60 s (0:37.4)   in app   52.10 s   salto waltz
-  fatto   51.80 s (0:39.6)   in app   54.30 s   salto waltz
-  fatto   63.41 s (0:51.2)   in app   66.65 s   trottola sit, 3.2 giri, 2.9 s
-  fatto   69.93 s (0:57.8)   in app   73.17 s   trottola upright, 3.6 giri, 2.9 s
-  fatto   76.75 s (1:04.6)   in app   80.98 s   trottola upright, 6.1 giri, 3.9 s
-  fatto   95.73 s (1:23.6)   in app  100.43 s   trottola sit, 5.4 giri, 4.4 s
+Events. 'Done' = when it happens, 'In app' = when it appears in the app (the engine confirms it later).
+Times in seconds of the log (= seconds of the app video); in brackets the app clock.
+  done    40.30 s (0:28.1)   in app   42.80 s   jump waltz
+  done    42.86 s (0:30.7)   in app   45.36 s   jump waltz
+  done    49.60 s (0:37.4)   in app   52.10 s   jump waltz
+  done    51.80 s (0:39.6)   in app   54.30 s   jump waltz
+  done    63.41 s (0:51.2)   in app   66.65 s   spin sit, 3.2 turns, 2.9 s
+  done    69.93 s (0:57.8)   in app   73.17 s   spin upright, 3.6 turns, 2.9 s
+  done    76.75 s (1:04.6)   in app   80.98 s   spin upright, 6.1 turns, 3.9 s
+  done    95.73 s (1:23.6)   in app  100.43 s   spin sit, 5.4 turns, 4.4 s

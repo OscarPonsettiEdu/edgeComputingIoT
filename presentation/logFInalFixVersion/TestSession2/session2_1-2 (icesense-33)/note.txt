@@ -1,18 +1,18 @@
 Log: log/RealLogs/TestSession2/logs/icesense-33-raw.bin  (186.5 s)
-Video del pattinaggio: session2_1_start_140131.mp4, session2_2_140359.mp4
-Allineamento: tempo log = tempo di session2_2 + 142.8 s (il loop è a 0:11.8 di session2_2). Il log parte dopo i colpi di start e finisce sui colpi di fine.
+Skating video: session2_1_start_140131.mp4, session2_2_140359.mp4
+Alignment: log time = time in session2_2 + 142.8 s (the loop is at 0:11.8 of session2_2). The log starts after the start taps and ends on the end taps.
 
-Video della web app: secondo 0 = secondo 0 del log (app_phone.mp4 layout telefono, app_desktop.mp4 layout computer; tutti e due mostrano la pagina intera).
-L'allenamento parte al secondo 0 del log.
-Fine allenamento: 186.45 s del log, sui tre colpi di fine.
-Risultati sullo schermo da 186.5 s per 8 s.
+Web app videos: second 0 = second 0 of the log (app_phone.mp4 phone layout, app_desktop.mp4 computer layout; both show the whole page).
+The training starts at second 0 of the log.
+End of training: 186.45 s of the log, on the three end taps.
+Results on screen from 186.5 s for 8 s.
 
-Report: 186 s di allenamento, 2 salti, 1 trottole, 0 cadute, 1 pause, 21 spinte.
+Report: 186 s of training, 2 jumps, 1 spins, 0 falls, 1 pauses, 21 strides.
 
-Eventi. 'Fatto' = quando succede, 'In app' = quando compare nell'app (il motore lo conferma dopo).
-Tempi in secondi del log (= secondi del video dell'app); tra parentesi il cronometro dell'app.
-'Video' = minuto in session2_2 (tempo log - 142.8 s); un minuto negativo è in una clip precedente.
-  fatto   54.88 s (0:54.9)   in app   61.44 s   video -1:27.9   trottola sit, 8.8 giri, 6.3 s
-  fatto   82.00 s (1:22.0)   in app   98.00 s   video -1:00.8   pausa 14 s
-  fatto  109.99 s (1:50.0)   in app  112.49 s   video -0:32.8   salto waltz
-  fatto  154.12 s (2:34.1)   in app  156.62 s   video 0:11.3   salto loop, 12.4 cm, volo 0.32 s
+Events. 'Done' = when it happens, 'In app' = when it appears in the app (the engine confirms it later).
+Times in seconds of the log (= seconds of the app video); in brackets the app clock.
+'Video' = minute in session2_2 (log time - 142.8 s); a negative minute is in an earlier clip.
+  done    54.88 s (0:54.9)   in app   61.44 s   video -1:27.9   spin sit, 8.8 turns, 6.3 s
+  done    82.00 s (1:22.0)   in app   98.00 s   video -1:00.8   pause 14 s
+  done   109.99 s (1:50.0)   in app  112.49 s   video -0:32.8   jump waltz
+  done   154.12 s (2:34.1)   in app  156.62 s   video 0:11.3   jump loop, 12.4 cm, flight 0.32 s

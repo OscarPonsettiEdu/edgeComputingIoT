@@ -1,0 +1,14 @@
+Log: log/RealLogs/TestSession2/logs/fake waltz session 5.bin  (39.3 s)
+Skating video: session5_fake_waltz_142553.mp4
+Alignment: Alignment with the video not measured.
+
+Web app videos: second 0 = second 0 of the log (app_phone.mp4 phone layout, app_desktop.mp4 computer layout; both show the whole page).
+The training starts at second 0 of the log.
+End of training: 39.32 s of the log, end of the log.
+Results on screen from 39.3 s for 8 s.
+
+Report: 39 s of training, 0 jumps, 0 spins, 0 falls, 0 pauses, 3 strides.
+
+Events. 'Done' = when it happens, 'In app' = when it appears in the app (the engine confirms it later).
+Times in seconds of the log (= seconds of the app video); in brackets the app clock.
+  no events

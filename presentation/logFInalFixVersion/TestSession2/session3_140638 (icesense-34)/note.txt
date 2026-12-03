@@ -1,23 +1,23 @@
 Log: log/RealLogs/TestSession2/logs/icesense-34-raw.bin  (204.7 s)
-Video del pattinaggio: session3_140638.mp4
-Allineamento: tempo log = tempo video - 13.5 s. Il log parte dopo i colpi di start e finisce sui colpi di fine.
+Skating video: session3_140638.mp4
+Alignment: log time = video time - 13.5 s. The log starts after the start taps and ends on the end taps.
 
-Video della web app: secondo 0 = secondo 0 del log (app_phone.mp4 layout telefono, app_desktop.mp4 layout computer; tutti e due mostrano la pagina intera).
-L'allenamento parte al secondo 0 del log.
-Fine allenamento: 204.73 s del log, sui tre colpi di fine.
-Risultati sullo schermo da 204.7 s per 8 s.
+Web app videos: second 0 = second 0 of the log (app_phone.mp4 phone layout, app_desktop.mp4 computer layout; both show the whole page).
+The training starts at second 0 of the log.
+End of training: 204.73 s of the log, on the three end taps.
+Results on screen from 204.7 s for 8 s.
 
-Report: 205 s di allenamento, 8 salti, 0 trottole, 1 cadute, 0 pause, 33 spinte.
+Report: 205 s of training, 8 jumps, 0 spins, 1 falls, 0 pauses, 33 strides.
 
-Eventi. 'Fatto' = quando succede, 'In app' = quando compare nell'app (il motore lo conferma dopo).
-Tempi in secondi del log (= secondi del video dell'app); tra parentesi il cronometro dell'app.
-'Video' = minuto in session3_140638.mp4 (tempo log + 13.5 s); un minuto negativo è in una clip precedente.
-  fatto   53.20 s (0:53.2)   in app   55.70 s   video 1:06.7   salto loop, 12.1 cm, volo 0.31 s
-  fatto   68.15 s (1:08.2)   in app   70.65 s   video 1:21.7   salto waltz
-  fatto   72.95 s (1:13.0)   in app   75.45 s   video 1:26.5   salto salchow
-  fatto   75.46 s (1:15.5)   in app   77.96 s   video 1:29.0   caduta
-  fatto  117.99 s (1:58.0)   in app  120.49 s   video 2:11.5   salto salchow
-  fatto  141.31 s (2:21.3)   in app  143.81 s   video 2:34.8   salto waltz
-  fatto  155.37 s (2:35.4)   in app  157.87 s   video 2:48.9   salto salchow
-  fatto  169.70 s (2:49.7)   in app  172.20 s   video 3:03.2   salto toe_loop, 8.8 cm, volo 0.27 s
-  fatto  182.71 s (3:02.7)   in app  185.21 s   video 3:16.2   salto loop, 15.9 cm, volo 0.36 s
+Events. 'Done' = when it happens, 'In app' = when it appears in the app (the engine confirms it later).
+Times in seconds of the log (= seconds of the app video); in brackets the app clock.
+'Video' = minute in session3_140638.mp4 (log time + 13.5 s); a negative minute is in an earlier clip.
+  done    53.20 s (0:53.2)   in app   55.70 s   video 1:06.7   jump loop, 12.1 cm, flight 0.31 s
+  done    68.15 s (1:08.2)   in app   70.65 s   video 1:21.7   jump waltz
+  done    72.95 s (1:13.0)   in app   75.45 s   video 1:26.5   jump salchow
+  done    75.46 s (1:15.5)   in app   77.96 s   video 1:29.0   fall
+  done   117.99 s (1:58.0)   in app  120.49 s   video 2:11.5   jump salchow
+  done   141.31 s (2:21.3)   in app  143.81 s   video 2:34.8   jump waltz
+  done   155.37 s (2:35.4)   in app  157.87 s   video 2:48.9   jump salchow
+  done   169.70 s (2:49.7)   in app  172.20 s   video 3:03.2   jump toe_loop, 8.8 cm, flight 0.27 s
+  done   182.71 s (3:02.7)   in app  185.21 s   video 3:16.2   jump loop, 15.9 cm, flight 0.36 s
