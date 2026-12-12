@@ -95,3 +95,12 @@ compile_commands.json
 # CAD of the box and Blender scene: private, kept local
 presentation/finalCadModel/IceSense_BOX.step
 presentation/finalCadModel/*.blend
+
+# LaTeX build output of the report
+presentation/projectDocument/.latex/
+presentation/projectDocument/*.aux
+presentation/projectDocument/*.fls
+presentation/projectDocument/*.fdb_latexmk
+presentation/projectDocument/*.synctex.gz
+presentation/projectDocument/*.out
+presentation/projectDocument/*.log

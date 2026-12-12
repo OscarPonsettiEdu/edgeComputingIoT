@@ -126,7 +126,9 @@ left skate holds an Arduino Portenta H7, an MPU-6886 inertial sensor and a LiPo 
 the sensor at 500\,Hz and computes, on the device and while the skater trains, the active and still time,
 the strides, the spins (turns, speed, upright or sit), the jumps (loop, toe loop, waltz, salchow, with flight
 time and height) and the falls. It needs no internet and no cloud: the box opens its own Wi-Fi network and
-serves a web page to the phone at the rink side. Three taps of the toe pick start and end a training. The
+serves a web page to the phone at the rink side. Three taps of the toe pick start and end a training. To save
+energy, the final version switches the Wi-Fi off while the skater trains and shows the report on the phone
+when the training ends. The
 engine was tuned and checked on 17 sessions recorded on the ice and labelled from video, and the same code
 was verified on the board with hardware in the loop.
 \end{tcolorbox}
@@ -136,7 +138,7 @@ was verified on the board with hardware in the loop.
 \begin{tabularx}{\textwidth}{@{}*{4}{>{\centering\arraybackslash}X}@{}}
 {\color{ice}\Large\faMicrochip}\par\textbf{1 node, 2 cores}\par{\color{muted}sensor, engine and server on the skate} &
 {\color{ice}\Large\faWifi}\par\textbf{0 cloud}\par{\color{muted}own Wi-Fi, page on any phone} &
-{\color{ice}\Large\faShoePrints}\par\textbf{4 jumps, spins, falls}\par{\color{muted}plus strides and pauses, live} &
+{\color{ice}\Large\faShoePrints}\par\textbf{4 jumps, spins, falls}\par{\color{muted}plus strides and pauses} &
 {\color{ice}\Large\faCheckCircle}\par\textbf{17 sessions}\par{\color{muted}checked against labelled video} \\
 \end{tabularx}}
 
@@ -145,8 +147,8 @@ was verified on the board with hardware in the loop.
 
 A figure skating coach follows a skater by eye: how many jumps were tried, how high, how long a spin
 lasted, how much time was spent skating rather than standing. Video helps, but it needs someone filming and
-hours of review. The goal of IceSense is to give these numbers \emph{during} the training, from a single
-sensor worn on the skate, with no camera and no infrastructure at the rink.
+hours of review. The goal of IceSense is to give these numbers \emph{right at the end} of the training, from a
+single sensor worn on the skate, with no camera and no infrastructure at the rink.
 
 The course asks for the design of a complete IoT system and a working prototype, with the emphasis on the
 edge device. IceSense pushes this to the limit: \textbf{all the computation happens on the node}. The raw
@@ -163,8 +165,8 @@ and what we learned (Section~\ref{sec:learned}). Every part links to the matchin
 \begin{itemize}
   \item \textbf{Measure:} active and still time, strides and cadence, spins (duration, turns, rpm, upright
         or sit), jumps (type, flight time, height), falls.
-  \item \textbf{Live and standalone:} results on a phone during the training and a full report at the end,
-        with no internet, no cloud and no app to install.
+  \item \textbf{Standalone:} a full report on a phone at the end of the training, with no internet, no
+        cloud and no app to install.
   \item \textbf{Wearable and hands-free:} small, on a battery, held on the boot through jumps and falls;
         started and stopped with the skates on the ice, without touching the phone.
   \item \textbf{Robust:} a power loss must not lose the training, and the report must fit in the flash for
@@ -181,7 +183,7 @@ the IMU at 500\,Hz and listening for the toe taps; the \textbf{Cortex-M7} (480\,
 engine, the Wi-Fi access point, the HTTP server and the storage. They share a ring of samples in the SRAM4
 bank (\gh{blob/main/code/app/src/common/shared.h}{shared.h}).
 
-\begin{figure}[h]
+\begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[
   font=\sffamily\small,
@@ -197,7 +199,7 @@ bank (\gh{blob/main/code/app/src/common/shared.h}{shared.h}).
   \node[core, right=0.95cm of imu] (m4) {{\color{green}\faMicrochip}\ \textbf{Cortex-M4}\\[-1pt]\footnotesize sampling, toe taps};
   \node[core, right=1.9cm of m4] (m7) {{\color{green}\faMicrochip}\ \textbf{Cortex-M7}\\[-1pt]\footnotesize metrics engine,\\[-2pt]\footnotesize Wi-Fi AP, HTTP};
   \node[box, below=0.95cm of m7, xshift=0.55cm] (fl) {{\color{ice}\faHdd}\ \textbf{QSPI flash}\\[-1pt]\footnotesize report, raw log};
-  \node[ext, right=1.35cm of m7] (ph) {{\color{amber}\faMobile*}\ \textbf{Phone}\\[-1pt]\footnotesize live page, report};
+  \node[ext, right=1.35cm of m7] (ph) {{\color{amber}\faMobile*}\ \textbf{Phone}\\[-1pt]\footnotesize report page};
   \node[ext, below=0.95cm of imu] (pc) {{\color{amber}\faLaptop}\ \textbf{Computer (HIL)}\\[-1pt]\footnotesize recorded logs};
   \draw[arr] (imu) -- node[wl, above]{I2C} (m4);
   \draw[arr] (m4) -- node[wl, above]{SRAM4 ring} (m7);
@@ -220,8 +222,8 @@ used only for testing: the computer replaces the sensor (Section~\ref{sec:hil}).
   enhanced, colback=white, colframe=rule, boxrule=0.6pt, arc=3pt, left=4pt, right=4pt, top=4pt, bottom=4pt,
   fontupper=\small\raggedright]
 \begin{tcolorbox}\tilehead{\faWifi}{No network}The box creates its own access point, so it works at any rink.\end{tcolorbox}
-\begin{tcolorbox}\tilehead{\faBatteryThreeQuarters}{Less radio}6000\,B/s of samples become 44\,B per event. The product build keeps the radio off while skating.\end{tcolorbox}
-\begin{tcolorbox}\tilehead{\faStopwatch}{Latency}A jump is on the phone about 2.5\,s after the landing, the time needed to confirm it.\end{tcolorbox}
+\begin{tcolorbox}\tilehead{\faBatteryThreeQuarters}{Less radio}6000\,B/s of samples become 44\,B per event, so the radio is not needed while skating: the final version turns it off.\end{tcolorbox}
+\begin{tcolorbox}\tilehead{\faStopwatch}{Ready at once}The report is complete on the board when the training ends, with no upload or processing.\end{tcolorbox}
 \begin{tcolorbox}\tilehead{\faUserShield}{Privacy}No video and no data leave the skater's box and phone.\end{tcolorbox}
 \end{tcbraster}
 
@@ -240,7 +242,7 @@ regular taps of the toe pick}, a pattern that does not occur in normal skating (
 From \emph{Start} to the third tap the M4 passes no sample to the M7, so the walk to the ice is never in the
 report.
 
-\begin{figure}[h]
+\begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[
   font=\sffamily\small, node distance=1.55cm,
@@ -250,16 +252,16 @@ report.
   lab/.style={font=\sffamily\footnotesize, color=black!75, align=center}]
   \node[st] (r) {{\color{ice}\faPowerOff}\ \textbf{Ready}\\[-1pt]\footnotesize page on};
   \node[st, right=of r] (w) {{\color{ice}\faShoePrints}\ \textbf{Waiting}\\[-1pt]\footnotesize M4 listens for taps};
-  \node[st, right=of w, draw=green, fill=greenlight] (t) {{\color{green}\faChartLine}\ \textbf{Training}\\[-1pt]\footnotesize M4 samples, M7 computes};
-  \node[st, right=of t, draw=amber, fill=amberlight] (res) {{\color{amber}\faMobile*}\ \textbf{Results}\\[-1pt]\footnotesize report on the page};
+  \node[st, right=of w, draw=green, fill=greenlight] (t) {{\color{green}\faChartLine}\ \textbf{Training}\\[-1pt]\footnotesize M7 computes, Wi-Fi off};
+  \node[st, right=of t, draw=amber, fill=amberlight] (res) {{\color{amber}\faMobile*}\ \textbf{Results}\\[-1pt]\footnotesize Wi-Fi on, report};
   \draw[arr] (r) -- node[lab, above]{Start\\[-2pt]on the phone} (w);
   \draw[arr] (w) -- node[lab, above]{three\\[-2pt]toe taps} (t);
   \draw[arr] (t) -- node[lab, above]{three\\[-2pt]toe taps} (res);
   \draw[arr] (res.south) -- ++(0,-0.45) -| node[lab, pos=0.25, below]{New training} (w.south);
 \end{tikzpicture}
-\caption{Training cycle (\gh{blob/main/code/app/src/m7/main.cpp}{src/m7/main.cpp}). In the live build a
-\emph{Stop} button can also end the training; in the product build the Wi-Fi is off between the two tap
-sequences.}
+\caption{Training cycle of the final version (\gh{blob/main/code/app/src/m7/main.cpp}{src/m7/main.cpp}): the
+Wi-Fi is off between the two tap sequences. In the live build used for development and demos it stays on,
+and a \emph{Stop} button can also end the training.}
 \label{fig:cycle}
 \end{figure}
 
@@ -284,7 +286,7 @@ The box was designed in CAD around the board, the sensor and the battery, and 3D
 \gh{tree/main/docs/portentaH7}{docs/portentaH7}; renders and the project video in
 \gh{tree/main/presentation/finalCadModel}{presentation/finalCadModel}.
 
-\begin{figure}[h]
+\begin{figure}[htbp]
 \centering
 \begin{subfigure}[b]{0.27\textwidth}\centering
   \includegraphics[height=4.3cm]{figures/cad_box.png}\caption{CAD render on the skate}\end{subfigure}\hfill
@@ -329,7 +331,7 @@ formulas and plots, is in \gh{blob/main/code/app/metrics_explanation.md}{metrics
 below show, for each metric but the jumps, a sketch of the signal, the \emph{rule} and \emph{why} the
 thresholds are where they are.
 
-\begin{figure}[h]
+\begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[
   font=\sffamily\small,
@@ -506,7 +508,7 @@ A jump is found at its \textbf{landing}, the clearest moment in the signal, and 
 \emph{airtime of the left skate} tells the jump (Figure~\ref{fig:jumptree}). The trick is that the four
 jumps leave the ice in different ways, and the left skate sees each one differently (Table~\ref{tab:jumps}).
 
-\begin{figure}[h]
+\begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[
   font=\sffamily\small,
@@ -546,7 +548,7 @@ takes off from the sensor skate, so its flight is measured; orange: it takes off
 \label{fig:jumptree}
 \end{figure}
 
-\begin{table}[h]
+\begin{table}[htbp]
 \centering\small
 \begin{tabularx}{\textwidth}{@{}>{\sffamily\bfseries}l >{\raggedright\arraybackslash}p{2.7cm} X >{\raggedright\arraybackslash}p{3.15cm}@{}}
 \toprule
@@ -568,10 +570,9 @@ $|\omega|$ climbs above half its peak, never more than 120\,ms before the blade'
 for $t/2$ and falls for $t/2$: $h = g\,t^2/8$ (0.30\,s gives 11\,cm; a 2\,ms timing error changes it by
 0.15\,cm). Flights outside 0.10--0.65\,s are shown as ``out of range''. The turns in the air are
 $\lVert\sum\vec\omega\,\Delta t\rVert/360^\circ$ over the flight, and the entry turns over the 0.8\,s before
-it. A landing is confirmed 2.5\,s later, the time to see whether a combination or a spin follows: this is
-the latency on the phone.
+it. A landing is confirmed 2.5\,s later, the time to see whether a combination or a spin follows.
 
-\begin{table}[h]
+\begin{table}[htbp]
 \centering\small
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.3cm} X X@{}}
 \toprule
@@ -588,7 +589,7 @@ Takeoff hit, run-out & several impacts around one jump & impacts within 1.5\,s a
 \label{tab:filters}
 \end{table}
 
-\begin{figure}[h]
+\begin{figure}[htbp]
 \centering
 \begin{minipage}[c]{0.6\textwidth}
   \includegraphics[width=\linewidth]{figures/jump-types.png}
@@ -609,15 +610,17 @@ The page (\gh{tree/main/code/app/web}{code/app/web}) is plain HTML, CSS and Java
 firmware at build time and served by the M7: nothing to install. Once a second it asks the board for its
 state and the summary, and then only for the \emph{new} events (\texttt{/events?from=$n$}), so the radio
 carries a few hundred bytes even after hours of training. All the charts are drawn on the phone from the
-events. When the start taps arrive, it beeps and says ``Start training signal received''.
+events. When the start taps arrive, it beeps and says ``Start training signal received''. In the final version
+the Wi-Fi is off during the training, so the page shows the report once the end taps arrive; only the live
+build updates it while the skater is on the ice.
 
-\begin{table}[h]
+\begin{table}[htbp]
 \centering\small
 \begin{tabularx}{\textwidth}{@{}>{\sffamily\bfseries}l X X@{}}
 \toprule
 \textmd{\textbf{Part}} & \textbf{What it shows} & \textbf{How it is computed} \\
 \midrule
-Scoreboard & time, jumps, spins, strides, falls; after the training best jump and \% moving & live counters of the engine \\
+Scoreboard & time, jumps, spins, strides, falls, best jump, \% moving & totals of the engine \\
 Best of the training & highest jump, longest spin, fastest spin & max height (measured jumps only), max duration, peak rpm \\
 Jumps & count per type, best and mean height & heights from loops and toe loops only \\
 Every jump & time, type, height, flight; tap for skate airtime and turns & the fields of the jump event \\
@@ -634,7 +637,7 @@ Downloads, board & report (JSON), raw log; M4, M7 and sensor status, reboot & fi
 \label{tab:page}
 \end{table}
 
-\begin{figure}[h]
+\begin{figure}[htbp]
 \centering
 \includegraphics[height=4.15cm]{figures/app-scoreboard.png}\hfill
 \includegraphics[height=4.15cm]{figures/app-every-jump.png}\hfill
@@ -662,9 +665,9 @@ session timeline. More screenshots in \gh{tree/main/docs/AppPreview}{docs/AppPre
         (Figure~\ref{fig:analyzer}). It produced the reference labels the engine was checked against.
 \end{itemize}
 
-\begin{figure}[h]
+\begin{figure}[htbp]
 \centering
-\includegraphics[width=0.74\textwidth]{figures/video_analyzer.png}
+\includegraphics[width=0.6\textwidth]{figures/video_analyzer.png}
 \caption{Oscar Video Analyzer: a jump reviewed frame by frame. Takeoff and landing frames give the reference
 flight time.}
 \label{fig:analyzer}
@@ -683,7 +686,7 @@ logged sessions} (\gh{tree/main/log/RealLogs}{log/RealLogs}); for each one the r
 engine's report and a recording of the page updating live on that log
 (\gh{tree/main/presentation/logFInalFixVersion}{presentation/logFInalFixVersion}).
 
-\begin{table}[h]
+\begin{table}[htbp]
 \centering\small
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
@@ -706,7 +709,7 @@ The reference is the video: every jump, spin and fall was labelled with Oscar Vi
 was aligned with its video. Each threshold of the engine sits in the middle of the gap between the classes
 it separates on all the annotated logs (Figure~\ref{fig:thresholds}).
 
-\begin{figure}[h]
+\begin{figure}[htbp]
 \centering
 \begin{minipage}[c]{0.52\textwidth}
   \includegraphics[width=\linewidth]{figures/thresholds.png}
@@ -738,7 +741,7 @@ with the board's memory and timing. To check this, the board is connected to the
 the recorded sessions in real time, in place of the sensor: the M7 runs exactly the code it runs on the ice.
 The report that comes back is compared, field by field, with the one computed on the computer.
 
-\begin{table}[h]
+\begin{table}[htbp]
 \centering\small
 \begin{tabularx}{\textwidth}{@{}l X X@{}}
 \toprule
@@ -755,13 +758,13 @@ Session 3, log 7 (4 jumps) & flights 0.32, 0.32, 0.29, 0.30\,s & identical to th
 
 \subsection{Demo: the box against the video}
 
-For the final presentation, the skating videos of session 6 were cut and synchronised with the recordings of
-the page, so that the counter goes up when the event is visible (Figure~\ref{fig:demo}). These clips show the
+For the final presentation, the skating videos of session 6 were cut and synchronised with recordings of the
+page in the live build, which updates while the log is replayed, so that the counter goes up when the event is visible (Figure~\ref{fig:demo}). These clips show the
 whole chain working on real data: the skater lands, the box confirms the jump, and the phone shows it.
 
-\begin{figure}[h]
+\begin{figure}[htbp]
 \centering
-\includegraphics[width=0.55\textwidth]{figures/demo_loop.jpg}
+\includegraphics[width=0.44\textwidth]{figures/demo_loop.jpg}
 \caption{Session 6, the first loop of the training: the skating video (left) next to the page (right). The
 jump counter goes from 0 to 1 and the best jump of the training appears: 16.2\,cm, 0.36\,s in the air.}
 \label{fig:demo}
@@ -797,8 +800,10 @@ jump counter goes from 0 to 1 and the best jump of the training appears: 16.2\,c
         has not been tried on other skaters.
   \item \textbf{Known misses.} Walking on the toe picks counts as strides; a fall where the skater is up
         within a second is missed. Landing quality was dropped for lack of data.
-  \item \textbf{Battery and cold.} A LiPo loses capacity in the cold, a few centimetres above the ice; the
-        product build with the Wi-Fi off still has to be tried on the ice.
+  \item \textbf{No live results in the final version.} To save energy the Wi-Fi is off while skating, so
+        the coach sees the numbers only at the end; a low-power link (for example Bluetooth Low Energy) could
+        send the few events live.
+  \item \textbf{Battery and cold.} A LiPo loses capacity in the cold, a few centimetres above the ice.
 \end{itemize}
 
 The next steps follow from these limits: a \textbf{second box on the right skate}, synchronised with the
@@ -810,9 +815,9 @@ Analyzer, in place of the thresholds, with the current engine as the baseline; a
 % ================================================================
 \section{Conclusion}
 
-IceSense shows that a single inertial sensor on the skate, with all the processing on the device, can follow
-a figure skating training live: jumps by type with their height, spins with turns and position, falls,
-strides and pauses, delivered to a phone with no network at the rink. The design keeps the raw data on the
+IceSense shows that a single inertial sensor on the skate, with all the processing on the device, can measure
+a figure skating training: jumps by type with their height, spins with turns and position, falls,
+strides and pauses, delivered to a phone at the end of the training with no network at the rink. The design keeps the raw data on the
 node and sends only results, and the engine was tuned on real sessions and verified on the board with
 hardware in the loop.
 
