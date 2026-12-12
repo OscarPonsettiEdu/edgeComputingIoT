@@ -1,0 +1,833 @@
+% IceSense - project report, Edge Computing in the IoT (USI, Autumn Semester 2026)
+% Build: latexmk -pdf IceSense_Report.tex
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{sourcesanspro}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.1cm,top=2.2cm,bottom=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage[section]{placeins}
+\usepackage{fontawesome5}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,shapes.geometric,calc,backgrounds,decorations.pathmorphing,shadows}
+\usepackage[most]{tcolorbox}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+
+% ---------------------------------------------------------------- palette
+\definecolor{ice}{HTML}{1F6FD1}
+\definecolor{icedark}{HTML}{15457F}
+\definecolor{icelight}{HTML}{EAF2FC}
+\definecolor{green}{HTML}{2E9E4F}
+\definecolor{greenlight}{HTML}{E7F6EC}
+\definecolor{amber}{HTML}{C77700}
+\definecolor{amberlight}{HTML}{FFF3E0}
+\definecolor{violet}{HTML}{6A5ACD}
+\definecolor{muted}{HTML}{5B6B7A}
+\definecolor{rule}{HTML}{C9D6E3}
+
+\hypersetup{
+  colorlinks=true, linkcolor=ice, urlcolor=ice, citecolor=ice,
+  pdftitle={IceSense: figure skating metrics computed on the skate},
+  pdfauthor={Oscar Ponsetti, Alice Tindiglia, Leonardo Vurchio},
+  pdfsubject={Edge Computing in the IoT, project report},
+}
+
+% ---------------------------------------------------------------- headings
+\newcommand{\secbadge}[1]{\tikz[baseline=(b.base)]\node[fill=ice, text=white, rounded corners=2.5pt,
+  inner xsep=4pt, inner ysep=2.5pt, minimum width=1.45em](b){\strut#1};}
+\titleformat{\section}{\sffamily\Large\bfseries\color{icedark}}{\secbadge{\thesection}}{0.55em}{}
+\titleformat{\subsection}{\sffamily\large\bfseries\color{icedark}}{{\color{ice}\thesubsection}}{0.55em}{}
+\titlespacing*{\section}{0pt}{1.4ex plus .4ex}{0.8ex}
+\titlespacing*{\subsection}{0pt}{1.1ex plus .3ex}{0.5ex}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.5em}
+\setlist{itemsep=0.12em, topsep=0.2em, leftmargin=1.3em}
+\setlist[itemize]{label={\color{ice}\small$\blacktriangleright$}}
+\captionsetup{font=small, labelfont={sf,bf,color=icedark}, skip=4pt}
+\renewcommand{\arraystretch}{1.16}
+\renewcommand{\tabularxcolumn}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\sffamily\small\color{muted}\textbf{{\color{ice}Ice}Sense}\ \ project report}
+\fancyhead[R]{\sffamily\small\color{muted}Edge Computing in the IoT \,·\, USI \,·\, Autumn 2026}
+\fancyfoot[C]{\sffamily\small\color{muted}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{{\color{rule}\hrule height\headrulewidth width\headwidth}}
+
+% ---------------------------------------------------------------- boxes
+% An algorithm card: a small sketch of the signal, then the rule and the reason for each threshold.
+\newtcolorbox{card}[2][]{enhanced, colback=white, colframe=rule, boxrule=0.6pt, arc=3pt,
+  left=5pt, right=5pt, top=3pt, bottom=3pt, toptitle=2pt, bottomtitle=2pt,
+  colbacktitle=icelight, coltitle=icedark, fonttitle=\sffamily\bfseries\small,
+  title={#2}, fontupper=\small\raggedright, #1}
+\newcommand{\rul}{{\sffamily\bfseries\color{ice}Rule\ \ }}
+\newcommand{\why}{{\sffamily\bfseries\color{green}Why\ \ }}
+\newcommand{\tilehead}[2]{{\color{ice}\large#1}\ \ {\sffamily\bfseries #2}\par\smallskip}
+
+% common TikZ styles for the sketches inside the cards
+\tikzset{
+  sk/.style={x=1cm, y=1.25cm, font=\sffamily\scriptsize},
+  sig/.style={ice, line width=0.9pt, line join=round},
+  sig2/.style={amber, line width=0.9pt, line join=round},
+  sigk/.style={black!80, line width=0.8pt, line join=round},
+  thr/.style={muted, dashed, line width=0.5pt},
+  base/.style={muted!60, line width=0.4pt},
+  lbl/.style={muted, inner sep=1pt},
+  noise/.style={decorate, decoration={random steps, segment length=1.6pt, amplitude=#1}},
+  noise/.default=0.22cm,
+}
+
+% links into the repository
+\newcommand{\repo}{https://github.com/OscarPonsettiEdu/edgeComputingIoT}
+\newcommand{\gh}[2]{\href{\repo/#1}{\texttt{#2}}}
+
+% ================================================================ document
+\begin{document}
+\pgfmathsetseed{4}
+
+% ---------------------------------------------------------------- title
+\begin{minipage}[c]{0.64\textwidth}
+  {\sffamily\color{muted}\small EDGE COMPUTING IN THE IOT \,·\, PROJECT REPORT}\\[0.5em]
+  {\sffamily\fontsize{32}{36}\selectfont\bfseries {\color{ice}Ice}{\color{icedark}Sense}}\\[0.35em]
+  {\sffamily\Large Jumps, spins and falls, measured on the skate itself}\\[1.1em]
+  \textbf{Oscar Ponsetti \,·\, Alice Tindiglia \,·\, Leonardo Vurchio}\\[0.3em]
+  {\small Università della Svizzera italiana (USI), Autumn Semester 2026\\
+  Instructor: Prof.\ Alberto Ferrante \,·\, TAs: Luca Butera, Miguel Nogales}\\[0.8em]
+  {\small\faGithub\ Code, logs and media:}\\
+  {\small\href{\repo}{\texttt{github.com/OscarPonsettiEdu/edgeComputingIoT}}}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.32\textwidth}
+  \tikz\node[inner sep=0pt, rounded corners=6pt, clip, path picture={}]{\includegraphics[width=\linewidth]{figures/box_on_ice.jpg}};
+\end{minipage}
+
+\vspace{0.9em}
+\begin{tcolorbox}[enhanced, colback=icelight, colframe=icelight, arc=4pt, boxrule=0pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt, borderline west={3pt}{0pt}{ice}, fontupper=\small]
+\textbf{Summary.} IceSense is a wearable IoT node for figure skating. A small 3D-printed box strapped to the
+left skate holds an Arduino Portenta H7, an MPU-6886 inertial sensor and a LiPo battery. The board samples
+the sensor at 500\,Hz and computes, on the device and while the skater trains, the active and still time,
+the strides, the spins (turns, speed, upright or sit), the jumps (loop, toe loop, waltz, salchow, with flight
+time and height) and the falls. It needs no internet and no cloud: the box opens its own Wi-Fi network and
+serves a web page to the phone at the rink side. Three taps of the toe pick start and end a training. The
+engine was tuned and checked on 17 sessions recorded on the ice and labelled from video, and the same code
+was verified on the board with hardware in the loop.
+\end{tcolorbox}
+
+\vspace{0.2em}
+{\sffamily\small
+\begin{tabularx}{\textwidth}{@{}*{4}{>{\centering\arraybackslash}X}@{}}
+{\color{ice}\Large\faMicrochip}\par\textbf{1 node, 2 cores}\par{\color{muted}sensor, engine and server on the skate} &
+{\color{ice}\Large\faWifi}\par\textbf{0 cloud}\par{\color{muted}own Wi-Fi, page on any phone} &
+{\color{ice}\Large\faShoePrints}\par\textbf{4 jumps, spins, falls}\par{\color{muted}plus strides and pauses, live} &
+{\color{ice}\Large\faCheckCircle}\par\textbf{17 sessions}\par{\color{muted}checked against labelled video} \\
+\end{tabularx}}
+
+% ================================================================
+\section{Introduction}
+
+A figure skating coach follows a skater by eye: how many jumps were tried, how high, how long a spin
+lasted, how much time was spent skating rather than standing. Video helps, but it needs someone filming and
+hours of review. The goal of IceSense is to give these numbers \emph{during} the training, from a single
+sensor worn on the skate, with no camera and no infrastructure at the rink.
+
+The course asks for the design of a complete IoT system and a working prototype, with the emphasis on the
+edge device. IceSense pushes this to the limit: \textbf{all the computation happens on the node}. The raw
+signal, 6000 bytes per second, never leaves the box; only the results do. The rest of the report describes
+the system design (Section~\ref{sec:design}), the prototype and its implementation, including every rule of
+the engine and every part of the phone page (Section~\ref{sec:impl}), the tests (Section~\ref{sec:tests})
+and what we learned (Section~\ref{sec:learned}). Every part links to the matching folder of the repository.
+
+% ================================================================
+\section{System design}\label{sec:design}
+
+\subsection{Requirements}
+
+\begin{itemize}
+  \item \textbf{Measure:} active and still time, strides and cadence, spins (duration, turns, rpm, upright
+        or sit), jumps (type, flight time, height), falls.
+  \item \textbf{Live and standalone:} results on a phone during the training and a full report at the end,
+        with no internet, no cloud and no app to install.
+  \item \textbf{Wearable and hands-free:} small, on a battery, held on the boot through jumps and falls;
+        started and stopped with the skates on the ice, without touching the phone.
+  \item \textbf{Robust:} a power loss must not lose the training, and the report must fit in the flash for
+        any duration.
+\end{itemize}
+
+\subsection{Architecture}
+
+The system has a single node and a client (Figure~\ref{fig:arch}). There is no gateway and no cloud: the
+board is at the same time the sensor node, the processing unit and the server. The phone joins the
+\texttt{IceSense} Wi-Fi network created by the board and opens \texttt{http://192.168.4.1}. The two cores
+of the STM32H747 split the work: the \textbf{Cortex-M4} (240\,MHz) does the hard real-time part, reading
+the IMU at 500\,Hz and listening for the toe taps; the \textbf{Cortex-M7} (480\,MHz) runs the metrics
+engine, the Wi-Fi access point, the HTTP server and the storage. They share a ring of samples in the SRAM4
+bank (\gh{blob/main/code/app/src/common/shared.h}{shared.h}).
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  nd/.style={rounded corners=4pt, align=center, minimum height=1.25cm, inner sep=5pt, line width=0.8pt,
+             drop shadow={shadow xshift=0.5pt, shadow yshift=-0.7pt, opacity=0.18}},
+  box/.style={nd, draw=ice, fill=icelight},
+  core/.style={nd, draw=green, fill=greenlight},
+  ext/.style={nd, draw=amber, fill=amberlight},
+  arr/.style={-{Stealth[length=2.4mm]}, line width=0.9pt, color=muted},
+  lab/.style={font=\sffamily\footnotesize, color=muted, align=center},
+  wl/.style={lab, fill=white, inner sep=1.5pt}]
+  \node[box] (imu) {{\color{ice}\faCompass}\ \textbf{MPU-6886}\\[-1pt]\footnotesize 500\,Hz, ±16\,g, ±2000\,°/s};
+  \node[core, right=0.95cm of imu] (m4) {{\color{green}\faMicrochip}\ \textbf{Cortex-M4}\\[-1pt]\footnotesize sampling, toe taps};
+  \node[core, right=1.9cm of m4] (m7) {{\color{green}\faMicrochip}\ \textbf{Cortex-M7}\\[-1pt]\footnotesize metrics engine,\\[-2pt]\footnotesize Wi-Fi AP, HTTP};
+  \node[box, below=0.95cm of m7, xshift=0.55cm] (fl) {{\color{ice}\faHdd}\ \textbf{QSPI flash}\\[-1pt]\footnotesize report, raw log};
+  \node[ext, right=1.35cm of m7] (ph) {{\color{amber}\faMobile*}\ \textbf{Phone}\\[-1pt]\footnotesize live page, report};
+  \node[ext, below=0.95cm of imu] (pc) {{\color{amber}\faLaptop}\ \textbf{Computer (HIL)}\\[-1pt]\footnotesize recorded logs};
+  \draw[arr] (imu) -- node[wl, above]{I2C} (m4);
+  \draw[arr] (m4) -- node[wl, above]{SRAM4 ring} (m7);
+  \draw[arr] (m7.south -| fl.north) -- (fl.north);
+  \draw[arr, {Stealth[length=2.4mm]}-{Stealth[length=2.4mm]}] (m7) -- node[wl, above]{\faWifi} (ph);
+  \draw[arr, dashed] (pc.east) -- node[wl, above, pos=0.6]{USB, test build only} ($(pc.east -| m7.south west)+(0.45,0)$) -- ($(m7.south west)+(0.45,0)$);
+  \begin{scope}[on background layer]
+  \node[draw=muted!70, dashed, rounded corners=6pt, fill=black!2, fit=(m4)(m7)(fl), inner sep=8pt,
+        label={[lab]above:Arduino Portenta H7 (STM32H747), in the box on the left skate}] {};
+  \end{scope}
+\end{tikzpicture}
+\caption{System architecture. Everything inside the dashed frame is on the skate. The dashed USB path is
+used only for testing: the computer replaces the sensor (Section~\ref{sec:hil}).}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Why everything on the edge}
+
+\begin{tcbraster}[raster columns=4, raster equal height, raster column skip=6pt,
+  enhanced, colback=white, colframe=rule, boxrule=0.6pt, arc=3pt, left=4pt, right=4pt, top=4pt, bottom=4pt,
+  fontupper=\small\raggedright]
+\begin{tcolorbox}\tilehead{\faWifi}{No network}The box creates its own access point, so it works at any rink.\end{tcolorbox}
+\begin{tcolorbox}\tilehead{\faBatteryThreeQuarters}{Less radio}6000\,B/s of samples become 44\,B per event. The product build keeps the radio off while skating.\end{tcolorbox}
+\begin{tcolorbox}\tilehead{\faStopwatch}{Latency}A jump is on the phone about 2.5\,s after the landing, the time needed to confirm it.\end{tcolorbox}
+\begin{tcolorbox}\tilehead{\faUserShield}{Privacy}No video and no data leave the skater's box and phone.\end{tcolorbox}
+\end{tcbraster}
+
+\subsection{Sensor, placement and training cycle}
+
+One six-axis IMU is enough because three physical facts carry the information: a blade sliding on the ice
+\emph{rattles} while a blade in the air is silent (vibration above 50\,Hz); at rest the accelerometer
+measures only \emph{gravity}, which gives the tilt of the skate; the gyroscope measures \emph{rotation}.
+The sampling rate follows from the first fact: at 500\,Hz the accelerometer bandwidth is 218\,Hz, which
+leaves room above the 50\,Hz high-pass filter that hears the blade; at 100\,Hz the blade would be lost.
+The box goes on the \textbf{left skate}: for a skater who turns clockwise, it is the landing foot of every
+jump. This choice is also the main limit of the system (Section~\ref{sec:limits}).
+
+The skater cannot handle the phone with gloves on the ice, so a training starts and ends with \textbf{three
+regular taps of the toe pick}, a pattern that does not occur in normal skating (Figure~\ref{fig:cycle}).
+From \emph{Start} to the third tap the M4 passes no sample to the M7, so the walk to the ice is never in the
+report.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\small, node distance=1.55cm,
+  st/.style={draw=ice, fill=icelight, rounded corners=9pt, align=center, minimum width=2.45cm,
+             minimum height=1.15cm, line width=0.8pt, drop shadow={shadow xshift=0.5pt, shadow yshift=-0.7pt, opacity=0.18}},
+  arr/.style={-{Stealth[length=2.4mm]}, line width=0.9pt, color=muted},
+  lab/.style={font=\sffamily\footnotesize, color=black!75, align=center}]
+  \node[st] (r) {{\color{ice}\faPowerOff}\ \textbf{Ready}\\[-1pt]\footnotesize page on};
+  \node[st, right=of r] (w) {{\color{ice}\faShoePrints}\ \textbf{Waiting}\\[-1pt]\footnotesize M4 listens for taps};
+  \node[st, right=of w, draw=green, fill=greenlight] (t) {{\color{green}\faChartLine}\ \textbf{Training}\\[-1pt]\footnotesize M4 samples, M7 computes};
+  \node[st, right=of t, draw=amber, fill=amberlight] (res) {{\color{amber}\faMobile*}\ \textbf{Results}\\[-1pt]\footnotesize report on the page};
+  \draw[arr] (r) -- node[lab, above]{Start\\[-2pt]on the phone} (w);
+  \draw[arr] (w) -- node[lab, above]{three\\[-2pt]toe taps} (t);
+  \draw[arr] (t) -- node[lab, above]{three\\[-2pt]toe taps} (res);
+  \draw[arr] (res.south) -- ++(0,-0.45) -| node[lab, pos=0.25, below]{New training} (w.south);
+\end{tikzpicture}
+\caption{Training cycle (\gh{blob/main/code/app/src/m7/main.cpp}{src/m7/main.cpp}). In the live build a
+\emph{Stop} button can also end the training; in the product build the Wi-Fi is off between the two tap
+sequences.}
+\label{fig:cycle}
+\end{figure}
+
+% ================================================================
+\section{Prototype design and implementation}\label{sec:impl}
+
+\subsection{Hardware and the box}
+
+\begin{tabularx}{\textwidth}{@{}>{\sffamily\bfseries}l X@{}}
+\toprule
+\textmd{\textbf{Part}} & \textbf{Role} \\
+\midrule
+Arduino Portenta H7 & STM32H747, dual core: M4 for sampling and taps, M7 for the engine, Wi-Fi and storage; 16\,MB QSPI flash \\
+MPU-6886 (M5Stack, Grove) & 6-axis IMU at 500\,Hz, accelerometer ±16\,g, gyroscope ±2000\,°/s, on I2C0 (SDA PH8, SCL PH7) \\
+LiPo 3.7\,V, 600\,mAh & Power, about 4 hours of training \\
+3D-printed box and strap & Holds everything on the boot, with an opening for the USB port \\
+\bottomrule
+\end{tabularx}
+
+The box was designed in CAD around the board, the sensor and the battery, and 3D-printed
+(Figure~\ref{fig:box}). Datasheets, pinouts and STEP models are in
+\gh{tree/main/docs/portentaH7}{docs/portentaH7}; renders and the project video in
+\gh{tree/main/presentation/finalCadModel}{presentation/finalCadModel}.
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}[b]{0.27\textwidth}\centering
+  \includegraphics[height=4.3cm]{figures/cad_box.png}\caption{CAD render on the skate}\end{subfigure}\hfill
+\begin{subfigure}[b]{0.22\textwidth}\centering
+  \includegraphics[height=4.3cm]{figures/box_inside.jpg}\caption{Inside the box}\end{subfigure}\hfill
+\begin{subfigure}[b]{0.22\textwidth}\centering
+  \includegraphics[height=4.3cm]{figures/box_lid.jpg}\caption{Lid with the USB port}\end{subfigure}\hfill
+\begin{subfigure}[b]{0.22\textwidth}\centering
+  \includegraphics[height=4.3cm]{figures/box_ice.jpg}\caption{The box on the ice}\end{subfigure}
+\caption{The box, from the CAD model to the printed prototype
+(\gh{tree/main/presentation/realProduct}{presentation/realProduct}).}
+\label{fig:box}
+\end{figure}
+
+\subsection{Firmware and storage}
+
+The firmware is in \gh{tree/main/code/app}{code/app} and builds with PlatformIO in two flavours that
+differ only in the source of the samples: \texttt{imu} reads the real sensor, \texttt{usb} receives them
+from a computer (hardware in the loop). The \textbf{M4} (\gh{tree/main/code/app/src/m4}{src/m4}) holds the
+MPU-6886 driver and the tap detector (\gh{tree/main/code/app/lib/icesense_tap}{lib/icesense\_tap}); the
+\textbf{M7} (\gh{tree/main/code/app/src/m7}{src/m7}) the engine loop, the access point, the HTTP API, the
+page and the storage. The \textbf{engine} (\gh{tree/main/code/app/lib/icesense_metrics}{lib/icesense\_metrics})
+is plain C++ with no Arduino dependency, so the \emph{same code} runs on the board and on a computer.
+
+The report lives in a 14.5\,MB LittleFS partition of the QSPI flash. Each finished event is appended to
+\texttt{report.log} (44\,B: about 290\,000 events, more than 1000 hours of training); a 440\,B summary is
+rewritten every 10\,s and on each jump or spin. After a power cut the page marks the report as interrupted
+and the totals are rebuilt from the log, so at most 10\,s are lost. With the \texttt{raw} option the board
+also keeps the 500\,Hz log (\texttt{session.bin}) for replay on the computer.
+
+\subsection{The metrics engine}
+
+The engine (Figure~\ref{fig:pipeline}) is \textbf{incremental}: it sees one sample at a time, keeps 6\,s of
+history and a few counters, and never stores the training in RAM. It reduces the six raw channels to three
+signals chosen to be \textbf{independent of how the box sits on the skate}, since they use only magnitudes
+and angles between vectors. Each detector then answers one question with one simple rule. Two design rules
+hold everywhere: \textbf{every threshold sits in the middle of the gap} between the classes it separates on
+the 17 annotated logs (with the measurement behind it written next to it in
+\gh{blob/main/code/app/lib/icesense_metrics/include/icesense/config.h}{config.h}), and \textbf{an event is
+emitted only when it is final}, so the page never has to take anything back. The full explanation, with
+formulas and plots, is in \gh{blob/main/code/app/metrics_explanation.md}{metrics\_explanation.md}. The cards
+below show, for each metric but the jumps, a sketch of the signal, the \emph{rule} and \emph{why} the
+thresholds are where they are.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  nd/.style={rounded corners=4pt, align=center, inner sep=4pt, line width=0.7pt},
+  raw/.style={nd, draw=muted, fill=black!4, text width=1.6cm, minimum height=3.45cm},
+  sg/.style={nd, draw=ice, fill=icelight, text width=3.2cm, minimum height=0.95cm},
+  dt/.style={nd, draw=green, fill=greenlight, minimum width=1.6cm, minimum height=0.66cm, font=\sffamily\footnotesize\bfseries},
+  outn/.style={nd, draw=amber, fill=amberlight, text width=2.1cm, minimum height=1.2cm},
+  sub/.style={font=\sffamily\scriptsize, color=black!70},
+  arr/.style={-{Stealth[length=2mm]}, line width=0.8pt, color=muted}]
+  \node[raw] (imu) at (0,0) {{\color{muted}\faCompass}\\\textbf{IMU}\\[2pt]{\footnotesize 500\,Hz}\\[1pt]{\footnotesize $\vec a$, $\vec\omega$}\\[3pt]{\scriptsize 12\,B/sample}};
+  \node[sg] (e) at (3.3, 1.2) {\textbf{Blade vibration} $e$\\{\scriptsize\color{black!70} $|a|$ above 50\,Hz}};
+  \node[sg] (c) at (3.3, 0)   {\textbf{Tilt} $\cos\theta$\\{\scriptsize\color{black!70} gravity vs.\ the skate's up}};
+  \node[sg] (w) at (3.3,-1.2) {\textbf{Rotation} $|\omega|$, $\theta$\\{\scriptsize\color{black!70} bias removed, integrated}};
+  \node[dt] (d1) at (6.85, 1.2) {Activity};
+  \node[dt] (d2) at (8.6, 1.2)  {Strides};
+  \node[dt] (d3) at (6.85, 0)   {Spins};
+  \node[dt] (d4) at (8.6, 0)    {Jumps};
+  \node[dt] (d5) at (6.85,-1.2) {Falls};
+  \node[dt] (d6) at (8.6,-1.2)  {Toe taps};
+  \begin{scope}[on background layer]
+    \node[draw=green!60, dashed, rounded corners=5pt, fill=greenlight!40, fit=(d1)(d6), inner sep=6pt,
+          label={[font=\sffamily\scriptsize, color=muted]above:six detectors, one rule each}] (det) {};
+  \end{scope}
+  \node[outn] (ev) at (11.55, 0.82) {\textbf{Events}\\{\scriptsize\color{black!70} 44\,B: jump, spin,}\\[-1pt]{\scriptsize\color{black!70} fall, pause}};
+  \node[outn] (sm) at (11.55,-0.82) {\textbf{Summary}\\{\scriptsize\color{black!70} 440\,B: totals,}\\[-1pt]{\scriptsize\color{black!70} every 10\,s}};
+  \node[nd, draw=ice, fill=white, text width=1.5cm, minimum height=2.6cm] (dst) at (14.35,0)
+        {{\color{ice}\large\faHdd}\\{\scriptsize\color{black!70} flash}\\[8pt]{\color{amber}\large\faMobile*}\\{\scriptsize\color{black!70} phone page}};
+  \foreach \s in {e,c,w} \draw[arr] (imu.east |- \s) -- (\s.west);
+  \foreach \s in {e,c,w} \draw[arr] (\s.east) -- (\s.east -| det.west);
+  \draw[arr] (det.east |- ev) -- (ev.west);
+  \draw[arr] (det.east |- sm) -- (sm.west);
+  \draw[arr] (ev.east) -- (ev.east -| dst.west);
+  \draw[arr] (sm.east) -- (sm.east -| dst.west);
+\end{tikzpicture}
+\caption{Inside the metrics engine, on the M7. Six raw channels become three signals, six detectors read
+them, and only small events and a summary leave the engine.}
+\label{fig:pipeline}
+\end{figure}
+
+\begin{tcbraster}[raster columns=2, raster equal height=rows, raster column skip=7pt, raster row skip=7pt]
+% ---- activity
+\begin{card}{\faPause\ \ Activity and pauses}
+\begin{tikzpicture}[sk]
+  \fill[black!6] (2.4,0) rectangle (5.4,1.12);
+  \foreach \x in {3.0,3.6,4.2,4.8} \draw[white, line width=1.2pt] (\x,0) -- (\x,1.12);
+  \draw[base] (0,0) -- (7.3,0);
+  \draw[sig] plot[domain=0:2.4, samples=160] (\x,{0.66+0.17*sin(\x*2150)*(0.55+0.45*sin(\x*610))});
+  \draw[sig] (2.4,0.66) -- (2.45,0.1);
+  \draw[sig] plot[domain=2.45:5.35, samples=90] (\x,{0.1+0.015*sin(\x*2000)});
+  \draw[sig] (5.35,0.1) -- (5.4,0.66);
+  \draw[sig] plot[domain=5.4:7.3, samples=130] (\x,{0.66+0.17*sin(\x*2150)*(0.55+0.45*sin(\x*610))});
+  \draw[thr] (0,0.3) -- (7.3,0.3);
+  \node[lbl, anchor=south west] at (2.45,0.31) {11\,°/s};
+  \node[lbl, anchor=south] at (3.9,1.14) {5 still windows of 2\,s = 1 pause};
+  \node[lbl, anchor=south west] at (0,1.14) {$|\omega|$};
+\end{tikzpicture}\par
+\rul A 2\,s window is \emph{still} if $\sigma(|a|) < 0.05$\,g and mean $|\omega| < 11$\,°/s. Five still
+windows in a row (10\,s) are a pause; the rest is active time. Still windows also relearn the gyro bias.\par
+\why Standing reads 3--8\,°/s, a slow glide 14--50\,°/s: 11 is in between.
+\end{card}
+% ---- strides
+\begin{card}{\faShoePrints\ \ Strides}
+\begin{tikzpicture}[sk]
+  \draw[base] (0,0) -- (7.3,0);
+  \foreach \a/\b in {0/1.6, 2.6/4.4, 5.4/7.3}
+    \draw[sig] plot[domain=\a:\b, samples=120] (\x,{0.8+0.16*sin(\x*2150)*(0.6+0.4*sin(\x*700))});
+  \foreach \a in {1.6, 4.4} \draw[sig] (\a,0.8) .. controls (\a+0.06,0.1) .. (\a+0.18,0.06) -- (\a+1.0,0.06) -- (\a+1.0,0.8);
+  \draw[thr] (0,0.48) -- (7.3,0.48); \draw[thr] (0,0.18) -- (7.3,0.18);
+  \node[lbl, anchor=south west] at (1.86,0.49) {0.35\,g};
+  \node[lbl, anchor=south west] at (1.86,0.19) {0.11\,g};
+  \foreach \x in {2.6,5.4} {\fill[green] (\x,0.06) circle (1.7pt);
+    \node[font=\sffamily\scriptsize\bfseries, green!70!black, anchor=south] at (\x,1.14) {+1 stride};}
+  \node[lbl, anchor=south west] at (0,1.14) {$e$};
+\end{tikzpicture}\par
+\rul Blade on the ice for at least 0.5\,s ($e \ge 0.35$\,g), lifted ($e<0.11$\,g for 0.2\,s) with the leg
+swinging ($|\omega|>120$\,°/s), set down within 2.5\,s: one stride. Cadence = strides per active minute.\par
+\why Shorter contacts are steps and toe stops; longer airs are a spin on the other foot.
+\end{card}
+% ---- spins
+\begin{card}{\faIcon{sync-alt}\ \ Spins: duration, turns, speed}
+\begin{tikzpicture}[sk]
+  \foreach \a/\b/\c in {1.62/2.62/ice!9, 2.62/3.62/ice!18, 3.62/4.62/ice!9, 4.62/5.3/ice!18}
+    \fill[\c] (\a,0) rectangle (\b,0.5);
+  \node[lbl, ice!60!black] at (3.46,0.25) {1\,s blocks, added up $\to$ turns};
+  \draw[base] (0,0) -- (7.3,0);
+  \draw[sig] plot[smooth, tension=0.6] coordinates {(0,0.1) (0.8,0.15) (1.3,0.62) (1.75,1.0) (2.6,1.08) (3.8,1.05) (4.8,0.9) (5.3,0.6) (5.7,0.32) (6.3,0.12) (7.3,0.1)};
+  \draw[thr] (0,0.86) -- (7.3,0.86); \draw[thr] (0,0.6) -- (7.3,0.6);
+  \node[lbl, anchor=south west] at (0,0.86) {415\,°/s};
+  \node[lbl, anchor=south west] at (0,0.6) {290\,°/s};
+  \draw[green!70!black, line width=0.6pt] (1.62,0.86) -- (1.62,1.2); \draw[green!70!black, line width=0.6pt] (2.62,1.09) -- (2.62,1.2);
+  \draw[green!70!black, line width=1pt, -{Stealth[length=1.6mm]}] (1.62,1.2) -- (2.62,1.2);
+  \node[lbl, green!50!black, anchor=west] at (2.68,1.22) {1\,s above 415\,°/s: it is a spin};
+  \node[lbl, anchor=west] at (5.62,0.42) {below 290: end};
+  \node[lbl, anchor=south west] at (0,1.14) {$|\omega|$};
+\end{tikzpicture}\par
+\rul Starts when the 0.2\,s mean of $|\omega|$ passes 360\,°/s, is a spin once above 415\,°/s for 1\,s,
+ends below 290\,°/s for 0.3\,s. Turns: $N = \frac{1}{360^\circ}\sum_k \lVert\sum_{n\in B_k}\vec\omega\,\Delta t\rVert$
+over 1\,s blocks $B_k$; rpm $= 60N/T$.\par
+\why Blocks follow the drifting axis: turn error from 1.2 to 0.55. The lower exit (290) cut the duration
+error from 0.72 to 0.45\,s.
+\end{card}
+% ---- spin position
+\begin{card}{\faChair\ \ Spins: upright or sit}
+\begin{tikzpicture}[sk]
+  \pgfmathsetmacro{\k}{6.95/0.8}
+  \begin{scope}[xshift=0.17cm]
+  \draw[base, -{Stealth[length=1.5mm]}] (0,0.3) -- (7.1,0.3);
+  \foreach \v in {0.2,0.4,0.6,0.8,1.0} {\draw[base] ({(\v-0.2)*\k},0.25) -- ({(\v-0.2)*\k},0.35);
+    \node[lbl, anchor=north] at ({(\v-0.2)*\k},0.24) {\v};}
+  \fill[ice, rounded corners=1.5pt] ({(0.30-0.2)*\k},0.5) rectangle ({(0.67-0.2)*\k},0.72);
+  \fill[amber, rounded corners=1.5pt] ({(0.71-0.2)*\k},0.5) rectangle ({(0.88-0.2)*\k},0.72);
+  \node[lbl, ice!80!black, anchor=south] at ({(0.485-0.2)*\k},0.74) {upright: 0.30--0.67};
+  \node[lbl, amber!80!black, anchor=south] at ({(0.80-0.2)*\k},0.74) {sit: 0.71--0.88};
+  \draw[black!70, dashed, line width=0.6pt] ({(0.69-0.2)*\k},0.36) -- ({(0.69-0.2)*\k},1.12);
+  \node[lbl, black!80, anchor=south] at ({(0.69-0.2)*\k},1.12) {\textbf{0.69}};
+  \end{scope}
+  \node[lbl, anchor=south west] at (0,1.14) {mean $\cos\theta$ of the free foot};
+\end{tikzpicture}\par
+\rul The sensor skate is the free foot: held level in a sit spin, hanging tilted in an upright one. Mean
+$\cos\theta \ge 0.69$ during the spin means sit. Exception: in a wide upright spin the free foot is held out
+and the centripetal $|a|$ (about 3.9\,g at 500\,°/s) fakes a level foot; if the rotation axis is the
+skate's up ($\overline{\hat\omega\cdot\hat u} > 0.78$) the spin is upright.\par
+\why 20 of 21 spins right.
+\end{card}
+% ---- falls
+\begin{card}{\faExclamationTriangle\ \ Falls}
+\begin{tikzpicture}[sk]
+  \fill[amber!12] (2.0,0) rectangle (5.0,1.12);
+  \draw[base] (0,0) -- (7.3,0);
+  \draw[sig2] plot[smooth, tension=0.5] coordinates {(0,0.2) (1.0,0.22) (1.5,0.78) (2.2,0.9) (4,0.88) (5.5,0.93) (7.3,0.9)};
+  \draw[sigk] (0,0.12) -- (0.95,0.12) -- (1.0,1.12) -- (1.06,0.3) -- (1.13,0.7) -- (1.22,0.18) -- (1.4,0.12) -- (7.3,0.12);
+  \draw[thr] (0,1.0) -- (0.85,1.0);
+  \node[lbl, anchor=south west] at (0,1.0) {10\,g};
+  \draw[thr, amber] (0,0.58) -- (7.3,0.58);
+  \node[lbl, amber!80!black, anchor=north east] at (7.3,0.56) {55°};
+  \node[lbl, anchor=south] at (3.5,1.14) {0.5--2\,s after the impact: lying on its side?};
+  \node[lbl, anchor=south west] at (1.4,0.13) {$|a|$};
+  \node[lbl, amber!80!black, anchor=north] at (6.2,0.86) {tilt};
+\end{tikzpicture}\par
+\rul An impact of at least 10\,g, then the skate tilted more than 55° ($\cos\theta<0.574$) for 60\,\% of
+the 0.5--2\,s after it. The tilt compares gravity (1\,Hz low-pass) with the skate's up, learnt on calm
+samples. Any impact this strong is checked, also next to a spin or a failed jump.\par
+\why After a landing the skate stays on the blade; after a fall it lies on its side.
+\end{card}
+% ---- taps
+\begin{card}{\faHandPointUp\ \ Toe taps (start and end)}
+\begin{tikzpicture}[sk]
+  \fill[green!10] (1.1,0) rectangle (2.05,1.12); \fill[green!10] (4.75,0) rectangle (5.7,1.12);
+  \draw[base] (0,0) -- (7.3,0);
+  \draw[sigk] (0,0.12) -- (2.15,0.12) -- (2.2,1.1) -- (2.26,0.12) -- (3.35,0.12) -- (3.4,1.05) -- (3.46,0.12)
+              -- (4.55,0.12) -- (4.6,1.12) -- (4.66,0.12) -- (7.3,0.12);
+  \draw[thr] (0,0.9) -- (7.3,0.9);
+  \node[lbl, anchor=south west] at (0,0.9) {12\,g};
+  \draw[muted, {Stealth[length=1.3mm]}-{Stealth[length=1.3mm]}] (2.24,0.55) -- (3.36,0.55);
+  \draw[muted, {Stealth[length=1.3mm]}-{Stealth[length=1.3mm]}] (3.44,0.55) -- (4.56,0.55);
+  \node[lbl, anchor=south] at (2.8,0.57) {0.3--0.9\,s};
+  \node[lbl, anchor=south] at (4.0,0.57) {regular};
+  \node[lbl, green!50!black, anchor=south] at (1.575,1.14) {calm};
+  \node[lbl, green!50!black, anchor=south] at (5.225,1.14) {calm};
+  \fill[green] (5.85,0.14) -- ++(0,0.3) -- ++(0.24,-0.15) -- cycle;
+  \node[lbl, green!50!black, anchor=west] at (6.1,0.29) {start};
+\end{tikzpicture}\par
+\rul Three impacts of at least 12\,g, 0.3--0.9\,s apart, the longest gap at most 1.4 times the shortest,
+with 0.5\,s of calm ($|a|<6$\,g) before and after. Runs on the M4.\par
+\why Nothing in skating gives three regular hits while standing: 3 of 3 found, no false start.
+\end{card}
+\end{tcbraster}
+
+\subsection{Jumps, step by step}
+
+A jump is found at its \textbf{landing}, the clearest moment in the signal, and then checked
+\textbf{backwards} on the 6\,s of history: was the skate in the air, and did the body turn? Then the
+\emph{airtime of the left skate} tells the jump (Figure~\ref{fig:jumptree}). The trick is that the four
+jumps leave the ice in different ways, and the left skate sees each one differently (Table~\ref{tab:jumps}).
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  st/.style={draw=ice, fill=icelight, rounded corners=4pt, align=left, text width=#1, inner sep=4pt, line width=0.7pt},
+  st/.default=2.75cm,
+  dec/.style={draw=muted, fill=black!4, rounded corners=4pt, align=center, inner sep=3pt, line width=0.7pt, text width=1.6cm, font=\sffamily\footnotesize},
+  lfA/.style={draw=ice, fill=ice, text=white, rounded corners=8pt, align=center, text width=2.0cm, inner sep=3pt, font=\sffamily\footnotesize},
+  lfB/.style={draw=amber, fill=amber, text=white, rounded corners=8pt, align=center, text width=2.0cm, inner sep=3pt, font=\sffamily\footnotesize},
+  arr/.style={-{Stealth[length=2mm]}, line width=0.8pt, color=muted},
+  el/.style={font=\sffamily\scriptsize, color=black!75, fill=white, inner sep=1pt, align=center}]
+  \node[st=2.6cm] (imp) at (0,0) {\textbf{\faBolt\ 1. Landing}\\[2pt]\footnotesize\raggedright impact above 6\,g, and
+     \emph{sharp}: its 50\,Hz part rises by 1\,g in 20\,ms};
+  \node[st=3.55cm, right=0.45cm of imp] (chk) {\textbf{\faSearch\ 2. Really a jump?}\\[2pt]\footnotesize\raggedright
+     $\cdot$ skate in the air for 0.15\,s or more\\
+     $\cdot$ body turned in the last 0.8\,s: 320° (A) or 200° (B)\\
+     $\cdot$ not a step, not a foot down after a spin};
+  \node[dec, right=0.5cm of chk, text width=1.5cm] (air) {\textbf{3. Left skate airtime}};
+  \node[dec, right=1.45cm of air, yshift=1.1cm] (A) {\textbf{airtime}\\vs.\ 0.31\,s};
+  \node[dec, right=1.45cm of air, yshift=-1.1cm] (B) {\textbf{rotation} $\theta_{0.8}$\\vs.\ 326°};
+  \node[lfA, right=0.95cm of A, yshift=0.5cm] (lo) {\textbf{Loop}\\[-1pt]flight, height};
+  \node[lfA, right=0.95cm of A, yshift=-0.5cm] (tl) {\textbf{Toe loop}\\[-1pt]flight, height};
+  \node[lfB, right=0.95cm of B, yshift=0.5cm] (wa) {\textbf{Waltz}\\[-1pt]half a turn};
+  \node[lfB, right=0.95cm of B, yshift=-0.5cm] (sa) {\textbf{Salchow}\\[-1pt]one turn};
+  \draw[arr] (imp) -- (chk);
+  \draw[arr] (chk) -- (air);
+  \draw[arr] (air.north) |- node[el, pos=0.74, above]{up to 0.65\,s: case A} (A.west);
+  \draw[arr] (air.south) |- node[el, pos=0.74, below]{0.8--1.4\,s: case B} (B.west);
+  \draw[arr] (A.east) -- node[el, above, pos=0.42]{$\le$} (lo.west);
+  \draw[arr] (A.east) -- node[el, below, pos=0.42]{$>$} (tl.west);
+  \draw[arr] (B.east) -- node[el, above, pos=0.42]{$<$} (wa.west);
+  \draw[arr] (B.east) -- node[el, below, pos=0.42]{$\ge$} (sa.west);
+  \draw[arr, dashed] (chk.south) -- ++(0,-0.45) node[below, el]{otherwise: not a jump};
+\end{tikzpicture}
+\caption{How a jump is found and classified (\gh{blob/main/code/app/lib/icesense_metrics/src/engine.cpp}{engine.cpp}).
+$\theta_{0.8}$ is the rotation $\sum|\omega|\,\Delta t$ in the 0.8\,s before the landing. Blue: the jump
+takes off from the sensor skate, so its flight is measured; orange: it takes off from the other skate.}
+\label{fig:jumptree}
+\end{figure}
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}>{\sffamily\bfseries}l >{\raggedright\arraybackslash}p{2.7cm} X >{\raggedright\arraybackslash}p{3.15cm}@{}}
+\toprule
+\textmd{\textbf{Jump}} & \textbf{Takeoff} & \textbf{What the left skate sees} & \textbf{Flight starts at} \\
+\midrule
+{\color{ice}Loop} & left skate, back edge & leaves the ice \emph{last}: its airtime is the flight, 0.18--0.26\,s & the start of the jump's rotation\textsuperscript{a} \\
+{\color{ice}Toe loop} & left back edge, right toe pick & leaves \emph{first}, the right pick last: airtime 0.37--0.49\,s, longer than the flight & the dip of $|\omega|$ when the pick lets go \\
+{\color{amber}Waltz} & right skate, forward edge & is the free leg, up early: airtime 0.8--1.4\,s; half a turn, $\theta_{0.8}$ 227--305° & not measurable, no height \\
+{\color{amber}Salchow} & right skate, back edge & as the waltz, but a full turn: $\theta_{0.8}$ 348--370° & not measurable, no height \\
+\bottomrule
+\end{tabularx}
+\caption{The four jumps of a clockwise skater, seen from the left skate. Splits: 0.31\,s between loop and
+toe loop (13 of 13 right), 326° between waltz and salchow (25 of 25). \textsuperscript{a}Where the smoothed
+$|\omega|$ climbs above half its peak, never more than 120\,ms before the blade's last contact.}
+\label{tab:jumps}
+\end{table}
+
+\textbf{Height, turns and confirmation.} For loop and toe loop the flight is ballistic, so the skater rises
+for $t/2$ and falls for $t/2$: $h = g\,t^2/8$ (0.30\,s gives 11\,cm; a 2\,ms timing error changes it by
+0.15\,cm). Flights outside 0.10--0.65\,s are shown as ``out of range''. The turns in the air are
+$\lVert\sum\vec\omega\,\Delta t\rVert/360^\circ$ over the flight, and the entry turns over the 0.8\,s before
+it. A landing is confirmed 2.5\,s later, the time to see whether a combination or a spin follows: this is
+the latency on the phone.
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.3cm} X X@{}}
+\toprule
+\textbf{Looks like a jump} & \textbf{Why it is not} & \textbf{Rule that rejects it} \\
+\midrule
+Spin & its centripetal $|a|$ crosses 6\,g, but smoothly (0.01--0.03\,g at 50\,Hz) & the impact must be sharp \\
+Foot lifted in a stride & short air, little rotation (up to 248°) & air $\ge 0.15$\,s and the rotation floors \\
+Step onto the left foot & the body never flies: 50\,ms mean $|a|$ stays at 1.38--2.05\,g, slow turn & rejected if $|a|>1.33$\,g and $|\omega|<360$\,°/s in the last 0.6\,s \\
+Foot put down after a spin & seen up to 3.1\,s after the spin & no jump from 0.5\,s before to 4\,s after a spin, unless case A with its rotation after the spin \\
+Takeoff hit, run-out & several impacts around one jump & impacts within 1.5\,s are one jump, the strongest; a combination is kept if it flew again after 0.3\,s on the ice \\
+\bottomrule
+\end{tabularx}
+\caption{False jumps and the filters that remove them, each tuned on the annotated logs.}
+\label{tab:filters}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\begin{minipage}[c]{0.6\textwidth}
+  \includegraphics[width=\linewidth]{figures/jump-types.png}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.37\textwidth}
+\captionsetup{type=figure, justification=raggedright, singlelinecheck=false}
+\caption{One real jump of each type, aligned at the landing (\gh{blob/main/code/app/tools/readme_figures.py}{readme\_figures.py}).
+Left, the blade envelope $e$: orange is the left skate in the air, 0.22\,s for the loop, 0.49\,s for the
+toe loop, 0.82 and 1.40\,s for waltz and salchow. Right, the rotation $|\omega|$: violet is the 0.8\,s whose
+rotation splits waltz (275°) from salchow (351°).}
+\label{fig:jumptypes}
+\end{minipage}
+\end{figure}
+
+\subsection{The phone page}
+
+The page (\gh{tree/main/code/app/web}{code/app/web}) is plain HTML, CSS and JavaScript, inlined into the
+firmware at build time and served by the M7: nothing to install. Once a second it asks the board for its
+state and the summary, and then only for the \emph{new} events (\texttt{/events?from=$n$}), so the radio
+carries a few hundred bytes even after hours of training. All the charts are drawn on the phone from the
+events. When the start taps arrive, it beeps and says ``Start training signal received''.
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}>{\sffamily\bfseries}l X X@{}}
+\toprule
+\textmd{\textbf{Part}} & \textbf{What it shows} & \textbf{How it is computed} \\
+\midrule
+Scoreboard & time, jumps, spins, strides, falls; after the training best jump and \% moving & live counters of the engine \\
+Best of the training & highest jump, longest spin, fastest spin & max height (measured jumps only), max duration, peak rpm \\
+Jumps & count per type, best and mean height & heights from loops and toe loops only \\
+Every jump & time, type, height, flight; tap for skate airtime and turns & the fields of the jump event \\
+Turns per jump & turns in the air and on the entry & gyro integrated over the flight and the 0.8\,s before \\
+Height over time & first third vs.\ last third, trend, spread & from 6 measured jumps; least-squares line; ``steady'' if the change is under half the spread \\
+Spins & type, turns, time, rpm; ``+'' if the gyro hit full scale & the fields of the spin event \\
+Session & timeline of jumps, spins, falls and pauses & event times on one axis \\
+Strides & total, per minute, cadence chart & strides in 10\,s buckets (180 buckets, then pairs merge) \\
+Moving and still & split bar and the list of pauses & active and still time, pause events \\
+Downloads, board & report (JSON), raw log; M4, M7 and sensor status, reboot & files and status from the board \\
+\bottomrule
+\end{tabularx}
+\caption{Every part of the phone page (\gh{blob/main/code/app/web/app.js}{app.js}).}
+\label{tab:page}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[height=4.15cm]{figures/app-scoreboard.png}\hfill
+\includegraphics[height=4.15cm]{figures/app-every-jump.png}\hfill
+\includegraphics[height=4.15cm]{figures/app-height.png}\hfill
+\includegraphics[height=4.15cm]{figures/app-session.png}
+\caption{The page after a training (session 2, 7\,min 12\,s): scoreboard, every jump, height over time,
+session timeline. More screenshots in \gh{tree/main/docs/AppPreview}{docs/AppPreview}.}
+\label{fig:app}
+\end{figure}
+
+\subsection{Development and test tools}
+
+\begin{itemize}
+  \item \textbf{Logger firmware} (\gh{tree/main/code/logger}{code/logger}): the first firmware, which only
+        recorded the raw IMU signal on the ice. Its logs are the data set the engine was designed on.
+  \item \textbf{Hardware in the loop}: \gh{blob/main/code/app/tools/inject_real_data.py}{inject\_real\_data.py}
+        and \gh{blob/main/code/app/tools/stream_imu.py}{stream\_imu.py} play a recorded log to the board over
+        USB, as if it were the sensor (Section~\ref{sec:hil}).
+  \item \textbf{Engine and page on the computer}: \gh{blob/main/code/app/tools/check_taps.py}{check\_taps.py}
+        runs the engine and the tap detector on every log as a regression test;
+        \gh{blob/main/code/app/tools/web_preview.py}{web\_preview.py} serves the page with any report.
+  \item \textbf{Oscar Video Analyzer} (\gh{tree/main/OscarVideoAnalyzer}{OscarVideoAnalyzer}): a browser tool
+        that finds candidate jumps, spins and pauses in a skating video with YOLO pose tracking, listens for the
+        element names said near the phone, and lets a person confirm each one frame by frame
+        (Figure~\ref{fig:analyzer}). It produced the reference labels the engine was checked against.
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.74\textwidth]{figures/video_analyzer.png}
+\caption{Oscar Video Analyzer: a jump reviewed frame by frame. Takeoff and landing frames give the reference
+flight time.}
+\label{fig:analyzer}
+\end{figure}
+
+% ================================================================
+\section{Tests and results}\label{sec:tests}
+
+\subsection{Tests on the ice}
+
+The skater trained with the box in two rounds of tests on the ice, with the sessions filmed from the
+rink side. The first round (TestSession1) recorded only the raw signal and gave the data the engine was
+designed on; the second (TestSession2) followed a written plan, from standing still and gliding to every
+jump, spin and a fall, and included a full session of almost 15 minutes. In total there are \textbf{17
+logged sessions} (\gh{tree/main/log/RealLogs}{log/RealLogs}); for each one the repository holds the final
+engine's report and a recording of the page updating live on that log
+(\gh{tree/main/presentation/logFInalFixVersion}{presentation/logFInalFixVersion}).
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Session & Duration & Jumps & Spins & Falls & Pauses & Strides \\
+\midrule
+TestSession1, session 2              & 396\,s & 19 & 5 & 0 & 1 & 53 \\
+TestSession2, session 1 (icesense-32) & 225\,s & 5 & 2 & 0 & 0 & 33 \\
+TestSession2, session 3 (icesense-34) & 205\,s & 8 & 0 & 1 & 0 & 33 \\
+TestSession2, session 6 (full plan)   & 885\,s & 18 & 7 & 1 & 2 & 143 \\
+\bottomrule
+\end{tabular}
+\caption{Reports of the final engine on the longest sessions (all 17 in
+\gh{blob/main/presentation/logFInalFixVersion/session_reports_and_app_videos.md}{session\_reports\_and\_app\_videos.md}).}
+\label{tab:sessions}
+\end{table}
+
+\subsection{Accuracy against video}
+
+The reference is the video: every jump, spin and fall was labelled with Oscar Video Analyzer, and each log
+was aligned with its video. Each threshold of the engine sits in the middle of the gap between the classes
+it separates on all the annotated logs (Figure~\ref{fig:thresholds}).
+
+\begin{figure}[h]
+\centering
+\begin{minipage}[c]{0.52\textwidth}
+  \includegraphics[width=\linewidth]{figures/thresholds.png}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.45\textwidth}\small
+  \begin{tabular}{@{}lr@{}}
+  \toprule
+  Check (against video) & Result \\
+  \midrule
+  Loop vs.\ toe loop & {\color{green}\faCheck}\ 13 of 13 \\
+  Waltz vs.\ salchow & {\color{green}\faCheck}\ 25 of 25 \\
+  Upright vs.\ sit spin & 20 of 21 \\
+  Spin duration & 0.45\,s mean error \\
+  Spin turns & 0.55 turns mean error \\
+  Falls & 3 of 4, no false falls \\
+  Start taps & {\color{green}\faCheck}\ 3 of 3, no false start \\
+  \bottomrule
+  \end{tabular}
+\end{minipage}
+\caption{Left: the range of each feature on the annotated logs (bars) and the threshold (dashed), in the
+middle of the gap. Right: the results of the engine against the labelled video.}
+\label{fig:thresholds}
+\end{figure}
+
+\subsection{Hardware in the loop}\label{sec:hil}
+
+The engine was developed on the computer, but it must give the same answers on the board, at 500\,Hz and
+with the board's memory and timing. To check this, the board is connected to the computer over USB and fed
+the recorded sessions in real time, in place of the sensor: the M7 runs exactly the code it runs on the ice.
+The report that comes back is compared, field by field, with the one computed on the computer.
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+Test & Board (HIL) & Computer \\
+\midrule
+Session with start taps + session 2 twice, 16.1\,min & start at 37.69\,s; 40 jumps, 10 spins, 3 pauses, 121 strides, 53 events & identical, field by field \\
+Same log, power cut at 340\,s & report marked interrupted, 12 events rebuilt from \texttt{report.log} & the first 12 events of the full run \\
+Session 3, log 7 (4 jumps) & flights 0.32, 0.32, 0.29, 0.30\,s & identical to the video reference \\
+\bottomrule
+\end{tabularx}
+\caption{Hardware-in-the-loop checks (\gh{blob/main/code/app/README.md}{code/app/README.md}).}
+\label{tab:hil}
+\end{table}
+
+\subsection{Demo: the box against the video}
+
+For the final presentation, the skating videos of session 6 were cut and synchronised with the recordings of
+the page, so that the counter goes up when the event is visible (Figure~\ref{fig:demo}). These clips show the
+whole chain working on real data: the skater lands, the box confirms the jump, and the phone shows it.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.55\textwidth]{figures/demo_loop.jpg}
+\caption{Session 6, the first loop of the training: the skating video (left) next to the page (right). The
+jump counter goes from 0 to 1 and the best jump of the training appears: 16.2\,cm, 0.36\,s in the air.}
+\label{fig:demo}
+\end{figure}
+
+% ================================================================
+\section{What we learned}\label{sec:learned}
+
+\begin{itemize}
+  \item \textbf{Building a wearable IoT device.} A device on a skate is not a device on a desk. It has to be
+        small, light and on a battery, and its case and strap must hold through jumps, spins and falls.
+  \item \textbf{Working within the limits of the edge.} Limited battery and computing, and no internet at
+        the rink, forced every decision onto the device: incremental algorithms with small state, results
+        instead of raw data, a report designed to survive a power loss, and a radio that can stay off.
+  \item \textbf{Hardware in the loop.} Being able to replay a real session on the board from the computer
+        changed how we worked: every change to the engine could be checked on the real hardware in minutes,
+        without going back to the rink.
+  \item \textbf{Test where it will be used.} The most useful signal, the rattle of the blade on the ice, was
+        found only by looking at real logs from the rink. The ice also showed what one sensor cannot see: the
+        right foot leaves no trace.
+  \item \textbf{A reference is needed to trust the results.} Without video and careful labelling, there is no
+        way to tell whether a threshold is right. Building the labelling tool was part of the project.
+\end{itemize}
+
+% ================================================================
+\section{Limitations and future work}\label{sec:limits}
+
+\begin{itemize}
+  \item \textbf{One skate only.} The box sees the left foot: pushes and takeoffs from the right foot leave
+        no trace, so the strides are those of one foot and waltz and salchow have no height.
+  \item \textbf{Four jumps.} Flip, lutz and axel are not classified.
+  \item \textbf{Hand-set thresholds.} Every rule was tuned on 17 annotated logs of one clockwise skater and
+        has not been tried on other skaters.
+  \item \textbf{Known misses.} Walking on the toe picks counts as strides; a fall where the skater is up
+        within a second is missed. Landing quality was dropped for lack of data.
+  \item \textbf{Battery and cold.} A LiPo loses capacity in the cold, a few centimetres above the ice; the
+        product build with the Wi-Fi off still has to be tried on the ice.
+\end{itemize}
+
+The next steps follow from these limits: a \textbf{second box on the right skate}, synchronised with the
+first, to see every takeoff and tell edge jumps from toe jumps; a \textbf{small neural network} (for example
+a 1D CNN with TensorFlow Lite Micro on the M7), trained on the IMU windows labelled with Oscar Video
+Analyzer, in place of the thresholds, with the current engine as the baseline; and tests with
+\textbf{more skaters}.
+
+% ================================================================
+\section{Conclusion}
+
+IceSense shows that a single inertial sensor on the skate, with all the processing on the device, can follow
+a figure skating training live: jumps by type with their height, spins with turns and position, falls,
+strides and pauses, delivered to a phone with no network at the rink. The design keeps the raw data on the
+node and sends only results, and the engine was tuned on real sessions and verified on the board with
+hardware in the loop.
+
+\vspace{0.4em}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\multicolumn{2}{@{}l}{\sffamily\bfseries\faGithub\ Repository map \quad \href{\repo}{\texttt{github.com/OscarPonsettiEdu/edgeComputingIoT}}} \\
+\midrule
+\gh{tree/main/code/app}{code/app} & Training firmware (M4, M7), metrics engine, phone page, test tools \\
+\gh{tree/main/code/logger}{code/logger} & First firmware: raw IMU logger \\
+\gh{tree/main/log}{log} & Raw IMU logs from the ice, with the notes of each session \\
+\gh{tree/main/OscarVideoAnalyzer}{OscarVideoAnalyzer} & Video labelling tool used as the reference \\
+\gh{tree/main/presentation}{presentation} & CAD renders, project video, photos, per-session reports and app recordings \\
+\gh{tree/main/docs}{docs} & Datasheets, pinouts and CAD of the components, app screenshots \\
+\bottomrule
+\end{tabularx}
+
+\end{document}
